@@ -872,6 +872,14 @@ class Store {
   feedbackDraft() {
     try { const d = JSON.parse(fs.readFileSync(path.join(this.root, 'feedback-draft.json'), 'utf8')); return d && typeof d === 'object' ? d : null; } catch { return null; }
   }
+  // 1.4.36: Feedback's "Your reports" (main/feedback.js): the reports this PC sent, with each one's ticket and last known
+  // status. Only on this PC; not a note: no backups, no Bin.
+  feedbackSent() {
+    try { const l = JSON.parse(fs.readFileSync(path.join(this.root, 'feedback-sent.json'), 'utf8')); return Array.isArray(l) ? l : []; } catch { return []; }
+  }
+  saveFeedbackSent(list) {
+    writeFileSafe(path.join(this.root, 'feedback-sent.json'), JSON.stringify(list));
+  }
   saveFeedbackDraft(d) {
     const file = path.join(this.root, 'feedback-draft.json');
     if (d) { writeFileSafe(file, JSON.stringify(d)); return; }

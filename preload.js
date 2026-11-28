@@ -168,12 +168,15 @@ contextBridge.exposeInMainWorld('sticky', {
     onChanged: (cb) => ipcRenderer.on('update:changed', (e, s) => cb(s)),
     onShow: (cb) => ipcRenderer.on('update:show', () => cb()),
   },
-  // 1.4.34: Settings → Ground control (main/feedback.js): a feature request or a bug report
-  gc: {
-    info: () => inv('gc:info'),
-    draft: (kind, d) => inv('gc:draft', kind, d), // one draft per kind; d = null clears it
-    image: (bytes) => inv('gc:image', bytes),
-    pick: () => inv('gc:pick'),
-    send: (d) => inv('gc:send', d),
+  // 1.4.34: Settings → Feedback (main/feedback.js): a feature request or a bug report
+  feedback: {
+    info: () => inv('feedback:info'),
+    draft: (kind, d) => inv('feedback:draft', kind, d), // one draft per kind; d = null clears it
+    image: (bytes, preview) => inv('feedback:image', bytes, preview), // preview: a big GIF's first frame, made by the list
+    pick: () => inv('feedback:pick'),
+    send: (d) => inv('feedback:send', d),
+    reports: () => inv('feedback:reports'), // 1.4.36: "Your reports", as last known
+    check: () => inv('feedback:check'), // asks the relay (at most every 10 minutes)
+    report: (n) => inv('feedback:report', n), // one sent report, to look back at
   },
 });

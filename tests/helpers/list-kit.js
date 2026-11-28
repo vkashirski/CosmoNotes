@@ -42,7 +42,7 @@ module.exports = async function listKit(data = {}) {
     document: doc,
     window: { sticky: api(''), COSMO_FX: fake('COSMO_FX'), COSMO_ABOUT: { VERSIONS: [], FEATURES: [] }, addEventListener() {}, matchMedia: () => ({ matches: true }) },
     setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0, getComputedStyle: () => fake('style'), innerWidth: 1000, innerHeight: 700,
-    ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} unobserve() {} },
+    ResizeObserver: class { observe() {} }, IntersectionObserver: class { observe() {} unobserve() {} }, MutationObserver: class { observe() {} },
     Intl, Date, Math, JSON, Object, Array, Set, Map, String, Number, Boolean, Promise, parseFloat,
   };
   vm.createContext(sandbox);

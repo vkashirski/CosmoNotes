@@ -3,7 +3,7 @@
 The app shows no version history (since 1.1.41): it lives only here and in [`CHANGELOG-archive.md`](CHANGELOG-archive.md).
 Settings → About shows the version, the date of the last update and the feature list.
 
-This file keeps only the **two newest versions**. Older ones (1.4.33 back to 1.0.0) are in the archive. When a new
+This file keeps only the **two newest versions**. Older ones (1.4.34 back to 1.0.0) are in the archive. When a new
 version is added at the top, move the oldest one here to the top of the archive.
 
 **Renumbered in 1.1.41.** Six big versions were split into smaller ones, so the numbers from 1.1.13 on moved up. Each
@@ -24,6 +24,47 @@ heading says what it was. Version numbers written before 1.1.41 (in code comment
 | 1.1.23 | 1.1.30, 1.1.31 and 1.1.32 |
 | 1.1.24 – 1.1.31 | 1.1.33 – 1.1.40 (old + 9) |
 
+## 1.4.36 – 28 November 2026
+
+Feedback: "Your reports" shows each report the user sent and where it is: Received, Planned, Working on it, Fixed,
+Shipped in 1.4.x (the owner's wish). No accounts: each report gets a private ticket.
+
+- **Under the two choices** in Settings → Feedback: each report's title, Bug / Feature and date, and its status. Done
+  (a bug says Fixed) adds "Coming in the next update" (or "Coming in 1.4.x"); Shipped in a newer version than the
+  user's says "Update to get it". Also Not planned, Already reported, Removed.
+- **A click opens a report** as it was sent: its words, small copies of its pictures, its status; Back (or Feedback in
+  the sidebar) returns. The app keeps them (`feedback-sent.json`: `text`, `expected`, `pics` as small JPEGs; `feedback:report`).
+- **Where the status comes from:** what the owner does in GitHub (`feedback-worker/README.md` → "Tracking"): labels
+  `planned`, `in progress`, `done` (one label for bugs and features, the owner's pick; `fixed` works too), `duplicate`; closing the issue, as completed or as not planned; a milestone named
+  like a version (`1.4.40`) is where it ships (worker `statusOf`).
+- **Tickets:** the relay's `/report` answers with a ticket (its signature of the issue number); the app keeps the report
+  and its ticket in `feedback-sent.json` (store.js `feedbackSent`, the 50 newest). `POST /status` answers only for a
+  valid ticket, so nobody can look at anyone else's report; up to 20 tickets per call, and it works while `OPEN` is no.
+  `PUZZLE_SECRET` now has to stay as it is (changing it stops every ticket).
+- **When it asks** (`main/feedback.js` `check`): when the Feedback section shows, at most every 10 minutes. Offline, the
+  last known status stays. Only main goes online, only to `RELAY`.
+- **A title and a picture are enough** (the owner's wish): Submit needs a title, and either the words or a picture (the
+  app, main's `send` and the relay all check it). "What did you expect?" stays optional.
+- **GIFs play** (the owner's wish): a GIF up to 8 MB goes as it is and plays in the issue (in the form it shows by its
+  first frame, marked GIF); a bigger one goes as its first frame. WebP and BMP work too (the list draws them into a PNG first, since `nativeImage` reads only PNG and JPEG; before,
+  they failed with "That picture couldn't be read."). No videos: the Pictures hint says to turn one into a GIF with
+  Snipping Tool or ScreenToGif, and a pasted or dropped video says so too.
+- **Pictures travel on their own:** the report says which pictures follow and gets an upload token for each; then each
+  picture goes in its own `PUT /picture`, as plain base64 text the relay passes on to GitHub unparsed (big GIFs in one
+  JSON message would break the free plan's 10 ms of CPU). In the app each picture is a file in `feedback-pics/` from
+  the moment it is added; a draft keeps its id and a small copy to show (drafts stay small, nothing big crosses IPC
+  while typing). A picture that didn't go: "Sent. A picture couldn't go."
+- **Label `rejected`** → Rejected.
+- **"Sent. Thank you!"** goes after 4 seconds.
+- **Renamed to Feedback** (the owner's wish): what was "Ground control" in the code is now Feedback everywhere:
+  `src/list/feedback.js` and `tests/feedback.test.js` (were `ground-control.js` / `ground-control.test.js`), the IPC
+  `feedback:*` and preload's `window.sticky.feedback` (were `gc:*` / `gc`), the element ids and classes `fb…` (were
+  `gc…`), the section `data-sec="feedback"` (was `ground`).
+- **The relay changed:** paste the new `feedback-worker/worker.mjs` into Cloudflare (Edit code → Deploy) before
+  releasing. Reports sent before have no ticket and don't show in the list.
+- **Tests:** `feedback.test.js` (tickets, `/status`, every status, main's list and its 10 minutes),
+  `list-ui-settings.test.js` (the list, the relay asked when Feedback opens).
+
 ## 1.4.35 – 28 November 2026
 
 Tabs: moving a tab now shows where it goes as you drag it, and one Edit title… sets a tab's name, icon and look (the
@@ -39,35 +80,3 @@ owner's wishes).
   typed and is saved 300 ms after (or on Enter / closing). Favourites, Locked and the Bin: their name and icon are greyed
   out, only how they show changes (they can now be shown as their name only from the menu too). A group with no icon:
   only Name can be picked. A hidden group: its name and icon greyed out (main leaves it alone anyway).
-
-## 1.4.34 – 28 November 2026
-
-Feedback: request a feature or report a bug from Settings, with pictures, and no account (the owner's wish and picks:
-a short puzzle against spam, a text limit, pictures made smaller instead of refused, a timer on Submit). In the code it
-is "Ground control" (`gc:*`, `ground-control.js`); the owner first picked that name, then renamed it Feedback.
-
-- **Settings → Feedback** (above About, a speech-bubble icon; `list/ground-control.js`, a new list part): first only two
-  choices, Request a feature and Report a bug. Picking one opens its form, with no switching inside it (the owner's wish:
-  the choice is a real step). **← Back** next to the title, or Feedback in the sidebar again, goes back to the choices and
-  keeps what was typed: each kind has its own draft, and its card says **Draft**. **Cancel** (next to Submit) throws the
-  draft away, after asking "Discard this report?". After a Send the choices show again with "Sent. Thank you!". The
-  form: a title, the words (4,000 at most; a bug also asks "What did you expect?"), up to 3 pictures (paste anywhere in
-  the section, drop on it, or Add a picture…), the app details (version, Windows, Electron; shown, can be turned off),
-  an email only for a reply. "Only this form is sent. Your notes stay on your PC." Submit spins while it sends, with
-  "Sending…" under it.
-- **Where it lands:** the owner's relay, `feedback-worker/worker.mjs` (a Cloudflare Worker, free plan; setup in its
-  `README.md`), opens an issue in the private repo `vkashirski/CosmoNotesFeedback` (label `bug` or `enhancement`) with
-  the pictures in the repo. The GitHub token lives only in Cloudflare. `@names` and `#numbers` are tamed.
-- **Against spam, in the relay:** an off switch (`OPEN`), a signed challenge good for 15 minutes and used once, the
-  puzzle (main hashes until the hash starts with `BITS` zero bits, ~0.5 s; the relay checks one hash), the fields'
-  limits, 5 reports a day per IP and 50 a day in all (changeable in Cloudflare, no new app version).
-- **In the app** (`main/feedback.js`): only the list window may use `gc:*`; only main goes online, only on Send, only to
-  `RELAY`. Pictures are made smaller with `nativeImage` (longest side 1600 px, then smaller until 600 KB; PNG first,
-  JPEG when that is too big), never refused. The drafts (one per kind) are on disk while typed (store.js `feedbackDraft`,
-  `feedback-draft.json`) and stay after a failed Send; a Send that worked removes its kind's draft. Submit then counts down a minute (or
-  until the relay's limit ends).
-- **Before the first release with it:** set up the relay (`feedback-worker/README.md`) and check that `RELAY` in
-  `main/feedback.js` is the Worker's address.
-- **Tests:** `ground-control.test.js` (new: the relay under Node, main against it), `list-ui-settings.test.js` (the
-  form), `code-structure.test.js` (the new part); the fake Electron's `nativeImage` reads a PNG's size and resizes.
-

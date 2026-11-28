@@ -10,7 +10,7 @@
 // refused; quick picks; another app has it; none), "Use on all notes" under a setting and "Reset notes…" (General).
 // 1.3.34: the click-through switch, and right-click → Turn off click-through on a card.
 // 1.4.0: About → updates: Check, the dot, Install asks first, the switch, the tray's line opens it.
-// 1.4.34: Feedback ("Ground control" in the code, above About): the two choices first, then a locked form (Cancel asks), the draft kept, a pasted picture, Send's words and its countdown.
+// 1.4.34: Feedback (above About): the two choices first, then a locked form (Cancel asks), the draft kept, a pasted picture, Send's words and its countdown.
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
@@ -29,7 +29,7 @@ const path = require('path');
   // ---- Settings (1.4.25, the owner's pick): a sidebar of sections, one shown at a time; General first
   await ui.tab('settings');
   const navs = await page.$$eval('#setNav [data-sec]', (bs) => bs.map((b) => b.dataset.sec));
-  assert.deepEqual(navs, ['general', 'notes', 'look', 'writing', 'reminders', 'privacy', 'yournotes', 'ground', 'about'], `the sections (${navs})`);
+  assert.deepEqual(navs, ['general', 'notes', 'look', 'writing', 'reminders', 'privacy', 'yournotes', 'feedback', 'about'], `the sections (${navs})`);
   const secs = await page.$$eval('#viewSettings .setsec', (xs) => xs.map((x) => x.dataset.sec));
   assert.deepEqual(secs, navs, 'one section for each sidebar button, in the same order');
   assert.equal(await ui.count('#viewSettings .panel:not(.setsec > .panel)'), 0, 'every panel is in a section');
@@ -432,105 +432,174 @@ const path = require('path');
   await page.mouse.move(box.x + 20, box.y + box.height / 2); await page.keyboard.down('Control'); await page.mouse.wheel(0, -120); await page.keyboard.up('Control'); await ui.settle(300);
   assert.notEqual((await ui.get()).settings.listSize, size, 'Ctrl + wheel over the tabs still changes the card size');
 
-  // ---- 1.4.34: Ground control, with a stand-in relay (bits 0: any nonce solves it). Main sends; this checks the form.
+  // ---- 1.4.34: Feedback, with a stand-in relay (bits 0: any nonce solves it). Main sends; this checks the form.
   let relayAnswer = 503;
   let relayDelay = 0;
+  let relayStatus = 'planned';
+  const pictures = []; // PUT /picture bodies
   const posts = [];
   const relay = http.createServer(async (req, res) => {
     let raw = ''; for await (const c of req) raw += c;
-    if (req.method === 'POST') posts.push(JSON.parse(raw));
+    if (req.method === 'POST' && req.url === '/report') posts.push(JSON.parse(raw));
+    if (req.method === 'PUT' && req.url.startsWith('/picture?')) { pictures.push(raw); res.writeHead(200); res.end('{"ok":true}'); return; }
     if (relayDelay) await new Promise((ok) => setTimeout(ok, relayDelay));
-    res.writeHead(relayAnswer, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(relayAnswer !== 200 ? { error: 'closed' } : req.url === '/challenge' ? { challenge: 'c', bits: 0 } : { ok: true, number: 1 }));
+    const answer = req.url === '/status' ? { reports: [{ n: 7, status: relayStatus, version: '9.9.9' }] }
+      : relayAnswer !== 200 ? { error: 'closed' } : req.url === '/challenge' ? { challenge: 'c', bits: 0 }
+      : { ok: true, number: 7, ticket: 'tkt', uploads: (posts[posts.length - 1].pics || []).map((p, i) => ({ path: `reports/2026-11/x-${i + 1}.png`, ts: 1, token: 't' })) };
+    res.writeHead(req.url === '/status' ? 200 : relayAnswer, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(answer));
   });
   await new Promise((ok) => relay.listen(0, '127.0.0.1', ok));
   require('../main/feedback').setRelay(`http://127.0.0.1:${relay.address().port}`);
   await ui.tab('settings');
-  await ui.section('ground');
+  await ui.section('feedback');
   assert.equal(await ui.text('#viewSettings .setsec.on .sectitle'), 'Feedback');
-  assert.equal(await ui.text('#setNav [data-sec="ground"] .lw'), 'Feedback');
+  assert.equal(await ui.text('#setNav [data-sec="feedback"] .lw'), 'Feedback');
   // first only the two choices; picking one opens its form, with no way to switch inside it
-  assert.equal(await ui.count('#gcPick .gcchoice'), 2);
-  assert.ok(await ui.visible('#gcPick') && !(await ui.visible('#gcForm')), 'first only the two choices, no fields');
-  await ui.click('#gcPick [data-kind="feature"]');
-  assert.ok(!(await ui.visible('#gcPick')) && await ui.visible('#gcForm'), 'a choice opens its form');
-  assert.equal(await ui.text('#gcKindName'), 'Request a feature');
-  assert.equal(await ui.text('#gcTextName'), 'Your idea');
-  assert.ok(!(await ui.visible('#gcExpectRow')), 'a feature request: no "What did you expect?"');
-  assert.equal(await ui.count('#gcForm [data-kind]'), 0, 'no switching to the other kind inside the form');
-  await ui.click('#gcCancel'); // nothing typed: straight back
-  assert.ok(await ui.visible('#gcPick') && !(await ui.visible('#gcForm')), 'Cancel with nothing typed goes back');
-  await ui.click('#gcPick [data-kind="bug"]');
-  assert.equal(await ui.text('#gcKindName'), 'Report a bug');
-  assert.ok(await ui.visible('#gcExpectRow'), 'a bug report asks what they expected');
-  assert.equal(await ui.text('#gcTextName'), 'What happened?');
-  await ui.type('#gcTitle', 'Throwaway');
-  await ui.click('#gcCancel');
+  assert.equal(await ui.count('#fbPick .fbchoice'), 2);
+  assert.ok(!(await ui.visible('#fbReports')), 'no reports sent yet: no "Your reports"');
+  assert.ok(await ui.visible('#fbPick') && !(await ui.visible('#fbForm')), 'first only the two choices, no fields');
+  await ui.click('#fbPick [data-kind="feature"]');
+  assert.ok(!(await ui.visible('#fbPick')) && await ui.visible('#fbForm'), 'a choice opens its form');
+  assert.equal(await ui.text('#fbKindName'), 'Request a feature');
+  assert.equal(await ui.text('#fbTextName'), 'Your idea');
+  assert.ok(!(await ui.visible('#fbExpectRow')), 'a feature request: no "What did you expect?"');
+  assert.equal(await ui.count('#fbForm [data-kind]'), 0, 'no switching to the other kind inside the form');
+  await ui.click('#fbCancel'); // nothing typed: straight back
+  assert.ok(await ui.visible('#fbPick') && !(await ui.visible('#fbForm')), 'Cancel with nothing typed goes back');
+  await ui.click('#fbPick [data-kind="bug"]');
+  assert.equal(await ui.text('#fbKindName'), 'Report a bug');
+  assert.ok(await ui.visible('#fbExpectRow'), 'a bug report asks what they expected');
+  assert.equal(await ui.text('#fbTextName'), 'What happened?');
+  await ui.type('#fbTitle', 'Throwaway');
+  await ui.click('#fbCancel');
   assert.equal(await ui.modalTitle(), 'Discard this report?', 'Cancel asks once something is typed');
   await ui.modalCancel();
-  assert.equal(await page.inputValue('#gcTitle'), 'Throwaway', 'kept when not discarded');
-  await ui.click('#gcCancel');
+  assert.equal(await page.inputValue('#fbTitle'), 'Throwaway', 'kept when not discarded');
+  await ui.click('#fbCancel');
   await ui.modalOk();
-  assert.ok(await ui.visible('#gcPick'), 'discarded: back to the choices');
-  await ui.click('#gcPick [data-kind="bug"]');
-  assert.equal(await page.inputValue('#gcTitle'), '', 'the discarded words are gone');
-  assert.match(await ui.text('#gcDetails'), /^CosmoNotes .+ · Windows /, 'the app details that would go');
-  await ui.click('#gcSend');
-  assert.equal(await ui.text('#gcLine'), 'Add a title and a few words.');
-  await ui.type('#gcTitle', 'Pin falls off');
-  await ui.type('#gcText', 'The pin falls off after sleep.');
-  // a picture pasted while Ground control shows (a PNG's header: the fake Electron reads its size from it)
+  assert.ok(await ui.visible('#fbPick'), 'discarded: back to the choices');
+  await ui.click('#fbPick [data-kind="bug"]');
+  assert.equal(await page.inputValue('#fbTitle'), '', 'the discarded words are gone');
+  assert.match(await ui.text('#fbDetails'), /^CosmoNotes .+ · Windows /, 'the app details that would go');
+  await ui.click('#fbSend');
+  assert.equal(await ui.text('#fbLine'), 'Add a title, and a few words or a picture.');
+  await ui.type('#fbTitle', 'Pin falls off');
+  await ui.click('#fbSend');
+  assert.equal(await ui.text('#fbLine'), 'Add a title, and a few words or a picture.', 'a title alone isn’t enough');
+  // no words this time: the picture says it all (sent below)
+  // a picture pasted while Feedback shows (a PNG's header: the fake Electron reads its size from it)
   await page.evaluate(() => {
     const b = new Uint8Array(33); b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); b.set([0, 0, 1, 0x90, 0, 0, 1, 0x2c], 16); // 400 × 300
     const dt = new DataTransfer(); dt.items.add(new File([b], 'shot.png', { type: 'image/png' }));
     document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   });
   await ui.settle(300);
-  assert.equal(await ui.count('#gcPics .gcpic img'), 1, 'a pasted picture shows');
+  assert.equal(await ui.count('#fbPics .fbpic img'), 1, 'a pasted picture shows');
   await ui.settle(800); // the draft is saved half a second after typing stops
   const draft = JSON.parse(fs.readFileSync(path.join(require('./helpers/app').DATA, 'feedback-draft.json'), 'utf8'));
   assert.deepEqual([draft.bug.title, draft.bug.images.length, draft.feature], ['Pin falls off', 1, null], 'the bug’s draft is on disk while it is typed');
   // ← Back by the title, or Feedback in the sidebar again: back to the choices, the words kept, the card says "Draft"
-  assert.ok(await ui.visible('#gcBack'), 'Back shows next to the title while a form is open');
-  await ui.click('#gcBack');
-  assert.ok(await ui.visible('#gcPick') && !(await ui.visible('#gcBack')), 'Back: the two choices, no Back button');
-  assert.ok(await ui.visible('#gcPick [data-kind="bug"] .gcdraft') && !(await ui.visible('#gcPick [data-kind="feature"] .gcdraft')), 'only the bug card says Draft');
-  await ui.click('#gcPick [data-kind="feature"]');
-  assert.equal(await page.inputValue('#gcTitle'), '', 'the other kind starts empty');
-  await ui.type('#gcTitle', 'Dark paper');
-  await ui.click('#setNav [data-sec="ground"]');
-  assert.ok(await ui.visible('#gcPick'), 'Feedback in the sidebar again goes back too');
-  assert.equal(await ui.count('#gcPick .gcdraft:not([hidden])'), 2, 'both kinds can have a draft');
-  await ui.click('#gcPick [data-kind="bug"]');
-  assert.equal(await page.inputValue('#gcTitle'), 'Pin falls off', 'the bug’s words are back');
-  assert.equal(await ui.count('#gcPics .gcpic img'), 1, 'and its picture');
-  await ui.click('#gcSend');
+  assert.ok(await ui.visible('#fbBack'), 'Back shows next to the title while a form is open');
+  await ui.click('#fbBack');
+  assert.ok(await ui.visible('#fbPick') && !(await ui.visible('#fbBack')), 'Back: the two choices, no Back button');
+  assert.ok(await ui.visible('#fbPick [data-kind="bug"] .fbdraft') && !(await ui.visible('#fbPick [data-kind="feature"] .fbdraft')), 'only the bug card says Draft');
+  await ui.click('#fbPick [data-kind="feature"]');
+  assert.equal(await page.inputValue('#fbTitle'), '', 'the other kind starts empty');
+  await ui.type('#fbTitle', 'Dark paper');
+  // GIFs: up to 8 MB as they are (they play; a big one shows by its first frame); bigger: its first frame, as a PNG. Videos: no
+  const pasteGif = (pad, type = 'image/gif') => page.evaluate(([pad, type]) => {
+    const gif = Uint8Array.from(atob('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer(); dt.items.add(new File([gif, new Uint8Array(pad)], 'clip', { type }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, [pad, type]);
+  await pasteGif(0);
   await ui.settle(300);
-  assert.equal(await ui.text('#gcLine'), 'Feedback is closed for now.');
-  assert.equal(await page.inputValue('#gcTitle'), 'Pin falls off', 'the words stay');
+  assert.equal(await ui.count('#fbPics .fbpic img'), 1, 'a pasted GIF shows');
+  assert.match(await page.getAttribute('#fbPics .fbpic img', 'src'), /^data:image\/gif;base64,/, 'a small GIF shows as itself (it plays)');
+  assert.ok(await page.$eval('#fbPics .fbpic', (e) => e.classList.contains('gif')), 'marked GIF');
+  await pasteGif(400e3); // (the test's page → main bridge is slow with big pictures; Electron's isn't)
+  await ui.settle(800);
+  await ui.settle(800);
+  assert.equal(await ui.count('#fbPics .fbpic img'), 2);
+  assert.match(await page.getAttribute('#fbPics .fbpic:nth-child(2) img', 'src'), /^data:image\/jpeg;base64,/, 'a GIF over 300 KB: still a GIF, shown by its first frame');
+  assert.ok(await page.$eval('#fbPics .fbpic:nth-child(2)', (e) => e.classList.contains('gif')));
+  await page.click('#fbPics .fbpic:nth-child(2) .fbx');
+  await pasteGif(8.1e6);
+  await ui.settle(1200);
+  assert.equal(await ui.count('#fbPics .fbpic img'), 2);
+  assert.ok(!(await page.$eval('#fbPics .fbpic:nth-child(2)', (e) => e.classList.contains('gif'))), 'over 8 MB: its first frame, as a picture');
+  await pasteGif(0, 'video/mp4');
+  await ui.settle(300);
+  assert.match(await page.textContent('#toast'), /Videos can’t be sent\. Turn it into a GIF first\./, 'a video: turn it into a GIF');
+  assert.equal(await ui.count('#fbPics .fbpic img'), 2, 'and nothing added');
+  await page.click('#fbPics .fbpic:nth-child(2) .fbx');
+  await ui.click('#setNav [data-sec="feedback"]');
+  assert.ok(await ui.visible('#fbPick'), 'Feedback in the sidebar again goes back too');
+  assert.equal(await ui.count('#fbPick .fbdraft:not([hidden])'), 2, 'both kinds can have a draft');
+  await ui.click('#fbPick [data-kind="bug"]');
+  assert.equal(await page.inputValue('#fbTitle'), 'Pin falls off', 'the bug’s words are back');
+  assert.equal(await ui.count('#fbPics .fbpic img'), 1, 'and its picture');
+  await ui.click('#fbSend');
+  await ui.settle(300);
+  assert.equal(await ui.text('#fbLine'), 'Feedback is closed for now.');
+  assert.equal(await page.inputValue('#fbTitle'), 'Pin falls off', 'the words stay');
   relayAnswer = 200;
   relayDelay = 800;
-  await page.evaluate(() => document.querySelector('#gcSend').click()); // not ui.click: it would wait for the answer
+  await page.evaluate(() => document.querySelector('#fbSend').click()); // not ui.click: it would wait for the answer
   await page.waitForTimeout(200);
-  assert.equal(await ui.text('#gcSend'), 'Submit', 'while it sends: Submit keeps its word');
-  assert.ok(await page.$eval('#gcSend', (b) => b.classList.contains('busy') && b.disabled), 'spins, and can’t be pressed');
-  assert.equal(await ui.text('#gcLine'), 'Sending…', '"Sending…" is beside it');
+  assert.equal(await ui.text('#fbSend'), 'Submit', 'while it sends: Submit keeps its word');
+  assert.ok(await page.$eval('#fbSend', (b) => b.classList.contains('busy') && b.disabled), 'spins, and can’t be pressed');
+  assert.equal(await ui.text('#fbLine'), 'Sending…', '"Sending…" is beside it');
   await ui.settle(1200);
   relayDelay = 0;
   assert.equal(posts.length, 1);
   assert.equal(posts[0].report.title, 'Pin falls off');
-  assert.equal(posts[0].images.length, 1, 'the picture went too');
-  assert.ok(await ui.visible('#gcPick') && await ui.visible('#gcDone'), 'sent: back to the choices, with "Sent. Thank you!"');
-  assert.ok(!(await ui.visible('#gcPick [data-kind="bug"] .gcdraft')), 'the sent report’s draft is gone');
-  assert.ok(await ui.visible('#gcPick [data-kind="feature"] .gcdraft'), 'the other one stays');
-  assert.equal(await ui.text('#gcDone'), 'Sent. Thank you!');
-  await ui.click('#gcPick [data-kind="bug"]');
-  assert.ok(!(await ui.visible('#gcDone')), 'the thank-you goes once a new report starts');
-  assert.equal(await page.inputValue('#gcTitle'), '', 'the form is empty again');
-  assert.equal(await ui.count('#gcPics .gcpic'), 0);
-  assert.match(await ui.text('#gcSend'), /^Submit \((1:00|0:[45]\d)\)$/, 'Submit still counts down');
-  assert.ok(!(await page.$eval('#gcSend', (b) => b.classList.contains('busy'))), 'no spinner once it is sent');
-  assert.ok(await page.isDisabled('#gcSend'));
+  assert.equal(posts[0].report.text, '', 'a title and a picture are enough');
+  assert.equal(posts[0].pics.length, 1, 'the report says a picture follows');
+  assert.equal(pictures.length, 1, 'and it went, in its own upload');
+  assert.ok(await ui.visible('#fbPick') && await ui.visible('#fbDone'), 'sent: back to the choices, with "Sent. Thank you!"');
+  assert.ok(!(await ui.visible('#fbPick [data-kind="bug"] .fbdraft')), 'the sent report’s draft is gone');
+  assert.ok(await ui.visible('#fbPick [data-kind="feature"] .fbdraft'), 'the other one stays');
+  assert.equal(await ui.text('#fbDone'), 'Sent. Thank you!');
+  await ui.settle(4300);
+  assert.ok(!(await ui.visible('#fbDone')), 'the thank-you goes after a few seconds');
+  await ui.click('#fbPick [data-kind="bug"]');
+  assert.ok(!(await ui.visible('#fbDone')), 'the thank-you goes once a new report starts');
+  assert.equal(await page.inputValue('#fbTitle'), '', 'the form is empty again');
+  assert.equal(await ui.count('#fbPics .fbpic'), 0);
+  assert.match(await ui.text('#fbSend'), /^Submit \((1:00|0:[45]\d)\)$/, 'Submit still counts down');
+  assert.ok(!(await page.$eval('#fbSend', (b) => b.classList.contains('busy'))), 'no spinner once it is sent');
+  assert.ok(await page.isDisabled('#fbSend'));
+  // ---- 1.4.36: "Your reports": the sent one shows as Received; opening Feedback again asks the relay
+  await ui.click('#fbBack');
+  assert.ok(await ui.visible('#fbReports'), '"Your reports" under the choices');
+  assert.equal(await ui.count('#fbReportList .fbrep'), 1);
+  assert.equal(await ui.text('#fbReportList .fbrep b'), 'Pin falls off');
+  assert.match(await ui.text('#fbReportList .fbrep .fbrepmain small'), /^Bug · /);
+  assert.equal(await ui.text('#fbReportList .fbstat'), 'Received');
+  await ui.section('general');
+  await ui.section('feedback');
+  await ui.settle(300);
+  assert.equal(await ui.text('#fbReportList .fbstat'), 'Planned', 'opening Feedback asks where each report is');
+  assert.ok(await page.$eval('#fbReportList .fbstat', (e) => e.classList.contains('s-planned')));
+  await ui.click('#fbPick [data-kind="feature"]');
+  assert.ok(!(await ui.visible('#fbReports')), 'not under a form');
+  await ui.click('#fbBack');
+  // a click opens it as it was sent; Back (or Feedback in the sidebar) returns
+  await ui.click('#fbReportList .fbrep');
+  assert.ok(await ui.visible('#fbView') && !(await ui.visible('#fbPick')) && !(await ui.visible('#fbReports')), 'one report, alone');
+  assert.equal(await ui.text('#fbViewTitle'), 'Pin falls off');
+  assert.equal(await ui.text('#fbViewStat .fbstat'), 'Planned');
+  assert.match(await ui.text('#fbViewMeta'), /^Bug · sent /);
+  assert.ok(!(await ui.visible('#fbViewText')), 'no words were sent: no words shown');
+  assert.equal(await ui.count('#fbViewPics img'), 1, 'its picture');
+  assert.ok(await ui.visible('#fbBack'));
+  await ui.click('#fbBack');
+  assert.ok(await ui.visible('#fbPick') && await ui.visible('#fbReports') && !(await ui.visible('#fbView')), 'Back: the choices and the list');
+  await ui.click('#fbReportList .fbrep');
+  await ui.click('#setNav [data-sec="feedback"]');
+  assert.ok(!(await ui.visible('#fbView')), 'Feedback in the sidebar again returns too');
   relay.close();
   await ui.done();
   console.log('ok');

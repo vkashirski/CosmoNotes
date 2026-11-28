@@ -1,6 +1,6 @@
 # Feedback relay
 
-Settings → Feedback in CosmoNotes ("Ground control" in the code) sends a feature request or a bug report to this Cloudflare Worker. The Worker
+Settings → Feedback in CosmoNotes sends a feature request or a bug report to this Cloudflare Worker. The Worker
 opens an issue in a private GitHub repo and puts the pictures in that repo. Users need no account. Your GitHub token
 stays in Cloudflare and is never in the app.
 
@@ -25,7 +25,7 @@ three writes. The defaults (5 a day per person, 50 a day in all) stay far below 
    | Name | Type | Value |
    |---|---|---|
    | `GITHUB_TOKEN` | Secret | the token from step 2 |
-   | `PUZZLE_SECRET` | Secret | any long random text (40+ letters). Change it any time. |
+   | `PUZZLE_SECRET` | Secret | any long random text (40+ letters). Set it once: changing it stops every ticket ("Your reports"). |
    | `REPO` | Text | `vkashirski/CosmoNotesFeedback` |
    | `OPEN` | Text | `yes` (`no` closes Feedback; the app says "closed for now") |
    | `PER_IP_DAY` | Text | `5` |
@@ -48,6 +48,36 @@ npx wrangler secret put PUZZLE_SECRET
 npx wrangler deploy
 ```
 
+## Tracking ("Your reports" in the app)
+
+Each report the app sends gets a private ticket, so the user can see where it is under the two choices in
+Settings → Feedback. The app asks while Feedback is open, at most every 10 minutes. You set the status in GitHub:
+
+| You do this in GitHub | The user sees |
+|---|---|
+| nothing (the issue is open) | Received |
+| label `planned` | Planned |
+| label `in progress` | Working on it |
+| label `done` (finished, not released yet) | a bug: Fixed · a feature: Done, both "Coming in the next update" |
+| label `done` + milestone `1.4.40` | Fixed / Done · Coming in 1.4.40 |
+| close it (completed) with milestone `1.4.40` | Shipped in 1.4.40 (+ "Update to get it" on older versions) |
+| close it (completed), no milestone | Done |
+| close it as "not planned" (or label `not planned`) | Not planned |
+| label `rejected` | Rejected |
+| label `duplicate` | Already reported |
+| delete the issue | Removed |
+
+Make the labels once (Issues → Labels → New label: `planned`, `in progress`, `done`, `rejected`; `duplicate` is
+already there).
+`fixed` works the same as `done`.
+A milestone's name must be just the version, like `1.4.40` (Issues → Milestones → New milestone).
+
+## Getting an email for each report
+
+The relay creates issues with your token, so GitHub counts them as yours, and by default it doesn't email you about your
+own activity, even while you watch the repo. Turn on GitHub → Settings → Notifications → **Customize email updates** →
+**Include your own updates**. Those emails have `your_activity@noreply.github.com` in CC, if you want a mail filter.
+
 ## Day to day
 
 - **Turn it off:** set `OPEN` to `no` (no new app version needed). Set it back to `yes` to open again.
@@ -55,4 +85,4 @@ npx wrangler deploy
 - **Pictures** show in the issue when you are signed in to GitHub. They are also in the repo under `reports/<month>/`.
 - **Logs:** your Worker → Logs (the free plan keeps 3 days). A failed GitHub call is logged with its status.
 - `@names` and `#numbers` in a report get a zero-width space, so a report can't ping anyone or link other issues.
-- The tests run this file under Node: `npm test -- ground-control` (in the app's folder).
+- The tests run this file under Node: `npm test -- feedback` (in the app's folder).

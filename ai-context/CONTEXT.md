@@ -1,6 +1,6 @@
 # CosmoNotes – context for AI assistants and developers
 
-**Last updated: 28 November 2026 · App version 1.4.35**
+**Last updated: 28 November 2026 · App version 1.4.36**
 
 `CLAUDE.md` comes first (rules, commands, the areas' rules, which topic file to open, the release checklist). This file
 is the map: what the app is and where each piece of code lives. Keep the "Last updated" line above current on every
@@ -56,8 +56,8 @@ main/              (grep a function name here; files only require() files below 
   reminders        the reminders' one clock, popping a note up, hiding, remind:* / list:remind-* IPC
   app-pin          notes pinned over some apps: which app is in front (desktopCapturer titles), hide / show
   bar-hover        the mouse over a note's top bar (a drag area the page can't see): polled, sent as note:bar-hover
-  feedback         Settings → Feedback (1.4.34; "Ground control" in the code): gc:* for the list only, pictures made smaller, the draft, the puzzle, Send
-                   to the relay (RELAY)
+  feedback         Settings → Feedback (1.4.34): feedback:* for the list only, pictures made smaller, the drafts, the puzzle, Send
+                   to the relay (RELAY); 1.4.36 "Your reports" (the sent ones with their tickets, their status from the relay)
   ipc + ipc-*      registerIpc calls ipc-common (senderNote, applyPatch) · ipc-notes · ipc-ink · ipc-files (+ rec:*) ·
                    ipc-groups (list:get, groups:*) · ipc-list-actions (list locks, open/close/trash/edit/apply, Bin) ·
                    ipc-settings (settings:set, backups) · ipc-crypt · ipc-stt · ipc-update · ipc-tags (tags:*: every
@@ -97,7 +97,8 @@ src/list.html      The "All notes" window: Notes / Bin / Settings tabs, groups, 
   settings-menus   Settings: new-note colours, About, backups, OWN; modal(), toast(); right-click menus
   effects-design   effects on cards, Settings → Effects, Edit design
   actions-locks    Bin / delete, passwords, lock / unlock, Locked tab, group panel, Settings sections and search, back / forward
-  ground-control   Settings → Feedback (1.4.34): the form, pictures (paste / drop / pick), Submit's spinner and countdown
+  feedback         Settings → Feedback (1.4.34): the choices, the form, pictures (paste / drop / pick), Submit's spinner and
+                   countdown; 1.4.36 "Your reports" under the choices
   events           the tab bar (groups pinned as tabs, edit mode, »), search, sort, sizes, settings inputs, keys, first load
 src/css/list-*.css The list's styles, in this order: list-base (themes, title bar, tabs, search, group view, drag) ·
                    list-cards (cards, buttons, settings) · list-groups-menus (about, group looks, menus, pop-up, toast,

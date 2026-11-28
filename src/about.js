@@ -201,9 +201,11 @@ window.COSMO_ABOUT = {
       items: [
         'Request a feature or report a bug in Settings → Feedback. No account needed.',
         'Pick Request a feature or Report a bug, then fill in the form for it.',
-        'Add up to 3 pictures: paste, drop or pick them. Big ones are made smaller.',
+        'Add up to 3 pictures: paste, drop or pick them. Big ones are made smaller. GIFs up to 8 MB play.',
         'Only what the form shows is sent. Nothing from your notes.',
         'What you type is kept until it is sent, even if CosmoNotes closes.',
+        'Your reports show under the choices, with where each one is: planned, done, shipped.',
+        'Click a report to see what you sent.',
       ],
     },
   ],

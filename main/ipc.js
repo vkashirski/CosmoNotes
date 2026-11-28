@@ -24,7 +24,7 @@ function registerIpc() {
   registerUpdateIpc(); // 1.4.0: updates
   registerRemindIpc(); // 1.4.1: reminders
   registerTagIpc(); // 1.4.30: every tag from any note
-  registerFeedbackIpc(); // 1.4.34: Ground control
+  registerFeedbackIpc(); // 1.4.34: Settings → Feedback
 }
 
 module.exports = { registerIpc };

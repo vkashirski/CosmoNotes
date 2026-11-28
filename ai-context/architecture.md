@@ -326,24 +326,33 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   spellchecker so that with only `en-US` loaded, Cyrillic words are skipped. When spelling is first turned
   on, Electron downloads the dictionary once from Google's CDN. That, the voice-to-text model's download (only
   when you press Download) and the update check (GitHub; Settings → About can turn the daily one off) and Settings →
-  Feedback's Submit (only when pressed, only to `RELAY`) are the only network uses.
+  Feedback (its Submit, and its "Your reports" status while it shows, at most every 10 minutes; only to `RELAY`) are
+  the only network uses.
 
-## Ground control (Settings → Feedback)
+## Feedback
 
-Settings → Feedback (1.4.34; "Ground control" in the code, `gc:*`): a feature request or a bug report goes to the owner's relay,
+Settings → Feedback (1.4.34; `feedback:*`): a feature request or a bug report goes to the owner's relay,
 `feedback-worker/worker.mjs` (a Cloudflare Worker), which opens an issue in the private repo `CosmoNotesFeedback`.
 Setup and the relay's settings: `feedback-worker/README.md`.
 
 - **What is sent is what the form shows:** the words, the pictures added, the app details if ticked (version, Windows,
   Electron, arch), the email if given. Nothing from a note, and the list part never reads one.
-- **Only the list window** may use `gc:*` (`fromList` in `main/feedback.js`). **Only main goes online**, only on Send,
+- **Only the list window** may use `feedback:*` (`fromList` in `main/feedback.js`). **Only main goes online**, only on Send,
   only to `RELAY` (a test points it elsewhere with `setRelay`).
+- **Submit needs** a title, and the words or a picture (list, main `send`, relay `report`).
 - **Pictures are made smaller in main, never refused** (`shrink`, Electron's `nativeImage`): the longest side at most
   1600 px, PNG if it is at most 600 KB, else JPEG, then smaller sides until it fits. Re-encoding drops a photo's extra
-  data (place, camera). Up to 3 pictures (`LIMITS`, the same as the relay's).
+  data (place, camera). `nativeImage` reads only PNG and JPEG: a GIF up to 1 MB goes as it is (it plays; main reads its size from its header),
+  any other picture (a bigger GIF: its first frame, WebP, BMP) is drawn into a PNG by the list first (`readable`), and `feedback:pick` hands back the files' bytes for that. Up to 3 pictures (`LIMITS`, the same as the relay's).
 - **The puzzle:** `GET /challenge` gives a signed challenge and `bits`; main hashes `challenge:nonce:sha256(words)`
   (`wordsOf`: every text field, in order) until it starts with `bits` zero bits, in steps of 5,000 so main never stalls
   (more than 24 bits is refused). The relay checks it with one hash; a challenge is good for 15 minutes and used once.
+- **Pictures travel on their own** (1.4.36): `/report` gets only which pictures follow (`pics: [{ type }]`) and answers
+  with an upload token per picture (signed path + time, 30 minutes); then main sends each one as `PUT /picture`, plain
+  base64 text that the relay checks (first bytes, size, no quote or backslash) and passes on to GitHub without parsing:
+  the free plan has 10 ms of CPU per request. In main each picture is a file in `feedback-pics/` (`addPicture`); drafts
+  hold its id and a small copy (`thumb`), so drafts stay small and nothing big crosses IPC while typing. A GIF up to
+  8 MB stays as it is (plays); the list makes its small first frame (`preview`), since main can't read GIFs.
 - **The relay's other guards:** `OPEN` (off switch: the app says "closed for now"), body and field limits, 5 a day per
   IP (kept as a hash) and 50 a day in all (KV), `@names` / `#numbers` tamed. A report GitHub refused isn't counted. Its
   GitHub token is a Cloudflare secret; it never is in the app.
@@ -351,8 +360,17 @@ Setup and the relay's settings: `feedback-worker/README.md`.
   owner's wish). ← Back by the title, or Feedback in the sidebar again (a capture listener: it runs before
   `showSection`), goes back and keeps the words; a card with a draft says "Draft". Cancel (by Submit) discards, after
   asking.
-- **Drafts, one per kind** (`gc:draft(kind, d)`; main `readDrafts` / `saveDraft`; store.js `feedbackDraft` /
+- **Drafts, one per kind** (`feedback:draft(kind, d)`; main `readDrafts` / `saveDraft`; store.js `feedbackDraft` /
   `saveFeedbackDraft`): on disk half a second after typing stops and on Back, kept after a failed Send. A Send that worked
   clears only its kind's draft.
 - **Send rests** after a report went out (`WAIT`, 60 s), or until the relay's limit ends (`retryAfter`). The list counts
-  it down on Submit. While it sends, Submit spins and "Sending…" shows beside it (`#gcLine`).
+  it down on Submit. While it sends, Submit spins and "Sending…" shows beside it (`#fbLine`).
+- **"Your reports" (1.4.36):** the relay's `/report` answers with a ticket (its HMAC of the issue number, with
+  `PUZZLE_SECRET`); main keeps the 50 newest reports with their tickets (store.js `feedbackSent`). When the Feedback
+  section shows (a MutationObserver on its class), the list calls `feedback:check`: main asks `POST /status` (20 tickets per
+  call), at most every 10 minutes, and keeps the answers; offline, the last known status stays. The relay answers only
+  for a valid ticket (no ticket, no GitHub call) and works while `OPEN` is no. Status = worker `statusOf` (labels
+  `planned` / `in progress` / `done` (or `fixed`: status `ready`, "Fixed" for a bug, "Done" for a feature) / `rejected` /
+  `duplicate`, closed as completed or not planned, a version milestone). The list
+  never gets a ticket (`reportsView`). A click opens one as it was sent (`feedback:report`: its words and small pictures, kept by
+  `remember` / `thumbOf`).

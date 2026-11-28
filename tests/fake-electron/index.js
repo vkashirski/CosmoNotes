@@ -39,7 +39,7 @@ module.exports = {
   Tray: class extends EventEmitter { constructor(){ super(); module.exports.__tray = this; } setToolTip(){} setContextMenu(m){ this.menu=m } },
   // 1.4.11: every menu shown (popup), with its template and options: __popups (the text's right-click menu, a note's » menu)
   Menu: { buildFromTemplate:(t)=>({ t, popup(o){ module.exports.__popups.push({ t, o }) } }), setApplicationMenu(){} },
-  // 1.4.3: only a PNG decodes. 1.4.34 (Ground control's pictures): its size is read from the PNG's header; a picture's
+  // 1.4.3: only a PNG decodes. 1.4.34 (Feedback's pictures): its size is read from the PNG's header; a picture's
   // PNG is 1 byte per pixel and its JPEG quality / 400 bytes per pixel, so a test can tell how small it was made
   nativeImage: { createFromPath:()=>({}), createFromBuffer:(b)=>{ const png = b.length > 4 && b[0] === 0x89 && b[1] === 0x50; const big = png && b.length >= 24; return fakeImage(big ? b.readUInt32BE(16) : +png, big ? b.readUInt32BE(20) : +png, [...b], !png); } },
   clipboard: { writeImage(i){ module.exports.__clip = i } }, // 1.4.3: Copy image

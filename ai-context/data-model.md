@@ -18,6 +18,12 @@ groups.json            { groups: [{ id, name, createdAt, parentId, style, color,
                        (default hand). icon (1.4.33): one of src/tab-icons.js's 40 ids, or null (none: its tab shows only
                        its name); on its tab and its bar in the list, not on its card
 settings.json          see below
+feedback-pics/         (1.4.36) the pictures in Feedback's drafts, one file each (<id>.png / .jpg / .gif), from the moment
+                       one is added until it is sent, removed from its draft or discarded; leftovers go the first time
+                       the list opens Feedback (`sweepPictures`). A draft's `images` = [{ id, type, w, h, thumb }].
+feedback-sent.json     (1.4.36) Feedback's "Your reports": the 50 newest reports this PC sent, [{ n (the issue), ticket
+                       (the relay's signature of n), kind, title, text, expected, pics (small JPEG copies, a small GIF as
+                       it is), sentAt, status, version }]. A report from before it kept words has no `text`. Not a note: no backups, no Bin.
 feedback-draft.json    (1.4.34) Settings → Feedback's drafts, one per kind, while typed and after a Send that failed:
                        { feature, bug }, each null or { kind, title, text, expected, email, withDetails, images: [{ type,
                        data (base64), w, h }] }. A kind's draft goes when its Send works or Cancel discards it; no drafts
