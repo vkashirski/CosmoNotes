@@ -8,7 +8,7 @@
  * Keep each item short: one or two plain sentences.
  */
 window.COSMO_ABOUT = {
-  LAST_UPDATED: '2026-11-28',
+  LAST_UPDATED: '2026-11-30',
 
   FEATURES: [
     {
@@ -50,8 +50,10 @@ window.COSMO_ABOUT = {
       title: 'Reminders',
       items: [
         'Add a reminder to a note: Add → Reminder, or right-click it in All notes. A note can have several.',
-        'Set it in a while (In) or at a time (At). Pick a day on the calendar, or several days.',
+        'Set it in a while (In) or at a time (At). A new one starts on In.',
+        'Pick the day: type over the date, tap Today or Tomorrow, or use the calendar. Several days work too.',
         'Repeat it on the days of the week you tick.',
+        'Want a surprise? Tap the gift by Set reminder. No one sees it until it goes off, not even you.',
         'The chip at the bottom of a note shows its next reminder. Click it to change it.',
         'At its time the note pops up on the screen you’re using. It glows, wobbles and plays a calm sound. Snooze or Done.',
         'Missed one while the PC was off? It shows when CosmoNotes starts.',
@@ -155,6 +157,12 @@ window.COSMO_ABOUT = {
         'Settings has its sections in a list on the left. Its search looks in all of them. It knows other names too, like “dark mode”.',
         'Five card sizes, also with Ctrl + mouse wheel.',
         'Nine colour themes for this window, light and dark.',
+        'Two layouts: tabs at the top, or a sidebar with your places, groups and tags. Pick one in Settings → General.',
+        'In the sidebar, drop a card on a group to move it there. Click a tag to find its notes everywhere.',
+        'The sidebar shows groups inside groups. Double-click a group to open or close it.',
+        'Drag the sidebar’s edge to make it wider or narrower. Double-click the edge to reset it.',
+        'Drag places, groups and tags in the sidebar to put them in order. Or right-click: Move up, Move down.',
+        'Right-click a group in the sidebar to change its name and icon.',
         'Right-click a note or group for quick actions.',
         'Right-click → Note design… changes a note’s title, title font, colour and effects right in the list.',
         'The Locked tab shows every locked note. “Unlock all” lets you read and search them.',

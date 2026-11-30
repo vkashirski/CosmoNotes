@@ -41,7 +41,7 @@ no loose `store` / `listWin` / `quitting` / `listUnlockedAll` is left.
     `groups:make`, `groups:move-up`, `groups:move-to`, `groups:ungroup` (= move-up for a note),
     `groups:make-from`, `groups:dissolve`, `groups:rename`, `groups:update` (name/style/color), `groups:apply` (mass edit
     colour/font), `groups:trash`, `groups:set-locked`, `groups:reveal`, `groups:hide`, `settings:set`,
-    `backups:list`, `backups:now`, `backups:restore`, `backups:open-folder`, `data:open-folder`, `stt:status`, `stt:use`,
+    `backups:list`, `backups:now`, `backups:restore`, `backups:open-folder`, `data:open-folder`, `app:locale` (both windows: the PC's region format for a typed reminder date), `stt:status`, `stt:use`,
     `stt:download`, `stt:download-cancel`, `stt:remove`, `stt:test` (Settings → Voice to text), `update:status`,
     `update:check`, `update:install`, `update:cancel`, `update:open-page` (Settings → About, below),
     `list:remind-get`, `list:remind-set` (a note's reminders, below)
@@ -234,7 +234,8 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
 - **The rules are `src/reminders.js`** (times, repeats at the local clock time of `start`, `ring` / `done` / `snooze`,
   `hiddenNow`, the words); store.js cleans with it, main and both windows use it. **`main/reminders.js`** keeps the one
   clock: one `setTimeout` for the next reminder of any note, at most 60 s ahead (so a PC that slept catches up), and
-  `powerMonitor` `resume` / `unlock-screen` check at once. `check(now)` rings everything due (tests call it with a time).
+  `powerMonitor` `resume` / `unlock-screen` check at once, and so does a note back from the Bin (1.4.43: `store.restore`
+  calls `store.onRestored`, set in `startReminders`, for Restore, Undo and a backup alike). `check(now)` rings everything due (tests call it with a time).
 - **Going off** (`popUp`): the window opens (`openNoteWindow`, not focused) or comes up (restored, unrolled, `moveTop`), with
   no move; a window that wasn't open first gets `placeForRing` (its place if its top bar is on the monitor with the mouse,
   else that monitor's top-right corner). `applyState` keeps it on top while a reminder rings (`onTop`), `flashFrame`. The
@@ -244,7 +245,13 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
 - **Hiding** (`settle`): `hiddenNow` closes the window (`closeNoteWindow`: the window saves on unload); start-up doesn't open
   such a note; the list leaves it out (`remHidden`, list `live`) unless the filter or `remindShowHidden` shows it. Opening it
   from the list still works.
-- **Changes**: windows send only what the panel sets (`setReminders` takes time, repeat, sound, hide, unlock); a reminder
+- **Surprises** (1.4.41, the owner's wish): a reminder with `surprise` never leaves main until it goes off: `viewOf`
+  (locks.js), `list:get` (ipc-groups.js) and `list:remind-get` / `list:remind-set` send `REMIND.shown(…)` and only those
+  reminders' messages. So no window, filter or setting can show one, and nothing can change or cancel it (the owner's
+  pick: no way back early; the Bin and the backups still have the note). `setReminders` keeps the surprises the window
+  never saw, with their messages. `REMIND.ring` clears `surprise` (a repeat is a normal reminder after its first ring).
+  A surprise never hides its note (`cleanOne`: "hidden until it goes off" on the card would give it away).
+- **Changes**: windows send only what the panel sets (`setReminders` takes time, repeat, sound, hide, unlock, surprise); a reminder
   whose `start` and repeat are unchanged keeps its state, a new time starts again (`firstAt`); one for a time that has passed
   rings at once. Not an edit (`updatedAt` stays). So the panel sends a repeat's old `start` and repeat object when
   its time and days are as they were (`plan` → `F.keep`), and a changed repeat starts at its first time from now (`nextFrom`

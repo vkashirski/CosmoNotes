@@ -6,6 +6,187 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.4.44 – 30 November 2026
+
+All notes: a Sidebar view, next to the tabs (the owner's pick). Settings → General → Layout, under Colour Theme: Tabs
+(as before, the first way) or Sidebar.
+
+- **The sidebar:** the brand and New note at the top, then All notes, Favourites, Reminders and Locked (unless hidden in
+  the tabs), every top-level group A–Z (its icon, its count, a lock when hidden), every tag; Bin, Pause effects and
+  Settings at the bottom. The place shown is marked. Under 640 px it is a rail of icons (names in the tooltips).
+- **What a click does:** what its tab does (`setTab`), what a group card does (`openGroupView`), the clock button's filter
+  for Reminders (`V.remOnly`, both show it). A tag picks or drops it like a chip; picking one goes to the top of All notes
+  first, so it finds notes inside groups too. Two or more tags: All / Any under them.
+- **Drag and drop:** a card dropped on a group moves into it, on All notes up to the top (`dropTarget`, `moveInto`).
+- **Meanwhile** the tab bar and the tag row hide (`body.sidebar`, a grid: the sidebar, the title bar as a drag strip, the
+  view). Pinned group tabs stay saved for the Tabs layout. The picked-cards bar centres on the cards. Settings' own rail
+  comes when it has under 560 px beside the sidebar (`--setrail` and a style query, instead of only the window's width).
+- **Code:** `store.js` `listView: 'tabs'`; `main/ipc-settings.js` takes only `tabs` / `sidebar`; `list.html` `#side` and
+  `#sView`; `list/events.js` `paintSide` (painted with the tab bar); `list/cards.js` hands on `setTagPick`, `toggleTag`,
+  `tagStyle`; `list/settings-menus.js` paints Layout; `list-base.css` (the sidebar), `list-settings-fx.css` (Layout).
+- **Tests:** `list-ui-tabs.test.js` (Layout under the theme; main keeps it and nothing else; the sidebar's rows; a group,
+  a tag, Favourites, Reminders, All notes; a card dropped on a group; the rail in a narrow window; back to Tabs).
+
+## 1.4.43 – 29 November 2026
+
+Reminders: a note restored from the Bin has its reminders checked at once. One whose time passed while it was in the Bin
+goes off right away, as missed.
+
+- **The cause:** the reminder clock only re-armed when a reminder changed. Restoring a note (Restore, Undo of a move to
+  the Bin, a backup) didn't tell it, so with nothing else waiting the clock stayed off until the next reminder change or
+  a restart.
+- **Now** `store.restore` (the one way back from the Bin) calls `store.onRestored`, which `startReminders` sets to
+  re-arm the clock (`main/reminders.js`). Same pattern as `store.sealer`.
+- **Tests:** `reminders.test.js` (a reminder whose time passes in the Bin, with the clock stopped, rings as soon as the
+  note is restored; it fails without the fix).
+
+## 1.4.42 – 29 November 2026
+
+Reminders: turning Surprise on asks first, then warns (the owner's wish).
+
+- **The question:** a click on the gift (off → on) shows "Make it a surprise?" over the panel: "No one sees it until it
+  goes off, not even you. You can't change or cancel it." Yes / No (Yes has the focus; Esc = No). Nothing in the panel
+  moves (`.rm-ask`, absolute over `.rmd`, which is now `position: relative`). Turning it off doesn't ask.
+- **The warning:** after Yes, a short bubble above the gift for 5 s: "Surprise on. You won't see this reminder until it
+  goes off." (`.rm-warn`, gone at once when the gift is turned off).
+- **Tests:** `note-ui-remind.test.js` (it asks; No and Esc leave it off and the panel open; Yes turns it on and warns).
+
+## 1.4.41 – 29 November 2026
+
+Reminders: Surprise. The gift button before Set reminder makes a reminder no one can see until it goes off, not even the
+owner (the owner's wish). The note stays as it is: only the reminder is hidden.
+
+- **The panel:** a small gift button before Set reminder (`.rm-gift`, lit when on). On, the button reads Set surprise,
+  "Hide the note until then" fades (a surprise never hides its note: "hidden until it goes off" on the card would give it
+  away), and after Set it says only "Surprise set."
+- **Main keeps it** (`src/reminders.js` `surprise`, `shown`): `viewOf`, `list:get` and `list:remind-get` / `-set` send
+  every reminder but the surprises, and only the others' messages. So the note's chip, the card's clock and tooltip, the
+  reminders filter, the panel's list and every setting leave it out. A window saving its reminders keeps the surprises it
+  never saw (`setReminders`), with their messages.
+- **No way back early** (the owner's pick): a surprise can't be seen, changed or cancelled before it goes off. The note
+  can still go to the Bin, and the backups have everything.
+- **Going off** works as for any reminder: the note pops up with the message and the sound. That ends the surprise
+  (`ring`); a repeating one is a normal reminder after its first ring.
+- **Tests:** `reminders.test.js` (the rules; nothing reaches the window, the card or the list's editor; a save from the
+  window or the list keeps it and its message; it rings and shows); `note-ui-remind.test.js` (the button, Set surprise,
+  Hide fades, it fits, what is sent).
+- Unconfirmed on a real PC: nothing new beyond the usual (the sound and pop-up are the existing ones).
+
+## 1.4.40 – 29 November 2026
+
+Reminders: the date box above the calendar is only as wide as its numbers, centred (the owner's wish: the empty sides
+were too big).
+
+- `.rm-dtype`: `width: auto`, `align-self: center`, 8 px on each side of the numbers (it was the panel's full width).
+- **Tests:** the reminder checks moved out of `note-ui.test.js` into `note-ui-remind.test.js`. With the 1.4.38–1.4.39
+  checks `note-ui.test.js` had reached the runner's 120 s per file and was stopped now and then. New check: the box is
+  as wide as its numbers and centred.
+
+## 1.4.39 – 29 November 2026
+
+Reminders: the date box above the calendar is written out already, with fixed marks; Today / Tomorrow stay on the calendar
+(the owner's wishes).
+
+- **The date box** shows the picked day (with Several days: the last one touched), centred, in the PC's order and mark
+  (e.g. `29.11.2026` or `29/11/2026`). It is three numbers with fixed marks between them (`.rm-dseg`, `.rm-dsep`): a click
+  picks a whole number, only digits go in (letters and marks are refused; typing the mark moves on), ← / → and Backspace
+  on an empty number move between them. A full number takes the date at once: it is picked on the calendar (its month
+  shown) and the focus moves to the next number. A date that can't be or has passed turns the box red and changes nothing.
+  Enter takes it and, for one day, goes back to the reminder.
+- **Today / Tomorrow** pick that day on the calendar and write it in the box, and stay (Back goes back). With Several
+  days on they tick / untick it, as before.
+- A click on a calendar day works as before (one day: back to the reminder).
+- **Tests:** `note-ui.test.js` (written out, two marks; Tomorrow stays, writes and marks the day; a click picks a whole
+  number; no letters or marks; 31 February is red; a date typed number by number is picked; Today stays).
+
+## 1.4.38 – 29 November 2026
+
+Reminders: In / At shows clearly which one is on, a new reminder starts on In, and the day can be typed or picked with
+Today / Tomorrow (the owner's wishes).
+
+- **In / At:** the chosen one is filled in the pick colour (like Set reminder), the other is muted (`.rm-mode button.on`).
+- **A new reminder starts on In** (`openForm`: `mode: 'in'`). The panel no longer remembers In / At (`remindLast` keeps
+  the times, the sound and the days). Changing a reminder still opens on At, with its time.
+- **The day (At → the date row):** above the calendar now, from the top: a box to type a date, Today and Tomorrow, and
+  Several days (with Done beside it while it is on). The calendar is a little shorter (228 px) so the panel keeps its size.
+  - The typed date follows the PC's region format (Windows: Time & language → Region; main sends `app.getSystemLocale()`
+    over the new `app:locale`; `dateShape` reads its day / month / year order, the box shows it as the hint, e.g.
+    `dd.mm.yyyy`). Any marks between the numbers work; no year = the next time that day comes; `yyyy-mm-dd` always works.
+    Enter takes it; a date that can't be or has passed turns the box red. The box has the focus when the calendar opens.
+  - Today / Tomorrow pick that day (with Several days on, they tick it). The picked one is filled in.
+- **Tests:** `note-ui.test.js` (a new one is on In; the calendar fits, its rows in that order; Tomorrow; a typed date; 31
+  February is refused; Today).
+
+## 1.4.37 – 29 November 2026
+
+A note's right-click menu no longer flickers when it opens.
+
+- **The cause:** the menu has a see-through window of its own, made once and kept (1.4.21). When the menu closed, that
+  window was hidden at once, before it had drawn itself without the menu. Windows shows a window's last picture when it
+  comes back, so the next menu opened with the old one at its old size, then nothing, then the new one.
+- **Now** a kept window is hidden only after it has drawn two frames without the menu (or after 150 ms if its frames
+  stall), so it comes back empty (`src/note/ink-out.js` `barOut` `stop` → `hideDrawn`). A menu opened again meanwhile
+  keeps the window up. A window that is hidden already (the note minimised or rolled up) hides at once, as before.
+- **Tests:** `note-ui-bar.test.js` (hidden only after its window drew frames without the menu; closed and opened again at
+  once: no late hide).
+
+## 1.4.36 – 28 November 2026
+
+Feedback: "Your reports" shows each report the user sent and where it is: Received, Planned, Working on it, Fixed,
+Shipped in 1.4.x (the owner's wish). No accounts: each report gets a private ticket.
+
+- **Under the two choices** in Settings → Feedback: each report's title, Bug / Feature and date, and its status. Done
+  (a bug says Fixed) adds "Coming in the next update" (or "Coming in 1.4.x"); Shipped in a newer version than the
+  user's says "Update to get it". Also Not planned, Already reported, Removed.
+- **A click opens a report** as it was sent: its words, small copies of its pictures, its status; Back (or Feedback in
+  the sidebar) returns. The app keeps them (`feedback-sent.json`: `text`, `expected`, `pics` as small JPEGs; `feedback:report`).
+- **Where the status comes from:** what the owner does in GitHub (`feedback-worker/README.md` → "Tracking"): labels
+  `planned`, `in progress`, `done` (one label for bugs and features, the owner's pick; `fixed` works too), `duplicate`; closing the issue, as completed or as not planned; a milestone named
+  like a version (`1.4.40`) is where it ships (worker `statusOf`).
+- **Tickets:** the relay's `/report` answers with a ticket (its signature of the issue number); the app keeps the report
+  and its ticket in `feedback-sent.json` (store.js `feedbackSent`, the 50 newest). `POST /status` answers only for a
+  valid ticket, so nobody can look at anyone else's report; up to 20 tickets per call, and it works while `OPEN` is no.
+  `PUZZLE_SECRET` now has to stay as it is (changing it stops every ticket).
+- **When it asks** (`main/feedback.js` `check`): when the Feedback section shows, at most every 10 minutes. Offline, the
+  last known status stays. Only main goes online, only to `RELAY`.
+- **A title and a picture are enough** (the owner's wish): Submit needs a title, and either the words or a picture (the
+  app, main's `send` and the relay all check it). "What did you expect?" stays optional.
+- **GIFs play** (the owner's wish): a GIF up to 8 MB goes as it is and plays in the issue (in the form it shows by its
+  first frame, marked GIF); a bigger one goes as its first frame. WebP and BMP work too (the list draws them into a PNG first, since `nativeImage` reads only PNG and JPEG; before,
+  they failed with "That picture couldn't be read."). No videos: the Pictures hint says to turn one into a GIF with
+  Snipping Tool or ScreenToGif, and a pasted or dropped video says so too.
+- **Pictures travel on their own:** the report says which pictures follow and gets an upload token for each; then each
+  picture goes in its own `PUT /picture`, as plain base64 text the relay passes on to GitHub unparsed (big GIFs in one
+  JSON message would break the free plan's 10 ms of CPU). In the app each picture is a file in `feedback-pics/` from
+  the moment it is added; a draft keeps its id and a small copy to show (drafts stay small, nothing big crosses IPC
+  while typing). A picture that didn't go: "Sent. A picture couldn't go."
+- **Label `rejected`** → Rejected.
+- **"Sent. Thank you!"** goes after 4 seconds.
+- **Renamed to Feedback** (the owner's wish): what was "Ground control" in the code is now Feedback everywhere:
+  `src/list/feedback.js` and `tests/feedback.test.js` (were `ground-control.js` / `ground-control.test.js`), the IPC
+  `feedback:*` and preload's `window.sticky.feedback` (were `gc:*` / `gc`), the element ids and classes `fb…` (were
+  `gc…`), the section `data-sec="feedback"` (was `ground`).
+- **The relay changed:** paste the new `feedback-worker/worker.mjs` into Cloudflare (Edit code → Deploy) before
+  releasing. Reports sent before have no ticket and don't show in the list.
+- **Tests:** `feedback.test.js` (tickets, `/status`, every status, main's list and its 10 minutes),
+  `list-ui-settings.test.js` (the list, the relay asked when Feedback opens).
+
+## 1.4.35 – 28 November 2026
+
+Tabs: moving a tab now shows where it goes as you drag it, and one Edit title… sets a tab's name, icon and look (the
+owner's wishes).
+
+- **Moving tabs (edit mode, the pencil):** the dragged tab lifts and follows the mouse, and the other tabs slide aside at
+  once, so its new place is always in sight; it is saved when let go (Esc puts it back). It used the browser's own drag
+  and drop before: in the app's window that often only started working after the window was resized, and nothing showed
+  where the tab would land until the drop. Now it runs on pointer events (`list/events.js` `followTab`, `slide`,
+  `endTabDrag`; the bar holds the pointer, since the tab moves in the page). A press without a move is still a click.
+- **Edit title…** (right-click a tab; right-click a group card): one pop-up with the name, the 40 icons and Show: Icon /
+  Icon + name / Name. It replaces Icon… / Show… / Show icon only / Show icon and name. The name shows on the tab as it is
+  typed and is saved 300 ms after (or on Enter / closing). Favourites, Locked and the Bin: their name and icon are greyed
+  out, only how they show changes (they can now be shown as their name only from the menu too). A group with no icon:
+  only Name can be picked. A hidden group: its name and icon greyed out (main leaves it alone anyway).
+
 ## 1.4.34 – 28 November 2026
 
 Feedback: request a feature or report a bug from Settings, with pictures, and no account (the owner's wish and picks:

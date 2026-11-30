@@ -3,7 +3,7 @@
 The app shows no version history (since 1.1.41): it lives only here and in [`CHANGELOG-archive.md`](CHANGELOG-archive.md).
 Settings → About shows the version, the date of the last update and the feature list.
 
-This file keeps only the **two newest versions**. Older ones (1.4.34 back to 1.0.0) are in the archive. When a new
+This file keeps only the **two newest versions**. Older ones (1.4.44 back to 1.0.0) are in the archive. When a new
 version is added at the top, move the oldest one here to the top of the archive.
 
 **Renumbered in 1.1.41.** Six big versions were split into smaller ones, so the numbers from 1.1.13 on moved up. Each
@@ -24,59 +24,47 @@ heading says what it was. Version numbers written before 1.1.41 (in code comment
 | 1.1.23 | 1.1.30, 1.1.31 and 1.1.32 |
 | 1.1.24 – 1.1.31 | 1.1.33 – 1.1.40 (old + 9) |
 
-## 1.4.36 – 28 November 2026
+## 1.4.46 – 30 November 2026
 
-Feedback: "Your reports" shows each report the user sent and where it is: Received, Planned, Working on it, Fixed,
-Shipped in 1.4.x (the owner's wish). No accounts: each report gets a private ticket.
+The sidebar: a double-click on a group opens or closes it, like a folder (the owner's wish: the arrow is small).
 
-- **Under the two choices** in Settings → Feedback: each report's title, Bug / Feature and date, and its status. Done
-  (a bug says Fixed) adds "Coming in the next update" (or "Coming in 1.4.x"); Shipped in a newer version than the
-  user's says "Update to get it". Also Not planned, Already reported, Removed.
-- **A click opens a report** as it was sent: its words, small copies of its pictures, its status; Back (or Feedback in
-  the sidebar) returns. The app keeps them (`feedback-sent.json`: `text`, `expected`, `pics` as small JPEGs; `feedback:report`).
-- **Where the status comes from:** what the owner does in GitHub (`feedback-worker/README.md` → "Tracking"): labels
-  `planned`, `in progress`, `done` (one label for bugs and features, the owner's pick; `fixed` works too), `duplicate`; closing the issue, as completed or as not planned; a milestone named
-  like a version (`1.4.40`) is where it ships (worker `statusOf`).
-- **Tickets:** the relay's `/report` answers with a ticket (its signature of the issue number); the app keeps the report
-  and its ticket in `feedback-sent.json` (store.js `feedbackSent`, the 50 newest). `POST /status` answers only for a
-  valid ticket, so nobody can look at anyone else's report; up to 20 tickets per call, and it works while `OPEN` is no.
-  `PUZZLE_SECRET` now has to stay as it is (changing it stops every ticket).
-- **When it asks** (`main/feedback.js` `check`): when the Feedback section shows, at most every 10 minutes. Offline, the
-  last known status stays. Only main goes online, only to `RELAY`.
-- **A title and a picture are enough** (the owner's wish): Submit needs a title, and either the words or a picture (the
-  app, main's `send` and the relay all check it). "What did you expect?" stays optional.
-- **GIFs play** (the owner's wish): a GIF up to 8 MB goes as it is and plays in the issue (in the form it shows by its
-  first frame, marked GIF); a bigger one goes as its first frame. WebP and BMP work too (the list draws them into a PNG first, since `nativeImage` reads only PNG and JPEG; before,
-  they failed with "That picture couldn't be read."). No videos: the Pictures hint says to turn one into a GIF with
-  Snipping Tool or ScreenToGif, and a pasted or dropped video says so too.
-- **Pictures travel on their own:** the report says which pictures follow and gets an upload token for each; then each
-  picture goes in its own `PUT /picture`, as plain base64 text the relay passes on to GitHub unparsed (big GIFs in one
-  JSON message would break the free plan's 10 ms of CPU). In the app each picture is a file in `feedback-pics/` from
-  the moment it is added; a draft keeps its id and a small copy to show (drafts stay small, nothing big crosses IPC
-  while typing). A picture that didn't go: "Sent. A picture couldn't go."
-- **Label `rejected`** → Rejected.
-- **"Sent. Thank you!"** goes after 4 seconds.
-- **Renamed to Feedback** (the owner's wish): what was "Ground control" in the code is now Feedback everywhere:
-  `src/list/feedback.js` and `tests/feedback.test.js` (were `ground-control.js` / `ground-control.test.js`), the IPC
-  `feedback:*` and preload's `window.sticky.feedback` (were `gc:*` / `gc`), the element ids and classes `fb…` (were
-  `gc…`), the section `data-sec="feedback"` (was `ground`).
-- **The relay changed:** paste the new `feedback-worker/worker.mjs` into Cloudflare (Edit code → Deploy) before
-  releasing. Reports sent before have no ticket and don't show in the list.
-- **Tests:** `feedback.test.js` (tickets, `/status`, every status, main's list and its 10 minutes),
-  `list-ui-settings.test.js` (the list, the relay asked when Feedback opens).
+- **How:** a group row's first click opens the group, as before (and so its tree). A second click on the same row within
+  450 ms (`DOUBLE_MS`) opens or closes its tree, going by how it was before the first click (`press`): the row is rebuilt
+  between the clicks, so the browser's own `dblclick` can't be used. A group with nothing inside ignores it. The arrow
+  still works.
+- **Tests:** `list-ui-tabs.test.js` (a double-click closes Home's tree and opens it again; Home stays the place shown).
 
-## 1.4.35 – 28 November 2026
+## 1.4.45 – 30 November 2026
 
-Tabs: moving a tab now shows where it goes as you drag it, and one Edit title… sets a tab's name, icon and look (the
-owner's wishes).
+The Sidebar view, better (the owner's wishes): Settings in the sidebar itself, a resizable sidebar, groups as a tree,
+right-click a group to change its icon, a clearer place shown, and every section put in order by dragging.
 
-- **Moving tabs (edit mode, the pencil):** the dragged tab lifts and follows the mouse, and the other tabs slide aside at
-  once, so its new place is always in sight; it is saved when let go (Esc puts it back). It used the browser's own drag
-  and drop before: in the app's window that often only started working after the window was resized, and nothing showed
-  where the tab would land until the drop. Now it runs on pointer events (`list/events.js` `followTab`, `slide`,
-  `endTabDrag`; the bar holds the pointer, since the tab moves in the page). A press without a move is still a click.
-- **Edit title…** (right-click a tab; right-click a group card): one pop-up with the name, the 40 icons and Show: Icon /
-  Icon + name / Name. It replaces Icon… / Show… / Show icon only / Show icon and name. The name shows on the tab as it is
-  typed and is saved 300 ms after (or on Enter / closing). Favourites, Locked and the Bin: their name and icon are greyed
-  out, only how they show changes (they can now be shown as their name only from the menu too). A group with no icon:
-  only Name can be picked. A hidden group: its name and icon greyed out (main leaves it alone anyway).
+- **Settings:** a click on Settings turns the sidebar into the Settings sections (no second sidebar beside them). The arrow
+  by "Settings" at its top goes back. Settings' own `#setNav` moves into `#side` while it is open there (`body.sideset`)
+  and back out after, so `showSection`, Up / Down and the update dot work as before. The search sits above the section.
+  The old 640–771 px rail rule is gone (`body.sidebar { --setrail: 0 }`).
+- **Width:** drag the sidebar's edge (`#sideGrip`): 170 to 254 px (212 ± 20%, `store.js SIDE_WIDTH`). Saved when let go
+  (`settings.sideWidth`, null = 212); a double-click resets it. The rail of icons (under 640 px) ignores it.
+- **Groups as a tree:** a group with groups inside has an arrow; it opens or closes like a folder in Explorer
+  (`settings.sideOpen`). Sub-groups show under it, 14 px further in each step. Opening a group anywhere opens the way to
+  it (`openWayTo`). The row marked is the open group, or the nearest one around it whose tree is closed. A hidden group
+  shows nothing inside it. The rail shows only the top level.
+- **Right-click a group:** its card's menu, with Move up / Move down at the top (`groupMenu(g, e, extra)`). Edit title…
+  (now with the group's own icon) opens the name-and-icon pop-up beside the row.
+- **The place shown:** a little more of the ink mixed into its card, a thin edge and a short bar on its left, in the
+  window's own colours (also for the Settings sections in the sidebar).
+- **Order:** places, groups and tags are each put in order by dragging a row (pointer events, like the tabs: it follows
+  the mouse, the others slide aside, saved when let go; Esc puts it back) or by right-click → Move up / Move down. A group
+  moves with its open tree, only among its own siblings. `settings.sideOrder` `{ places, groups, tags }`; the rest come
+  after in the first order (places) or A–Z. Locked hidden keeps its place; right-click Locked → Hide Locked, any place →
+  Show Locked (the same flag as the tab bar's eye).
+- **Tags stay private:** main keeps only tags the list may see in the order (`seenTags`, main/list-visibility.js), when it
+  is saved and on every `list:get`, so a tag that only locked notes have never stays in settings.json because of it.
+  Renaming or deleting a tag everywhere updates the order.
+- **Code:** `store.js` (`sideOrder`, `sideOpen`, `sideWidth`, `cleanSideOrder`, `cleanSideOpen`, `cleanSideWidth`);
+  `main/ipc-settings.js`, `main/ipc-groups.js` (`list:get` prunes), `main/ipc-tags.js` (`sideTags`); `list.html`
+  (`#sideBack`, `#sideGrip`); `list/events.js` (the Sidebar view); `list/settings-menus.js` (`groupMenu` extra lines);
+  `list-base.css`, `list-settings-fx.css`.
+- **Tests:** `list-ui-tabs.test.js` (Settings in the sidebar and back; the tree, its arrow and marking; the group menu and
+  the icon pop-up; dragging a group, Esc; Move up for a place and a tag; hidden Locked keeps its place; main's cleaning;
+  the width, its limits and the reset; a tag of a now-locked note gone from settings.json).

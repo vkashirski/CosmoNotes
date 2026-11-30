@@ -52,6 +52,15 @@ function coverAll(keep = new Set()) {
 function revealedNow(n) { const w = wins.get(n.id); return !!(w && !w.isDestroyed() && w.revealed && !w.lockPending); }
 // the list never gets the words or pictures of these notes
 function hiddenInList(n) { return !!n.enc || (!S.listUnlockedAll && !openForNow(n) && !revealedNow(n)); }
+// 1.4.45: every tag the list may see now: on notes not in the Bin and not hidden, on groups not shut, and those with a colour.
+// The sidebar's tag order keeps only these (main/ipc-settings.js, list:get), so a tag only a locked note has never stays
+// on disk in settings.json because of it
+function seenTags() {
+  const out = new Set(Object.keys(S.store.settings.tagColors || {}));
+  for (const g of S.store.groups.values()) if (!groupShut(g.id)) for (const t of g.tags) out.add(t);
+  for (const n of S.store.all()) if (!n.deletedAt && !hiddenInList(n)) for (const t of n.tags) out.add(t);
+  return out;
+}
 function pushLook(id) {
   const win = wins.get(id);
   const n = S.store.get(id);
@@ -61,4 +70,4 @@ function pushLook(id) {
   applyState(win, n);
   win.webContents.send('note:look', viewOf(n, win));
 }
-module.exports = { coverAll, groupOpenInList, groupShut, hiddenInList, hideNewlyLocked, listOpenGroups, openForNow, pushLook, revealedNow, unlockedForNow };
+module.exports = { seenTags, coverAll, groupOpenInList, groupShut, hiddenInList, hideNewlyLocked, listOpenGroups, openForNow, pushLook, revealedNow, unlockedForNow };

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('sticky', {
   // note window
   getNote: () => inv('note:get'),
   getDates: () => inv('note:dates'),
+  locale: () => inv('app:locale'), // 1.4.38: the PC's region format (both windows: a typed date in the reminders)
   unlock: (pw) => inv('note:unlock', pw),
   relock: () => inv('note:relock'),
   setLocked: (locked) => inv('note:set-locked', !!locked),

@@ -15,7 +15,8 @@
     groupMenu = K.later('groupMenu'), paintFxPause = K.later('paintFxPause'), trashNote = K.later('trashNote'),
     paintLockBar = K.later('paintLockBar'), openGroupView = K.later('openGroupView'),
     closePanel = K.later('closePanel'), paintPanel = K.later('paintPanel'), newNote = K.later('newNote'),
-    clearSearch = K.later('clearSearch'), openRemindSheet = K.later('openRemindSheet'), paintTabs = K.later('paintTabs');
+    clearSearch = K.later('clearSearch'), openRemindSheet = K.later('openRemindSheet'), paintTabs = K.later('paintTabs'),
+    paintSide = K.later('paintSide');
   const R = window.COSMO_REMIND;
   // 1.3.27: evening colours (src/evening.js): each light paper's evening shade for the cards. --evp on the body says how far
   // into the evening it is (main's clock); a card whose note has them on (.eve) mixes in by it (list-cards.css)
@@ -87,6 +88,7 @@
   function setTagPick(list) {
     V.tagPick = list;
     paintTagRow();
+    paintSide(); // 1.4.44: the sidebar's tags show the press at once too
     filterSoon();
   }
   function filterSoon() {
@@ -754,5 +756,5 @@
     return cached(`g:${g.id}`, sigOf([g, notes, subs, groupIsLocked(g), tagLook(g.tags)]), () => groupCard(g, i), used);
   }
 
-  Object.assign(K, { render, cardBody, markMore, dropTarget, canMove, moveInto, emptyState });
+  Object.assign(K, { render, cardBody, markMore, dropTarget, canMove, moveInto, emptyState, setTagPick, toggleTag, tagStyle });
 })();

@@ -16,6 +16,25 @@
   box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.16);
 }
 .theme.on { background: var(--card); color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+/* 1.4.44: Layout (Settings → General): Tabs or Sidebar, each with a little picture of the window */
+.layouts { display: flex; flex-wrap: wrap; gap: 8px; }
+.layout {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 7px 8px 6px; border: 0; border-radius: 12px;
+  background: var(--soft); color: var(--ink2); font: 800 12px var(--ui);
+  cursor: pointer; transition: transform 160ms cubic-bezier(.23, 1, .32, 1);
+}
+.layout:hover { background: var(--soft2); }
+.layout:active { transform: scale(.97); }
+.layout.on { background: var(--card); color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.lpic { position: relative; display: block; width: 66px; height: 44px; border-radius: 6px; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--soft2); overflow: hidden; }
+.lpic b { position: absolute; background: color-mix(in srgb, var(--ink3) 45%, transparent); border-radius: 2px; }
+.lpic s { position: absolute; width: 12px; height: 12px; border-radius: 2px; background: #FFE45C; box-shadow: 0 1px 1px rgba(0,0,0,.15); }
+.lpic.lp-tabs b { left: 6px; right: 6px; top: 6px; height: 5px; }
+.lpic.lp-side b { left: 0; top: 0; bottom: 0; width: 17px; border-radius: 0; background: color-mix(in srgb, var(--ink3) 30%, transparent); }
+.lpic s:nth-of-type(1) { top: 17px; } .lpic s:nth-of-type(2) { top: 17px; background: #FFD6E6; } .lpic s:nth-of-type(3) { top: 17px; background: #D2ECFF; }
+.lpic.lp-tabs s:nth-of-type(1) { left: 8px; } .lpic.lp-tabs s:nth-of-type(2) { left: 27px; } .lpic.lp-tabs s:nth-of-type(3) { left: 46px; }
+.lpic.lp-side s:nth-of-type(1) { left: 22px; } .lpic.lp-side s:nth-of-type(2) { left: 37px; } .lpic.lp-side s:nth-of-type(3) { left: 52px; width: 9px; }
 /* password / PIN switch in the pop-up */
 .mkind { margin: 0 0 10px; }
 .mkind button { font-size: 12px; }
@@ -55,7 +74,15 @@
 #viewSettings.finding .setnav button.on::before { display: none; }
 /* a newer version is ready (paintUpdate): a dot on About, as on the Settings tab */
 .setnav button.hasupd::after { content: ''; position: absolute; top: 8px; left: 22px; width: 8px; height: 8px; border-radius: 50%; background: #3DAA5C; box-shadow: 0 0 0 2px var(--bg); }
-@media (max-width: 559px) {
+/* the rail is for a narrow Settings: under 560 px of window. --setrail on the body says so; the rules below read it (a style
+   query). 1.4.45: in the Sidebar view the sections are in the sidebar itself (list-base.css body.sideset): no rail, and the
+   search sits above the section */
+@media (max-width: 559px) { body { --setrail: 1; } }
+body.sidebar { --setrail: 0; }
+body.sidebar #viewSettings:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+body.sidebar #viewSettings .setsearch { grid-area: 1 / 1; }
+body.sidebar #viewSettings .setpane { grid-area: 2 / 1; padding-top: 0; }
+@container style(--setrail: 1) {
   #viewSettings:not([hidden]) { grid-template-columns: 62px minmax(0, 1fr); column-gap: 10px; }
   #viewSettings .setsearch { grid-area: 1 / 2; background-position: -84px -88px, 0 0; }
   #viewSettings .setnav { grid-area: 1 / 1 / 3 / 2; top: 0; padding-top: 2px; }

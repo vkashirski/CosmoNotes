@@ -90,6 +90,15 @@ const DEFAULT_SETTINGS = {
   fxForceAll: false, // true: every note shows fxEffect / fxFollower, even ones with their own choice (kept for later)
   fxPaused: false, // pause every effect and follower
   listTheme: 'cream', // colours of the notes list window (see THEMES in list.js; night, midnight, forest, plum are dark)
+  // 1.4.44: how the notes list finds its places (Settings → General → Layout): 'tabs' (the bar at the top) or 'sidebar'
+  // (the places, groups and tags down the left side: list/events.js paintSide)
+  listView: 'tabs',
+  // 1.4.45: the sidebar's own order (each section by itself, dragged there): places ('notes', 'favs', 'rem', 'locks'),
+  // groups (ids; sub-groups keep their order among their own siblings) and tags. Missing ones come after, as before
+  // (places in the first order, groups and tags A–Z). Tags here are pruned to those the list may see (main list:get).
+  sideOrder: { places: [], groups: [], tags: [] },
+  sideOpen: [], // 1.4.45: the groups opened like folders in the sidebar (their sub-groups show under them)
+  sideWidth: null, // 1.4.45: the sidebar's width in px, dragged at its edge (SIDE_WIDTH: 20% narrower to 20% wider); null = 212
   madeGroup: false, // true once a group was ever made: the "drag to make a group" tip stops for good
   // 1.3.19: checklists in every note that hasn't chosen its own (note.checklist; Settings → Checklists)
   checkDrag: true, // drag a box to move its line (a click still ticks it)
@@ -152,6 +161,23 @@ function cleanListTabs(tabs, hasGroup = () => true) {
   }
   for (const id of LIST_TABS) if (!seen.has(id)) out.push({ id });
   return out;
+}
+// 1.4.45: the sidebar (settings.sideOrder / sideOpen / sideWidth), cleaned: known places, groups that exist (hasGroup), each once
+const SIDE_PLACES = ['notes', 'favs', 'rem', 'locks'];
+const SIDE_WIDTH = { min: 170, normal: 212, max: 254 };
+const uniqueStrings = (a, ok, max) => [...new Set((Array.isArray(a) ? a : []).filter((x) => typeof x === 'string' && x && ok(x)))].slice(0, max);
+function cleanSideOrder(o, hasGroup = () => true) {
+  const x = o && typeof o === 'object' ? o : {};
+  return {
+    places: uniqueStrings(x.places, (p) => SIDE_PLACES.includes(p), SIDE_PLACES.length),
+    groups: uniqueStrings(x.groups, hasGroup, 5000),
+    tags: uniqueStrings(Array.isArray(x.tags) ? x.tags.map((t) => (typeof t === 'string' ? TAGS.clean(t) : '')) : [], () => true, 1000),
+  };
+}
+const cleanSideOpen = (a, hasGroup = () => true) => uniqueStrings(a, hasGroup, 5000);
+function cleanSideWidth(v) {
+  const x = Number(v);
+  return v === null || v === '' || !Number.isFinite(x) ? null : Math.round(Math.min(SIDE_WIDTH.max, Math.max(SIDE_WIDTH.min, x)));
 }
 const cleanRemindSound = (v) => (v === 'none' || REMIND.SOUND_IDS.includes(v) ? v : REMIND.DEFAULT_SOUND);
 function cleanVolume(v) {
@@ -657,6 +683,8 @@ class Store {
     this.timers = new Map();
     // 1.1.30 (main/crypt.js): sealer(note) = what is written to disk for a note (a locked note sealed),
     // opener(note from a backup) = it opened, or null if it can't be opened now. Without them notes are written as they are.
+    // 1.4.43: onRestored(id) = a note came back from the Bin (main/reminders.js re-arms its clock: its reminders count again)
+    this.onRestored = null;
     this.sealer = null;
     this.opener = null;
     this.sealedOnDisk = new Set(); // ids whose file on disk is sealed
@@ -692,6 +720,9 @@ class Store {
     // groups made before 1.1.6 count too
     if (this.groups.size) this.settings.madeGroup = true;
     this.settings.listTabs = cleanListTabs(this.settings.listTabs, (id) => this.groups.has(id)); // groups gone are dropped
+    this.settings.sideOrder = cleanSideOrder(this.settings.sideOrder, (id) => this.groups.has(id)); // 1.4.45
+    this.settings.sideOpen = cleanSideOpen(this.settings.sideOpen, (id) => this.groups.has(id));
+    this.settings.sideWidth = cleanSideWidth(this.settings.sideWidth);
     this.load();
   }
 
@@ -849,6 +880,7 @@ class Store {
     if (!n) return;
     n.deletedAt = null;
     this.writeNow(id);
+    if (this.onRestored) this.onRestored(id);
   }
 
   destroy(id) {
@@ -1179,4 +1211,4 @@ function backupDayName(name) {
   return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-module.exports = { cleanListTabs, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };
+module.exports = { cleanListTabs, cleanSideOrder, cleanSideOpen, cleanSideWidth, SIDE_PLACES, SIDE_WIDTH, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };

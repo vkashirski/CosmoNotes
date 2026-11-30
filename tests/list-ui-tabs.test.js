@@ -6,6 +6,7 @@
 // 1.4.33: icons: a group's own (optional: none = only its name), on its tab and its bar; Icon / Icon + name / Name per tab;
 // Favourites, Locked and the Bin keep theirs. Edit title: name, icon and how it shows in one pop-up (the built-in tabs'
 // name and icon greyed out). Moving a tab with the real mouse: it follows, the others slide aside before the drop.
+// 1.4.44: the Sidebar view instead of the tab bar (Settings → General → Layout).
 const assert = require('assert');
 
 (async () => {
@@ -220,6 +221,193 @@ const assert = require('assert');
   await ui.modalOk(['pw1234']);
   assert.equal(await on(), `g:${SAFE}`, 'then the group tab opens');
   assert.deepEqual(await shown(), [F]);
+
+  // ---- 1.4.44: the Sidebar view (Settings → General → Layout, under Colour Theme): the places, the top-level groups and the
+  // tags down the left side; the tab bar and the tag row hide. A click works like the tab or the group card, a card dropped
+  // on a group moves into it, a tag finds its notes everywhere; main keeps the choice (and nothing else)
+  await ui.H['settings:set']({}, { listTabs: [] }); // (no group tab open)
+  await ui.H['list:tags']({}, [D], { add: ['urgent'] });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await ui.settle();
+  const side = (key) => `#side [data-side="${key}"]`;
+  const sideOn = () => page.$$eval('#side .sitem.on', (xs) => xs.map((x) => x.dataset.side));
+  assert.ok(await page.isHidden('#side') && await ui.visible('#tabs'), 'Tabs is the first way: no sidebar');
+  await ui.section('general');
+  const layouts = () => page.$$eval('#sView .layout', (bs) => bs.map((b) => b.dataset.v + (b.classList.contains('on') ? '*' : '')));
+  assert.deepEqual(await layouts(), ['tabs*', 'sidebar'], 'Layout: Tabs picked');
+  assert.ok(await page.evaluate(() => !!(document.querySelector('#sTheme').compareDocumentPosition(document.querySelector('#sView')) & Node.DOCUMENT_POSITION_FOLLOWING)), 'below the colour theme');
+  await ui.click('#sView [data-v="sidebar"]');
+  assert.equal((await ui.get()).settings.listView, 'sidebar', 'main keeps it');
+  assert.ok(await ui.visible('#side') && await page.isHidden('#tabs'), 'the sidebar shows, the tab bar hides');
+  assert.deepEqual(await layouts(), ['tabs', 'sidebar*']);
+  // 1.4.45: Settings turns the sidebar into its sections (the one #setNav moves in); the arrow goes back
+  assert.ok(await ui.visible('#side #setNav') && await ui.visible('#sideBack') && await page.isHidden('#sideList') && await page.isHidden('#sideFoot'), 'Settings: the sidebar shows its sections');
+  assert.equal(await ui.count('#viewSettings #setNav'), 0, 'not a second one beside the section');
+  await ui.click('#side #setNav [data-sec="notes"]');
+  assert.ok(await ui.visible('#viewSettings .setsec[data-sec="notes"]'), 'a section picked in the sidebar shows');
+  assert.equal(await page.$eval('#side #setNav [data-sec="notes"]', (b) => b.classList.contains('on')), true, 'and is marked');
+  await ui.click('#side #setNav [data-sec="general"]');
+  await ui.click('#sideBack');
+  assert.ok(await page.isHidden('#viewSettings') && await ui.visible('#sideList') && await page.isHidden('#sideBack'), 'the arrow: back to the notes, the places again');
+  assert.equal(await ui.count('#viewSettings #setNav'), 1, 'the sections are back in Settings');
+  const rows = await page.$$eval('#sideList .sitem', (xs) => xs.map((x) => x.dataset.side));
+  assert.deepEqual(rows, ['notes', 'favs', 'rem', 'locks', `g:${HOME}`, `g:${SAFE}`, `g:${WORK}`, 't:urgent'], 'places, the top-level groups A–Z (Kitchen is inside Home, closed), the tags');
+  await ui.click(side(`g:${HOME}`));
+  assert.deepEqual(await sideOn(), [`g:${HOME}`], 'a group: its view opens');
+  assert.equal(await ui.count(`#cards [data-key="g:${KITCHEN}"]`), 1, 'the group itself, with Kitchen inside');
+  assert.ok(await page.isHidden('#tagRow'), 'the tag row hides (the tags are in the sidebar)');
+  await ui.drag(ui.noteKey(A), side(`g:${WORK}`));
+  assert.equal((await ui.get()).notes.find((n) => n.id === A).groupId, WORK, 'a card dropped on a group moves into it');
+  await ui.click(side('t:urgent'));
+  assert.deepEqual(await sideOn(), ['notes', 't:urgent'], 'a tag: the top of All notes, filtered');
+  assert.deepEqual(await shown(), [D], 'it finds the note inside a group');
+  await ui.click(side('t:urgent'));
+  assert.deepEqual(await sideOn(), ['notes'], 'again: the filter goes');
+  await ui.click(side('favs'));
+  assert.deepEqual(await sideOn(), ['favs'], 'Favourites');
+  await ui.click(side('rem'));
+  assert.deepEqual(await sideOn(), ['rem'], 'Reminders: the clock button’s filter');
+  assert.equal(await page.getAttribute('#btnRem', 'aria-pressed'), 'true');
+  await ui.click(side('notes'));
+  assert.equal(await page.getAttribute('#btnRem', 'aria-pressed'), 'false', 'All notes ends it');
+  // ---- 1.4.45: the groups are a tree: opening Home opened it in the sidebar too, Kitchen under it, a step further in
+  const left = (sel) => page.$eval(`${sel} .si`, (x) => x.getBoundingClientRect().left);
+  const opened = async () => (await ui.get()).settings.sideOpen;
+  assert.ok(await ui.visible(side(`g:${KITCHEN}`)), 'a group opened: the groups inside it show under it');
+  assert.ok(await left(side(`g:${KITCHEN}`)) - await left(side(`g:${HOME}`)) >= 10, 'nested a little further in');
+  assert.ok(await left(side(`g:${HOME}`)) > await left(side('notes')) - 1, 'the top-level groups are not left of the places');
+  assert.deepEqual(await opened(), [HOME], 'main keeps it open');
+  assert.equal(await page.getAttribute(side(`g:${HOME}`), 'aria-expanded'), 'true');
+  assert.equal(await ui.count(`${side(`g:${WORK}`)} .schev svg`), 0, 'a group with none inside: no arrow');
+  await ui.click(`${side(`g:${HOME}`)} .schev`);
+  assert.equal(await ui.count(side(`g:${KITCHEN}`)), 0, 'its arrow closes it');
+  assert.deepEqual(await opened(), []);
+  await ui.click(`${side(`g:${HOME}`)} .schev`);
+  // 1.4.46: a double-click on the group opens or closes it too (its first click opens the group itself)
+  const dbl = (key) => page.evaluate((sel) => { document.querySelector(sel).click(); document.querySelector(sel).click(); }, side(key)).then(() => ui.settle());
+  await dbl(`g:${HOME}`);
+  assert.equal(await ui.count(side(`g:${KITCHEN}`)), 0, 'a double-click closes it');
+  assert.deepEqual(await opened(), []);
+  assert.deepEqual(await sideOn(), [`g:${HOME}`], 'and it is the place shown');
+  await dbl(`g:${HOME}`);
+  assert.ok(await ui.visible(side(`g:${KITCHEN}`)), 'again: open');
+  assert.deepEqual(await opened(), [HOME]);
+  await new Promise((r) => setTimeout(r, 500));
+  await ui.click(side(`g:${KITCHEN}`));
+  assert.deepEqual(await sideOn(), [`g:${KITCHEN}`], 'a group inside: it is the place shown');
+  await ui.click(`${side(`g:${HOME}`)} .schev`);
+  assert.deepEqual(await sideOn(), [`g:${HOME}`], 'closed around it: the group around it is marked');
+  await ui.click(`${side(`g:${HOME}`)} .schev`);
+  // the place shown is a little clearer: a short bar at its left, in the window's own ink (no accent colour)
+  const onBar = await page.$eval('#side .sitem.on', (x) => getComputedStyle(x, '::before').content);
+  assert.notEqual(onBar, 'none', 'the place shown has its bar');
+  // ---- right-click a group: its card's menu (Edit title… = name and icon), and Move up / Move down
+  await ui.rclick(side(`g:${HOME}`));
+  const gm = await ui.menuLabels();
+  assert.ok(gm.includes('Edit title…') && gm.includes('Move down') && !gm.includes('Move up'), 'the group menu, with a move down (it is first)');
+  await page.locator('#ctx button', { hasText: 'Edit title…' }).first().dispatchEvent('click'); await ui.settle();
+  assert.ok(await ui.visible('#iconPop'), 'Edit title… opens the name-and-icon pop-up');
+  const pr = await page.$eval('#iconPop', (x) => x.getBoundingClientRect().left);
+  const sr = await page.$eval('#side', (x) => x.getBoundingClientRect().right);
+  assert.ok(pr >= sr - 4, 'beside the sidebar, not over it');
+  await ui.click('#iconGrid [data-icon="heart"]');
+  assert.equal((await ui.get()).groups.find((g) => g.id === HOME).icon, 'heart', 'the icon is saved');
+  assert.ok(await page.$eval(`${side(`g:${HOME}`)} .si`, (x) => x.innerHTML.includes('svg')), 'and shows in the sidebar');
+  await ui.key('Escape');
+  // ---- each section is put in order by itself: dragging with the real mouse, or the menu
+  const sorder = async (sec) => page.$$eval(`#sideList [data-sec="${sec}"] > .sitem, #sideList [data-sec="${sec}"] > .snode`, (xs) => xs.map((x) => x.dataset.node || x.dataset.side));
+  const sideSaved = async () => (await ui.get()).settings.sideOrder;
+  const mid2 = async (sel) => { const b = await page.locator(sel).first().boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const [wx2, wy2] = await mid2(side(`g:${WORK}`));
+  const [hx2, hy2] = await mid2(side(`g:${HOME}`));
+  await page.mouse.move(wx2, wy2);
+  await page.mouse.down();
+  await page.mouse.move(wx2, wy2 - 10, { steps: 3 });
+  assert.ok(await page.$eval(`#sideList .snode[data-node="g:${WORK}"]`, (x) => x.classList.contains('sdrag')), 'the row lifts as it is dragged');
+  await page.mouse.move(hx2, hy2 - 8, { steps: 10 });
+  assert.equal((await sorder('groups'))[0], `g:${WORK}`, 'the others slide aside before the drop');
+  assert.deepEqual((await sideSaved()).groups, [], 'nothing saved before the drop');
+  await page.mouse.up();
+  await ui.settle();
+  assert.deepEqual(await sorder('groups'), [`g:${WORK}`, `g:${HOME}`, `g:${SAFE}`], 'Work dragged above Home');
+  assert.deepEqual((await sideSaved()).groups, [WORK, HOME, SAFE], 'main keeps the order');
+  assert.ok(await ui.visible(side(`g:${KITCHEN}`)), 'Home moved with its open tree');
+  assert.notDeepEqual(await sideOn(), [`g:${WORK}`], 'the drop opens nothing');
+  // Esc while dragging: back where it was
+  const [sx2, sy2] = await mid2(side(`g:${SAFE}`));
+  const [wx3, wy3] = await mid2(side(`g:${WORK}`));
+  await page.mouse.move(sx2, sy2);
+  await page.mouse.down();
+  await page.mouse.move(wx3, wy3 - 8, { steps: 10 });
+  await ui.key('Escape');
+  await page.mouse.up();
+  await ui.settle();
+  assert.deepEqual(await sorder('groups'), [`g:${WORK}`, `g:${HOME}`, `g:${SAFE}`], 'Esc: nothing moved');
+  // a group can't leave its siblings: Kitchen is alone inside Home (nothing to move); the places and the tags have their own
+  await ui.menu(side('favs'), 'Move up');
+  assert.deepEqual(await sorder('places'), ['favs', 'notes', 'rem', 'locks'], 'a place moved up by the menu');
+  assert.deepEqual((await sideSaved()).places, ['favs', 'notes', 'rem', 'locks']);
+  assert.deepEqual(await sorder('groups'), [`g:${WORK}`, `g:${HOME}`, `g:${SAFE}`], 'the groups stay as they were');
+  await ui.H['list:tags']({}, [B], { add: ['shop'] });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await ui.settle();
+  assert.deepEqual(await sorder('tags'), ['t:shop', 't:urgent'], 'tags A–Z at first');
+  await ui.menu(side('t:urgent'), 'Move up');
+  assert.deepEqual(await sorder('tags'), ['t:urgent', 't:shop'], 'a tag moved up');
+  assert.deepEqual((await sideSaved()).tags, ['urgent', 'shop']);
+  // Locked hidden: the menu shows it again, and it keeps its place
+  await ui.menu(side('locks'), 'Hide Locked');
+  assert.equal(await ui.count(side('locks')), 0, 'Locked hidden (as in the tab bar)');
+  await ui.menu(side('rem'), 'Move up');
+  assert.deepEqual((await sideSaved()).places, ['favs', 'rem', 'notes', 'locks'], 'hidden Locked keeps its place in the order');
+  await ui.menu(side('notes'), 'Show Locked');
+  assert.deepEqual(await sorder('places'), ['favs', 'rem', 'notes', 'locks']);
+  // main takes only what it knows: known places, groups that exist, tags the list may see
+  await ui.H['settings:set']({}, { sideOrder: { places: ['bin', 'favs', 'favs'], groups: ['nope', HOME], tags: ['urgent', 'ghost'] }, sideOpen: ['nope', HOME, HOME] });
+  let so = await sideSaved();
+  assert.deepEqual([so.places, so.groups, so.tags, await opened()], [['favs'], [HOME], ['urgent'], [HOME]], 'main cleans the order and the open groups');
+  await ui.H['settings:set']({}, { sideOrder: { places: ['favs', 'rem', 'notes', 'locks'], groups: [WORK, HOME, SAFE], tags: ['urgent', 'shop'] } });
+  // ---- the width: dragged at the edge, 20% narrower to 20% wider than 212 px; a double-click puts it back
+  const sideW = () => page.$eval('#side', (x) => Math.round(x.getBoundingClientRect().width));
+  assert.equal(await sideW(), 212, 'the usual width');
+  const grip = async (dx) => {
+    const [gx, gy] = await mid2('#sideGrip');
+    await page.mouse.move(gx, gy);
+    await page.mouse.down();
+    await page.mouse.move(gx + dx, gy, { steps: 6 });
+    await page.mouse.up();
+    await ui.settle();
+  };
+  await grip(30);
+  assert.equal(await sideW(), 242, 'wider');
+  assert.equal((await ui.get()).settings.sideWidth, 242, 'main keeps it');
+  await grip(200);
+  assert.equal(await sideW(), 254, 'never more than 20% wider');
+  await grip(-300);
+  assert.equal(await sideW(), 170, 'never more than 20% narrower');
+  await page.dblclick('#sideGrip');
+  await ui.settle();
+  assert.equal(await sideW(), 212, 'a double-click: the usual width');
+  assert.equal((await ui.get()).settings.sideWidth, null);
+  await ui.H['settings:set']({}, { sideWidth: 9999 });
+  assert.equal((await ui.get()).settings.sideWidth, 254, 'main keeps it in the range');
+  await ui.H['settings:set']({}, { sideWidth: null });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await ui.settle();
+  await ui.page.setViewportSize({ width: 460, height: 700 });
+  await ui.settle();
+  assert.ok(await page.$eval('#side', (x) => x.getBoundingClientRect().width) < 80 && await page.isHidden(`${side('notes')} .sl`), 'a narrow window: a rail of icons');
+  await ui.page.setViewportSize({ width: 1100, height: 800 });
+  await ui.H['settings:set']({}, { listView: 'huge' });
+  assert.equal((await ui.get()).settings.listView, 'sidebar', 'main takes only tabs or sidebar');
+  await ui.click(side('settings'));
+  await ui.click('#sView [data-v="tabs"]');
+  assert.ok(await page.isHidden('#side') && await ui.visible('#tabs'), 'Tabs again');
+  assert.equal((await ui.get()).settings.listView, 'tabs');
+  // 1.4.45: a tag only a hidden note has is forgotten by the sidebar's order, on disk too (no tag of a locked note stays)
+  await ui.H['list:set-locked']({}, D, true, 'pw1234');
+  assert.deepEqual((await ui.get()).settings.sideOrder.tags, ['shop'], 'urgent (only on Report, now locked) is gone from the order');
+  assert.ok(!JSON.stringify(require('./helpers/app').readJSON('settings.json')).includes('urgent'), 'and from settings.json');
 
   await ui.done();
   console.log('ok');

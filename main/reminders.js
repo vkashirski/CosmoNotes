@@ -10,6 +10,9 @@
 //   (remind:ring, or `ring` in note:get while it was still loading) and shows Snooze / Done (src/note/remind.js).
 // - The panic button's notes stay closed while it keeps them (settings.panicClosed): their reminder still rings, and shows
 //   when they are opened again.
+// - Surprises (1.4.41): a reminder with `surprise` never leaves main until it goes off (REMIND.shown in viewOf, list:get,
+//   list:remind-*), so no window and no setting can show it; setReminders keeps them (the windows never had them).
+//   Going off ends the surprise (REMIND.ring). There is no way to see, change or cancel one before (the owner's pick).
 // - Hiding: a note hides (its window closes, the list leaves it out unless Settings → Reminders shows them) while one of its
 //   reminders has "hide" on and none is ringing (src/reminders.js hiddenNow).
 // - A locked note its lock hides: nothing of it changes (1.3.28), except Snooze and Done on a reminder that doesn't ask for
@@ -105,17 +108,22 @@ function settle(n) {
 // ------------------------------------------------------------------ changes
 // the reminders a window's editor sends: what it may set (time, repeat, sound, hide, unlock); a reminder whose time and
 // repeat are the same as before keeps its state (ringing, snoozed, how many times it went off), a new time starts again
+// 1.4.41: no window knows the surprises (they never left main, REMIND.shown), so they stay as they are, with their messages
 function setReminders(n, list, msgs) {
   const old = new Map(n.reminders.map((r) => [r.id, r]));
+  const secret = n.reminders.filter((r) => r.surprise);
   const out = [];
-  for (const x of Array.isArray(list) ? list.slice(0, REMIND.MAX) : []) {
-    const c = REMIND.cleanOne(x && { id: x.id, start: x.start, at: x.start, repeat: x.repeat, sound: x.sound, hide: x.hide, unlock: x.unlock });
-    if (!c || out.some((r) => r.id === c.id)) continue;
+  for (const x of Array.isArray(list) ? list.slice(0, REMIND.MAX - secret.length) : []) {
+    const c = REMIND.cleanOne(x && { id: x.id, start: x.start, at: x.start, repeat: x.repeat, sound: x.sound, hide: x.hide, unlock: x.unlock, surprise: x.surprise });
+    if (!c || out.some((r) => r.id === c.id) || secret.some((r) => r.id === c.id)) continue;
     const was = old.get(c.id);
-    if (was && was.start === c.start && JSON.stringify(was.repeat) === JSON.stringify(c.repeat)) out.push({ ...was, sound: c.sound, hide: c.hide, unlock: c.unlock });
+    if (was && was.start === c.start && JSON.stringify(was.repeat) === JSON.stringify(c.repeat)) out.push({ ...was, sound: c.sound, hide: c.hide, unlock: c.unlock, surprise: c.surprise && !was.firing });
     else out.push({ ...c, at: REMIND.firstAt(c) });
   }
-  S.store.update(n.id, { reminders: out, remindMsg: REMIND.cleanMsgs(msgs, out) });
+  out.push(...secret);
+  const kept = {};
+  for (const r of secret) if (n.remindMsg && n.remindMsg[r.id]) kept[r.id] = n.remindMsg[r.id];
+  S.store.update(n.id, { reminders: out, remindMsg: REMIND.cleanMsgs({ ...(msgs && typeof msgs === 'object' ? msgs : {}), ...kept }, out) });
   const cur = S.store.get(n.id);
   arm();
   check(); // one picked for a time that has passed goes off now
@@ -158,18 +166,23 @@ function registerRemindIpc() {
   ipcMain.handle('list:remind-get', (e, id) => {
     const n = S.store.get(String(id));
     if (!n || n.deletedAt || hiddenInList(n)) return null;
-    return { reminders: n.reminders, msgs: n.remindMsg, locked: isLocked(n) };
+    const shown = REMIND.shown(n.reminders); // 1.4.41: never a surprise
+    return { reminders: shown, msgs: REMIND.cleanMsgs(n.remindMsg, shown), locked: isLocked(n) };
   });
   ipcMain.handle('list:remind-set', (e, id, list, msgs) => {
     const n = S.store.get(String(id));
     if (!n || n.deletedAt || hiddenInList(n)) return null;
     const cur = setReminders(n, list, msgs);
-    return { reminders: cur.reminders, msgs: cur.remindMsg, locked: isLocked(cur) };
+    const shown = REMIND.shown(cur.reminders);
+    return { reminders: shown, msgs: REMIND.cleanMsgs(cur.remindMsg, shown), locked: isLocked(cur) };
   });
 }
 
 // at start: what went off while CosmoNotes was closed rings now; what was still ringing when it quit comes back quietly
 function startReminders() {
+  // 1.4.43: a note back from the Bin (Restore, Undo, a backup) re-arms the clock: one that passed while it was there rings
+  // now, as missed (store.js restore is the one way back, so no caller can forget it)
+  S.store.onRestored = () => arm();
   for (const n of live()) if (REMIND.ringing(n.reminders).length) popUp(n, [], { quiet: true });
   check();
   if (powerMonitor && typeof powerMonitor.on === 'function') {

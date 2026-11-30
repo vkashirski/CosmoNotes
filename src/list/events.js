@@ -8,7 +8,8 @@
     bulkCut, bulkCopy, cancelCut, pasteCut, undoMove, openLook,
     pickBackup, modal, toast, hideCtx, closeFxSheet, closeEdit, emptyBin, NEW_INPUTS, checkNew, savedLock, closePanel,
     showKeyIfNeeded, clearSettingsSearch, showSection, closeRemindSheet, closeTagSheet, h, isShut, notesInTree,
-    chainOf, showCtx, tabsNow, pinnedTab, tabKey, openGroupView } = K;
+    chainOf, showCtx, tabsNow, pinnedTab, tabKey, openGroupView, live, childGroups, knownTags, setTagPick, toggleTag,
+    tagStyle, groupMenu } = K;
   // ================================================================ events
   // Settings is a toggle: clicking it while it's open goes back to the tab that was open before. v is a tabKey():
   // 'g:<id>' is a group's tab (it opens at the group itself; a locked one asks for the password first)
@@ -74,6 +75,7 @@
   // how a tab shows: 'both' | 'icon' | 'name'; a group with no icon: its name
   const showOf = (t) => (t.group && !TI.clean(groupById(t.group)?.icon) ? 'name' : t.show || 'both');
   function paintTabs() {
+    paintSide(); // 1.4.44: the Sidebar view (below) is painted with the bar
     if (tabDragging()) return; // the tab being moved: its drop paints the bar
     const list = tabsNow();
     const now = tabKey();
@@ -190,12 +192,15 @@
     pop.hidden = false;
     paintIconPop();
     const r = anchor ? anchor.getBoundingClientRect() : { left: at.clientX, bottom: at.clientY };
-    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8))}px`;
-    pop.style.top = `${Math.max(8, Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8))}px`;
+    // a sidebar row (1.4.45): the pop-up opens beside it, at its top
+    const beside = !!(anchor && anchor.closest('#side'));
+    pop.style.left = `${Math.max(8, Math.min(beside ? r.right + 8 : r.left, innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${Math.max(8, Math.min(beside ? r.top : r.bottom + 6, innerHeight - pop.offsetHeight - 8))}px`;
     if (iconFor && iconFor.g) { $('#iconName').focus(); $('#iconName').select(); }
   }
   // right-click a group card → Edit title… (list/settings-menus.js groupMenu)
-  const openGroupIcon = (g, e) => openIconPop({ gid: g.id }, tabEl(`g:${g.id}`), e);
+  // (1.4.45: in the Sidebar view by the group's row there, or where it was clicked)
+  const openGroupIcon = (g, e) => openIconPop({ gid: g.id }, sideOn() ? side.querySelector(`.sitem[data-side="g:${CSS.escape(g.id)}"]`) : tabEl(`g:${g.id}`), e);
   // the name: shown on the tab as it is typed, saved 300 ms after the typing stops (and when the pop-up closes)
   let nameFor = null;
   function saveName() {
@@ -348,12 +353,348 @@
   });
   bar.addEventListener('pointercancel', (e) => { if (td && e.pointerId === td.id) endTabDrag(false); });
   bar.addEventListener('click', (e) => { if (tdClick) { tdClick = false; e.stopImmediatePropagation(); } }, true);
+  // ================================================================ 1.4.44: the Sidebar view
+  // Settings → General → Layout (settings.listView): 'tabs' (the bar above) or 'sidebar': the same places down the left side,
+  // plus the groups (a tree: 1.4.45) and every tag. A click does what its tab, group card or tag chip does (setTab,
+  // openGroupView, toggleTag); Reminders is the clock button's filter (V.remOnly). A card dragged onto a group moves into it,
+  // onto All notes up to the top. Meanwhile the tab bar and the tag row hide, and a narrow window gets a rail of icons
+  // (list-base.css body.sidebar).
+  // 1.4.45 (the owner's wishes):
+  // - Settings turns the sidebar into its sections: Settings' own #setNav moves in here (body.sideset), and back out to
+  //   #viewSettings when Settings closes or the layout is Tabs. One nav, so showSection and its keys work the same.
+  // - The width is dragged at the edge (#sideGrip): 20% narrower to 20% wider than 212 px (store.js SIDE_WIDTH), saved as
+  //   settings.sideWidth when let go; a double-click puts it back. The rail ignores it.
+  // - Groups are a tree, like folders in Explorer: a double-click or the arrow opens or closes one (settings.sideOpen), its sub-groups show
+  //   under it, a step further in. Opening a group anywhere opens the way to it here. A hidden group shows none of its own.
+  // - Each section is put in order by dragging (places, groups among their own siblings, tags: settings.sideOrder), or by
+  //   the right-click menu's Move up / Move down. Right-click a group: its card's menu (Edit title… = its name and icon).
+  const side = $('#side');
+  let sd = null; // a row being moved (below): { unit, box, id, x, y, gy, was, on }
+  let sdClick = false; // the click that ends a move opens nothing
+  let sizing = null; // the edge being dragged (below): { id, x, w, now }
+  let press = null; // a group row's last click (1.4.46: a second one soon after = a double-click): { id, at, open }
+  const DOUBLE_MS = 450;
+  const SIDE_ICON = {
+    notes: '<svg viewBox="0 0 24 24"><path d="M5 3h14v12l-6 6H5z"/><path d="M13 21v-6h6"/></svg>',
+    gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.6M12 18.9v2.6M4.6 4.6l1.9 1.9M17.5 17.5l1.9 1.9M2.5 12h2.6M18.9 12h2.6M4.6 19.4l1.9-1.9M17.5 6.5l1.9-1.9"/></svg>',
+    fx: '<svg viewBox="0 0 24 24"><path d="M12 3c.6 3.6 2.4 5.4 6 6-3.6.6-5.4 2.4-6 6-.6-3.6-2.4-5.4-6-6 3.6-.6 5.4-2.4 6-6z"/><path d="M18.5 15c.3 1.6 1 2.3 2.5 2.5-1.5.3-2.2 1-2.5 2.5-.3-1.5-1-2.2-2.5-2.5 1.5-.2 2.2-.9 2.5-2.5z"/><path class="slash" d="M4 20 20 4"/></svg>',
+    chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+  };
+  const SIDE_W = { min: 170, normal: 212, max: 254 }; // = store.js SIDE_WIDTH (main cleans what is saved)
+  const PLACES = ['notes', 'favs', 'rem', 'locks']; // = store.js SIDE_PLACES: their first order
+  const sideOn = () => V.state.settings.listView === 'sidebar';
+  const sideOrder = () => V.state.settings.sideOrder || { places: [], groups: [], tags: [] };
+  const saveSide = (patch) => { Object.assign(V.state.settings, patch); S.settings.set(patch); };
+  // the saved order first, the rest after in their own order (`rest`: a compare, or the order they came in)
+  function inOrder(items, keyOf, saved, rest = null) {
+    const at = new Map(saved.map((k, i) => [k, i]));
+    const known = items.filter((x) => at.has(keyOf(x))).sort((a, b) => at.get(keyOf(a)) - at.get(keyOf(b)));
+    const others = items.filter((x) => !at.has(keyOf(x)));
+    return [...known, ...(rest ? others.sort(rest) : others)];
+  }
+  // one row: { key, icon, label, count, on, title, run, drop: { can, run, label }, depth, kids: 'open' | 'shut' | '' (a group
+  // with sub-groups or none: the arrow), menu }; key: what it is ('notes', 'g:<id>', 't:<tag>'…)
+  function sideItem(o) {
+    const b = h('button', {
+      class: 'sitem' + (o.on ? ' on' : '') + (o.cls ? ` ${o.cls}` : ''), type: 'button', 'data-side': o.key, title: o.title || o.label, 'aria-current': o.on ? 'page' : null,
+      style: o.depth ? `--d: ${o.depth}` : null, 'aria-expanded': o.kids ? String(o.kids === 'open') : null,
+      onclick: o.run,
+    }, o.kids == null ? null : h('span', { class: 'schev' + (o.kids ? ` ${o.kids}` : ''), title: o.kids === 'open' ? 'Close' : o.kids ? 'Show the groups inside' : null, html: o.kids ? SIDE_ICON.chev : '' }),
+    h('span', { class: 'si', style: o.iconStyle || null, html: o.icon }), h('span', { class: 'sl' }, o.label),
+    o.count == null ? null : typeof o.count === 'string' && o.count.startsWith('<') ? h('span', { class: 'sn', html: o.count }) : h('span', { class: 'sn' }, String(o.count)));
+    if (o.drop) dropTarget(b, o.drop.can, o.drop.run, o.drop.label);
+    if (o.menu) b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); o.menu(e); });
+    return b;
+  }
+  // the reminders filter is also the clock button's: both show it
+  function setRemOnly(on) {
+    V.remOnly = on;
+    $('#btnRem').classList.toggle('on', on);
+    $('#btnRem').setAttribute('aria-pressed', String(on));
+  }
+  // to a place of the cards: the top of Notes, Favourites, Locked, or the reminders
+  function sideGo(tab, rem = false) {
+    setRemOnly(rem);
+    if (tab === 'notes') { V.openGroup = null; V.tabRoot = null; closePanel(); }
+    if (V.tab === tab && V.tab !== 'settings') { render(true); $('#viewNotes').scrollTop = 0; return; }
+    setTab(tab);
+  }
+  // ---- the groups' tree. Shown: a hidden group (with its lock) or one with notes; an empty one is gone already
+  const gname = (g) => g.name || 'Group';
+  const sideKids = (pid) => (pid && isShut('group', groupById(pid)) ? [] // a hidden group shows nothing of its own
+    : inOrder(childGroups(pid).filter((g) => isShut('group', g) || notesInTree(g.id).length), (g) => g.id, sideOrder().groups,
+      (a, b) => gname(a).localeCompare(gname(b), undefined, { sensitivity: 'base' })));
+  const openSet = () => new Set(V.state.settings.sideOpen || []);
+  function setOpen(id, open) {
+    const set = openSet();
+    if (set.has(id) === open) return;
+    if (open) set.add(id); else set.delete(id);
+    saveSide({ sideOpen: [...set] });
+    paintSide();
+  }
+  // a group opened anywhere (a card, a tab, a path, here): the way to it opens in the tree, and the group itself
+  let sideSeen = null;
+  function openWayTo(id) {
+    if (id === sideSeen) return;
+    sideSeen = id;
+    if (!id) return;
+    const set = openSet();
+    const size = set.size;
+    // the groups around it, and itself when it has groups inside to show
+    chainOf(id).forEach((g) => { if (!isShut('group', g) && (g.id !== id || sideKids(id).length)) set.add(g.id); });
+    if (set.size !== size) saveSide({ sideOpen: [...set] });
+  }
+  function groupNode(g, depth, mark) {
+    const shut = isShut('group', g);
+    const icon = TI.clean(g.icon);
+    const kids = sideKids(g.id);
+    const open = !!kids.length && openSet().has(g.id);
+    const row = sideItem({
+      key: `g:${g.id}`, icon: icon ? TI.svg(icon) : ICON.folder, label: gname(g), count: shut ? ICON.lock : notesInTree(g.id).length, title: groupLabel(g),
+      depth, kids: kids.length ? (open ? 'open' : 'shut') : '', on: mark === g.id,
+      run: (e) => {
+        if (e.target.closest('.schev')) { setOpen(g.id, !open); return; }
+        // 1.4.46 (the owner's wish): a double-click opens or closes it. Its first click already opened the group (and its
+        // tree), so the second one goes by how the tree was before that first click (the row is rebuilt in between)
+        const now = performance.now();
+        if (kids.length && press && press.id === g.id && now - press.at < DOUBLE_MS) { setOpen(g.id, !press.open); press = null; return; }
+        press = { id: g.id, at: now, open };
+        setRemOnly(false); clearSearch(); openGroupView(g);
+      },
+      drop: { can: () => canMove(V.drag, g.id), run: (d) => moveInto(d, g.id), label: () => 'Move into this group' },
+      menu: (e) => groupMenu(g, e, [...moveLines(row), '-']),
+    });
+    return h('div', { class: 'snode', 'data-node': `g:${g.id}` }, row,
+      open ? h('div', { class: 'skids', role: 'group' }, ...kids.map((k) => groupNode(k, depth + 1, mark))) : null);
+  }
+  // the row shown as the place: the open group, or the nearest group around it whose tree is closed
+  function markOf() {
+    if (!(V.tab === 'notes' && !V.remOnly && V.openGroup)) return null;
+    const open = openSet();
+    const chain = chainOf(V.openGroup).reverse(); // the top first
+    let mark = null;
+    for (const g of chain) { mark = g.id; if (!open.has(g.id)) break; }
+    return mark;
+  }
+  function paintSide() {
+    const on = sideOn();
+    document.body.classList.toggle('sidebar', on);
+    side.hidden = !on;
+    // Settings' sections: in the sidebar while Settings is open there, else in Settings itself
+    const inSet = on && V.tab === 'settings';
+    document.body.classList.toggle('sideset', inSet);
+    const nav = $('#setNav');
+    if (inSet && nav.parentElement !== side) side.insertBefore(nav, $('#sideFoot'));
+    if (!inSet && nav.parentElement === side) $('#viewSettings').insertBefore(nav, $('#viewSettings .setpane'));
+    if (!on) return;
+    if (V.tabsEditing) V.tabsEditing = false; // there is no tab bar to edit
+    const w = V.state.settings.sideWidth;
+    if (!sizing) document.body.style.setProperty('--sidewant', `${w ? Math.min(SIDE_W.max, Math.max(SIDE_W.min, w)) : SIDE_W.normal}px`);
+    openWayTo(V.tab === 'notes' ? V.openGroup : null);
+    if (sd && sd.on) return; // a row being moved: its drop paints the sidebar
+    const cards = cardsTabNow();
+    const inNotes = V.tab === 'notes' && !V.remOnly;
+    const lockTab = tabsNow().find((t) => t.id === 'locks');
+    const locksHidden = !!(lockTab && lockTab.hidden);
+    const remCount = live().filter((n) => n.reminders && n.reminders.length).length;
+    const PLACE = {
+      notes: { icon: SIDE_ICON.notes, label: 'All notes', count: $('#cNotes').textContent, on: inNotes && !V.openGroup, run: () => sideGo('notes'),
+        drop: { can: () => canMove(V.drag, null), run: (d) => moveInto(d, null), label: () => 'Move to the top' } },
+      favs: { icon: ICON.star, label: 'Favourites', count: $('#cFavs').textContent, on: V.tab === 'favs', title: 'Your starred notes and groups', run: () => sideGo('favs') },
+      rem: { icon: ICON.clock, label: 'Reminders', count: remCount, on: V.tab === 'notes' && V.remOnly, title: 'Notes with reminders', run: () => sideGo('notes', true) },
+      locks: { icon: ICON.lock, label: 'Locked', count: $('#cLocks').textContent, on: V.tab === 'locks', title: 'Your locked notes and groups', run: () => sideGo('locks') },
+    };
+    const hideLocks = (hidden) => saveTabs(tabsNow().map((x) => (x.id === 'locks' ? { ...x, hidden } : x))); // shared with the tab bar
+    const places = inOrder(PLACES, (k) => k, sideOrder().places).filter((k) => !(k === 'locks' && locksHidden)).map((k) => {
+      const row = sideItem({
+        key: k, ...PLACE[k],
+        menu: (e) => showCtx(e, [...moveLines(row),
+          k === 'locks' ? '-' : null, k === 'locks' ? { label: 'Hide Locked', icon: ICON.eyeOff, run: () => hideLocks(true) } : null,
+          locksHidden ? '-' : null, locksHidden ? { label: 'Show Locked', icon: ICON.eye, run: () => hideLocks(false) } : null]),
+      });
+      return row;
+    });
+    // the groups at the top level, then (opened) the ones inside them
+    const mark = markOf();
+    const groupNodes = sideKids(null).map((g) => groupNode(g, 0, mark));
+    // every tag in use: a click picks or drops it, like the chips (they hide in this view). Picking one goes to the top of All
+    // notes first, so it finds the notes everywhere (the chips filter where you are). Two or more: All / Any
+    const tags = inOrder(knownTags(), (t) => t.tag, sideOrder().tags);
+    const tagRows = tags.map(({ tag, count }) => {
+      const row = sideItem({
+        key: `t:${tag}`, icon: ICON.tag, iconStyle: tagStyle(tag), label: `#${tag}`, count, cls: 'stag', on: cards && V.tagPick.includes(tag),
+        title: V.tagPick.includes(tag) ? 'Click to stop filtering by it' : 'Show only what has it',
+        run: () => { if (!V.tagPick.includes(tag) && (V.tab !== 'notes' || V.openGroup || V.remOnly)) sideGo('notes'); toggleTag(tag); },
+        menu: (e) => showCtx(e, moveLines(row)),
+      });
+      return row;
+    });
+    const any = !!V.state.settings.tagAny;
+    const setAny = (v) => { if (v === any) return; V.state.settings.tagAny = v; S.settings.set({ tagAny: v }); setTagPick(V.tagPick); };
+    const head = (text, extra) => h('div', { class: 'shead' }, h('span', {}, text), extra || null);
+    $('#sideList').replaceChildren(...[
+      h('nav', { class: 'sgroup', 'aria-label': 'Places', 'data-sec': 'places' }, ...places),
+      groupNodes.length ? h('nav', { class: 'sgroup stree', 'aria-label': 'Groups', 'data-sec': 'groups' }, head('Groups'), ...groupNodes) : null,
+      tagRows.length ? h('nav', { class: 'sgroup stags', 'aria-label': 'Tags', 'data-sec': 'tags' },
+        head('Tags', cards && V.tagPick.length ? h('button', { class: 'sclear', type: 'button', title: 'Stop filtering by tags', html: ICON.x, onclick: () => setTagPick([]) }) : null),
+        ...tagRows,
+        cards && V.tagPick.length >= 2 ? h('div', { class: 'seg tagmode', title: 'All: has every picked tag · Any: has one of them' },
+          h('button', { class: any ? '' : 'on', onclick: () => setAny(false) }, 'All'),
+          h('button', { class: any ? 'on' : '', onclick: () => setAny(true) }, 'Any')) : null) : null,
+    ].filter(Boolean));
+    const paused = !!V.state.settings.fxPaused;
+    const fx = sideItem({
+      key: 'fx', icon: SIDE_ICON.fx, label: paused ? 'Effects paused' : 'Pause effects', cls: 'sfx' + (paused ? ' paused' : ''),
+      title: paused ? 'Effects are paused: click to play them again' : 'Pause all effects',
+      run: () => { $('#btnFxPause').click(); paintSide(); },
+    });
+    fx.setAttribute('aria-pressed', String(paused));
+    $('#sideFoot').replaceChildren(
+      sideItem({ key: 'bin', icon: ICON.trash, label: 'Bin', count: $('#cBin').textContent, on: V.tab === 'bin', title: 'Deleted notes', run: () => sideGo('bin') }),
+      fx,
+      sideItem({ key: 'settings', icon: SIDE_ICON.gear, label: 'Settings', on: V.tab === 'settings', title: 'Settings (click again to go back)', run: () => setTab('settings') }));
+  }
+  $('#sideNew').addEventListener('click', () => newNote());
+  $('#sideBack').addEventListener('click', () => setTab('settings')); // Settings is a toggle: back to where you were
+
+  // ---- the order: each section by itself. A row (a group with its open tree) is dragged among its own siblings: it follows
+  // the mouse, the others slide aside at once, and the new order is saved when let go (as the tabs: pointer events, the list
+  // holds the pointer). A press that doesn't move is a click
+  const sideList = $('#sideList');
+  const unitsOf = (box) => [...box.children].filter((c) => c.matches('.snode, nav > .sitem'));
+  const unitOf = (row) => row.closest('.snode') || row;
+  const secOf = (box) => box.closest('[data-sec]').dataset.sec;
+  const keyOf = (unit) => unit.dataset.node || unit.dataset.side; // a group: its node (the row and its open tree)
+  // the new order of a section (box: its nav, or the sub-groups of one group)
+  function saveOrder(box) {
+    const sec = secOf(box);
+    const keys = unitsOf(box).map(keyOf);
+    const o = { ...sideOrder() };
+    if (sec === 'places') {
+      const was = inOrder(PLACES, (k) => k, o.places);
+      if (!keys.includes('locks')) keys.splice(Math.min(was.indexOf('locks'), keys.length), 0, 'locks'); // hidden: it keeps its place
+      o.places = keys;
+    } else if (sec === 'tags') o.tags = keys.map((k) => k.slice(2));
+    else { // groups: only their order among these siblings counts
+      const ids = keys.map((k) => k.slice(2));
+      o.groups = [...o.groups.filter((id) => !ids.includes(id)), ...ids];
+    }
+    saveSide({ sideOrder: o });
+    paintSide();
+  }
+  // right-click: one step up or down among its siblings
+  function moveLines(row) {
+    const unit = unitOf(row);
+    const box = () => unit.parentElement;
+    const step = (d) => {
+      const list = unitsOf(box());
+      const i = list.indexOf(unit);
+      const to = list[i + d];
+      if (!to) return;
+      box().insertBefore(unit, d < 0 ? to : to.nextSibling);
+      saveOrder(box());
+    };
+    // (called when the menu opens: the row is in the sidebar then)
+    const list = unitsOf(box());
+    const i = list.indexOf(unit);
+    return [
+      i > 0 ? { label: 'Move up', icon: '', run: () => step(-1) } : null,
+      i < list.length - 1 ? { label: 'Move down', icon: '', run: () => step(1) } : null,
+    ];
+  }
+  const inBox = (box, e) => e.clientY - box.getBoundingClientRect().top - box.clientTop;
+  function followRow(e) {
+    const { unit, box } = sd;
+    const y = inBox(box, e);
+    const others = unitsOf(box).filter((o) => o !== unit);
+    const last = others[others.length - 1];
+    const next = others.find((o) => y < o.offsetTop + o.offsetHeight / 2) || (last ? last.nextSibling : null);
+    if (unit.nextSibling !== next && next !== unit) slide(others, () => box.insertBefore(unit, next));
+    const top = unitsOf(box)[0].offsetTop;
+    const bottom = last ? Math.max(last.offsetTop + last.offsetHeight, unit.offsetTop + unit.offsetHeight) : unit.offsetTop + unit.offsetHeight;
+    const want = Math.min(bottom - unit.offsetHeight, Math.max(top, y - sd.gy));
+    unit.style.transform = `translateY(${want - unit.offsetTop}px)`;
+  }
+  function endRowDrag(save) {
+    const t = sd;
+    sd = null;
+    if (!t || !t.on) return;
+    try { sideList.releasePointerCapture(t.id); } catch { /* already let go */ }
+    t.unit.classList.remove('sdrag');
+    t.box.classList.remove('smoving');
+    t.unit.style.transform = '';
+    const moved = unitsOf(t.box).map(keyOf).join('\n') !== t.was;
+    if (save && moved) saveOrder(t.box); else paintSide();
+  }
+  sideList.addEventListener('pointerdown', (e) => {
+    sdClick = false;
+    if (e.button !== 0 || sd) return;
+    const row = e.target.closest('.sitem');
+    if (!row || e.target.closest('.schev')) return;
+    const unit = unitOf(row);
+    const box = unit.parentElement;
+    if (unitsOf(box).length < 2) return;
+    sd = { unit, box, id: e.pointerId, x: e.clientX, y: e.clientY, on: false };
+  });
+  sideList.addEventListener('pointermove', (e) => {
+    if (!sd || e.pointerId !== sd.id) return;
+    if (!sd.on) {
+      if (Math.hypot(e.clientX - sd.x, e.clientY - sd.y) < 5) return;
+      sd.on = true;
+      sideList.setPointerCapture(e.pointerId);
+      sd.gy = inBox(sd.box, { clientY: sd.y }) - sd.unit.offsetTop;
+      sd.was = unitsOf(sd.box).map(keyOf).join('\n');
+      sd.unit.classList.add('sdrag');
+      sd.box.classList.add('smoving');
+    }
+    followRow(e);
+  });
+  sideList.addEventListener('pointerup', (e) => {
+    if (!sd || e.pointerId !== sd.id) return;
+    sdClick = sd.on;
+    endRowDrag(true);
+    setTimeout(() => { sdClick = false; });
+  });
+  sideList.addEventListener('pointercancel', (e) => { if (sd && e.pointerId === sd.id) endRowDrag(false); });
+  sideList.addEventListener('click', (e) => { if (sdClick) { sdClick = false; e.stopImmediatePropagation(); } }, true);
+
+  // ---- the width: dragged at the edge, between SIDE_W.min and .max; saved when let go (null = the usual 212 px)
+  const grip = $('#sideGrip');
+  const sideWidthNow = () => side.getBoundingClientRect().width;
+  grip.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    sizing = { id: e.pointerId, x: e.clientX, w: sideWidthNow() };
+    grip.setPointerCapture(e.pointerId);
+    document.body.classList.add('sidesizing');
+  });
+  grip.addEventListener('pointermove', (e) => {
+    if (!sizing || e.pointerId !== sizing.id) return;
+    const w = Math.round(Math.min(SIDE_W.max, Math.max(SIDE_W.min, sizing.w + e.clientX - sizing.x)));
+    sizing.now = w;
+    document.body.style.setProperty('--sidewant', `${w}px`);
+  });
+  const endSizing = (e) => {
+    if (!sizing || e.pointerId !== sizing.id) return;
+    const w = sizing.now;
+    sizing = null;
+    document.body.classList.remove('sidesizing');
+    try { grip.releasePointerCapture(e.pointerId); } catch { /* already let go */ }
+    if (w != null) saveSide({ sideWidth: w === SIDE_W.normal ? null : w });
+    paintSide();
+    fitTabs();
+  };
+  grip.addEventListener('pointerup', endSizing);
+  grip.addEventListener('pointercancel', endSizing);
+  grip.addEventListener('dblclick', () => { saveSide({ sideWidth: null }); paintSide(); });
+
   // inside a group, a new note is made right there. 1.4.6: every click makes a note; the + spins until they have shown
+  // (1.4.44: the sidebar's New note too)
   let coming = 0;
   const newNote = () => {
     coming++;
-    $('#btnNew').classList.add('busy');
-    S.list.newNote(V.tab === 'notes' ? V.openGroup || null : null).finally(() => { if (--coming === 0) $('#btnNew').classList.remove('busy'); });
+    $$('#btnNew, #sideNew').forEach((b) => b.classList.add('busy'));
+    S.list.newNote(V.tab === 'notes' ? V.openGroup || null : null).finally(() => { if (--coming === 0) $$('#btnNew, #sideNew').forEach((b) => b.classList.remove('busy')); });
   };
   $('#btnNew').addEventListener('click', newNote);
   $('#btnFront').addEventListener('click', () => S.list.bringToFront());
@@ -493,6 +834,14 @@
 
   // settings
   $('#sStartup').addEventListener('change', (e) => S.settings.set({ startWithWindows: e.target.checked }));
+  // 1.4.44: Layout, Tabs or Sidebar (settings.listView): the window changes at once, Settings stays open
+  $('#sView').addEventListener('click', (e) => {
+    const b = e.target.closest('.layout');
+    if (!b || (V.state.settings.listView === 'sidebar') === (b.dataset.v === 'sidebar')) return;
+    V.state.settings.listView = b.dataset.v;
+    S.settings.set({ listView: b.dataset.v });
+    render();
+  });
   $('#sSpell').addEventListener('change', (e) => S.settings.set({ spellCheck: e.target.checked }));
   $('#sCyr').addEventListener('change', (e) => S.settings.set({ spellCyrillic: e.target.checked }));
   for (const [id, key] of [['#sCheckDrag', 'checkDrag'], ['#sCheckSink', 'checkSink'], ['#sCheckFixed', 'checkFixed']]) { // 1.3.19
@@ -609,6 +958,7 @@
     }
     if (e.key === 'Escape') {
       if (tabDragging()) endTabDrag(false);
+      else if (sd && sd.on) endRowDrag(false); // 1.4.45: a sidebar row being moved goes back
       else if (!$('#ctx').hidden) hideCtx();
       else if (!$('#lookPop').hidden) openLook(false);
       else if (sel.size && cardsTab) clearSel();
@@ -632,5 +982,5 @@
   });
 
   (async () => { V.state = await S.list.get(); V.lastSig = JSON.stringify(V.state); render(true); showKeyIfNeeded(); })(); // 1.1.30: a recovery key waiting to be seen
-  Object.assign(K, { newNote, clearSearch, paintTabs, pinTab, unpinTab, openGroupIcon });
+  Object.assign(K, { newNote, clearSearch, paintTabs, pinTab, unpinTab, openGroupIcon, paintSide });
 })();

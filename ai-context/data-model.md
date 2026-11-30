@@ -69,7 +69,8 @@ blur, and synchronously on unload. Main flushes pending saves on quit.
   `mi` = the mouse plays with the background, true / false / null. Not an edit.
 - `evening`: evening colours on / off for this note, null = as in Settings. Not an edit; copied by Duplicate.
 - `panic`: false = the panic button leaves this note open, null = it closes it. Not an edit; copied by Duplicate.
-- `reminders`: up to 30 `{ id, start, at, repeat, sound, hide, unlock, target, firing, firedAt, late, snooze, count }`;
+- `reminders`: up to 30 `{ id, start, at, repeat, sound, hide, unlock, surprise, target, firing, firedAt, late, snooze, count }`
+  (1.4.41: `surprise` = no window gets it until it goes off, `REMIND.shown`; going off clears it; a surprise has `hide` off);
   `src/reminders.js` says what each holds and `cleanAll` is the schema. Not secret: main needs the times before the PIN.
   Not an edit; not copied by Duplicate, nor by a backup's restored copy.
 - `remindMsg`: `{ reminderId: message }`, at most 500 letters each. Secret: `{}` while sealed, `null` in a hidden window,
@@ -122,7 +123,7 @@ Pictures: `img.fixed` = keep size (`max-width: none`); otherwise they shrink wit
 
 ## Settings
 
-Changing only `listSort`, `listSize`, `listTheme` or `tagAny` deliberately does *not* send `notes:changed`: the list has
+Changing only `listSort`, `listSize`, `listTheme`, `listView`, `listTabs` or `tagAny` deliberately does *not* send `notes:changed`: the list has
 already redrawn (sending it caused a double refresh).
 
 - `startWithWindows`, `firstRunDone`, `listBounds`.
@@ -136,6 +137,13 @@ already redrawn (sending it caused a double refresh).
 - `listSort` {by: updated | created, dir: desc | asc, groups: mixed | first | last}; `listSize` (s | m | l | xl | xxl, card
   size in the list, also Ctrl + mouse wheel); `listTheme` (cream | rose | mint | sky | lilac, dark: night | midnight | forest
   | plum: the list window's colours).
+- `listView` (1.4.44): `tabs` (the first way) | `sidebar`: how the list shows its places (Settings → General → Layout).
+  Main takes only those two.
+- The sidebar (1.4.45; store.js `cleanSideOrder` / `cleanSideOpen` / `cleanSideWidth`): `sideOrder` `{ places, groups, tags }`
+  (each section's own order: places of `SIDE_PLACES`, group ids ranked only among siblings, tags; missing ones after, in
+  the first order or A–Z); `sideOpen` (group ids opened like folders); `sideWidth` (px in `SIDE_WIDTH` 170–254, null = 212).
+  Groups gone are dropped at load. `sideOrder.tags` holds only tags the list may see (`seenTags`): main filters it when it
+  is saved and on every `list:get`, and a tag rename / delete everywhere updates it, so no tag of a hidden note stays on disk.
 - `listTabs`: the list's tabs between Notes (always first) and Settings (always last), in order: `{ id: favs | locks | bin }`
   or `{ group: <id> }` (a group pinned as a tab); only Locked can be `{ hidden: true }`. 1.4.33: `show: icon | name` (how
   the tab shows; none = icon and name). Favourites, Locked and the Bin have fixed icons (star, lock, trash); a group with no

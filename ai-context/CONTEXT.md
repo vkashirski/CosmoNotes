@@ -1,6 +1,6 @@
 # CosmoNotes – context for AI assistants and developers
 
-**Last updated: 28 November 2026 · App version 1.4.36**
+**Last updated: 30 November 2026 · App version 1.4.46**
 
 `CLAUDE.md` comes first (rules, commands, the areas' rules, which topic file to open, the release checklist). This file
 is the map: what the app is and where each piece of code lives. Keep the "Last updated" line above current on every
@@ -89,8 +89,8 @@ src/css/note-*.css The note's styles, in this order: note-base (colours, base, t
                    recording, drawing, toast) · note-effects-lock (effects, lock animation, small notes) ·
                    note-popups-find (pop-ups in the app's colours, Ctrl+F)
 
-src/list.html      The "All notes" window: Notes / Bin / Settings tabs, groups, sorting. Its code is src/list/*.js, 8 parts
-                   in this order, sharing names through window.COSMO_LIST_KIT (K) and its V:
+src/list.html      The "All notes" window: Notes / Bin / Settings tabs (or the Sidebar view, 1.4.44), groups, sorting. Its code
+                   is src/list/*.js, 8 parts in this order, sharing names through window.COSMO_LIST_KIT (K) and its V:
   base             colours, themes, sizes, ICON, h(), colour row, data (load / live / groups / sorting), isShut, tag filter
   cards            render, drag & drop, note / group cards, card cache (refreshCard), group header, tag row
   picking          favourites, Ctrl / Shift-click, lock animation, the picked-cards bar
@@ -99,7 +99,8 @@ src/list.html      The "All notes" window: Notes / Bin / Settings tabs, groups, 
   actions-locks    Bin / delete, passwords, lock / unlock, Locked tab, group panel, Settings sections and search, back / forward
   feedback         Settings → Feedback (1.4.34): the choices, the form, pictures (paste / drop / pick), Submit's spinner and
                    countdown; 1.4.36 "Your reports" under the choices
-  events           the tab bar (groups pinned as tabs, edit mode, »), search, sort, sizes, settings inputs, keys, first load
+  events           the tab bar (groups pinned as tabs, edit mode, »), the Sidebar view (paintSide), search, sort, sizes,
+                   settings inputs, keys, first load
 src/css/list-*.css The list's styles, in this order: list-base (themes, title bar, tabs, search, group view, drag) ·
                    list-cards (cards, buttons, settings) · list-groups-menus (about, group looks, menus, pop-up, toast,
                    card sizes) · list-settings-fx (window themes, Settings sidebar, effects, Edit design, favourites) ·

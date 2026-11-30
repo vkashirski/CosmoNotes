@@ -42,6 +42,15 @@ function saveColors(next) {
   S.store.saveSettings();
   broadcastSettings();
 }
+// 1.4.45: the sidebar's tag order follows a rename (its place stays) or a delete
+function sideTags(next) {
+  const o = S.store.settings.sideOrder;
+  if (!o || !o.tags.length) return;
+  const after = next(o.tags);
+  if (after.join('\n') === o.tags.join('\n')) return;
+  o.tags = after;
+  S.store.saveSettings();
+}
 // the PIN, when the change would reach a hidden note or group: { error } to send back, or null = go on
 async function pinCheck(tag, pw) {
   if (!lockedHas(tag)) return null;
@@ -92,6 +101,7 @@ function registerTagIpc() {
     const count = changeEverywhere((list) => list.map((t) => (t === a ? b : t)));
     const cols = { ...colorsNow() };
     if (a in cols) { if (!(b in cols)) cols[b] = cols[a]; delete cols[a]; saveColors(cols); }
+    sideTags((list) => (list.includes(b) ? list.filter((t) => t !== a) : list.map((t) => (t === a ? b : t))));
     notifyList();
     return { ok: true, count };
   });
@@ -104,6 +114,7 @@ function registerTagIpc() {
     const count = changeEverywhere((list) => list.filter((x) => x !== t));
     const cols = { ...colorsNow() };
     if (t in cols) { delete cols[t]; saveColors(cols); }
+    sideTags((list) => list.filter((x) => x !== t));
     notifyList();
     return { ok: true, count };
   });

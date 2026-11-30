@@ -10,7 +10,8 @@
 //   keys (↑ ↓ Enter, → into Add ▸ and ← back, Esc, another key closes it), the line picked goes back (ctxAct). Add ▸ is
 //   first (1.4.21), its lines with the Add panel's pictures.
 // - 1.4.21: the menu's window is made once and kept (only hidden when the menu shuts), and made ahead of time while the note
-//   doesn't have the focus: a right-click opens no new window (that made the menu slow).
+//   doesn't have the focus: a right-click opens no new window (that made the menu slow). 1.4.37: it is hidden only once it
+//   has drawn itself empty (it flickered: Windows showed the old menu first), and not when the menu opened again meanwhile.
 // - a press in the note brings it up (touch '').
 // - 1.4.26: rename from the bar: the pencil after the title (shown with the mouse over the note), the field in the title's
 //   place (Enter / a click away keep it, Esc puts it back), the undo arrow, Rename… in » on a small note, none while hidden.
@@ -102,7 +103,8 @@ const assert = require('assert');
   // Esc closes it (the keyboard stays in the note)
   await page.keyboard.press('Escape');
   assert.ok(await shut(pop), 'Esc: the menu shuts, its window stays (hidden)');
-  assert.ok((await mainSaw(page)).some(([w, b]) => w === 'hide' && b === 'more'), 'main hides it');
+  assert.ok(await page.waitForFunction(() => window.__main.some(([w, b]) => w === 'hide' && b === 'more')).then(() => true, () => false), 'main hides it (once its window has drawn itself empty)');
+  await mainSaw(page);
   // a click in the note, or » again, closes it too
   pop = await openMore(page);
   await page.mouse.click(100, 200);
@@ -222,6 +224,30 @@ const assert = require('assert');
   await page.keyboard.press('x');
   assert.ok(await shut(pop), 'another key closes it');
   assert.equal(await menuWins(page), 1, 'every right-click in the one window');
+  // it hides only once its window has drawn itself empty (Windows shows a window's last picture when it comes back: the
+  // old menu flickered before the new one)
+  pop = await rightClick();
+  await pop.evaluate(() => {
+    window.__drawn = []; window.__goneAt = null;
+    const tick = () => { window.__drawn.push(Date.now()); requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+    new MutationObserver(() => { if (!document.getElementById('ctx') && window.__goneAt === null) window.__goneAt = Date.now(); }).observe(document.body, { childList: true });
+  });
+  await page.evaluate(() => { window.__main = []; const h = window.sticky.ink.hide; window.sticky.ink.hide = (b) => { window.__hidAt = Date.now(); h(b); }; });
+  await page.keyboard.press('Escape');
+  assert.ok(await shut(pop), 'Esc closes it');
+  await page.waitForFunction(() => window.__main.some(([w, b]) => w === 'hide' && b === 'more'));
+  const t = await page.evaluate(() => window.__hidAt);
+  const drawn = await pop.evaluate((h) => { const g = window.__goneAt; return g !== null && window.__drawn.filter((f) => f >= g && f <= h).length; }, t);
+  assert.ok(drawn >= 2, `hidden after its window drew frames without the menu (${drawn})`);
+  // opened again before that: its window stays up (no late hide)
+  await page.evaluate(() => { window.__main = []; });
+  await page.keyboard.press('Escape'); // (already shut: nothing)
+  pop = await rightClick();
+  await page.evaluate((m) => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); window.__onCtx(m); }, LINES);
+  await page.waitForTimeout(300);
+  assert.ok(!(await page.evaluate(() => document.getElementById('ctx'))) && await pop.evaluate(() => !document.getElementById('ctx').hidden), 'closed and opened again at once: the menu shows');
+  assert.ok(!(await page.evaluate(() => window.__main.some(([w, b]) => w === 'hide' && b === 'more'))), 'and its window isn\'t hidden afterwards');
+  await page.keyboard.press('Escape');
   await page.close();
 
   // ---- right-click → Add: the panel's items go to main once; the one main sends back runs

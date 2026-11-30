@@ -2,6 +2,7 @@
 const crypto = require('crypto');
 const { SECRET } = require('./constants');
 const crypt = require('./crypt');
+const REMIND = require('../src/reminders');
 const { S } = require('./state');
 
 // What a window is allowed to see: a locked note's contents stay in this
@@ -21,6 +22,9 @@ function viewOf(n, win) {
   delete v.enc; // windows never get the sealed contents either
   delete v.encAtt;
   if (hidden) for (const k of SECRET) v[k] = k === 'html' || k === 'text' || k === 'title' ? '' : k === 'tags' ? [] : null;
+  // 1.4.41: a surprise reminder (and its message) stays here until it goes off
+  v.reminders = REMIND.shown(n.reminders);
+  if (v.remindMsg) v.remindMsg = REMIND.cleanMsgs(v.remindMsg, v.reminders);
   return v;
 }
 

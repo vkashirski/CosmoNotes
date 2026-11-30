@@ -98,6 +98,9 @@
         },
       }, h('i'), h('span', {}, t.name)));
     }
+    // 1.4.44: Layout, Tabs or Sidebar (settings.listView; the sidebar: list/events.js paintSide)
+    const view = s.listView === 'sidebar' ? 'sidebar' : 'tabs';
+    $$('#sView .layout').forEach((b) => { b.classList.toggle('on', b.dataset.v === view); b.setAttribute('aria-pressed', String(b.dataset.v === view)); });
     const pinNow = s.lockKind === 'pin';
     $('#lockInfo').textContent = s.hasPassword
       ? `Your ${pinNow ? 'PIN' : 'password'} unlocks every locked note and group. To lock one, right-click it or use its ⋯ menu.`
@@ -590,7 +593,8 @@
         : { label: 'Move to Bin', icon: ICON.trash, danger: true, run: () => trashNote(n, false) },
     ]);
   }
-  function groupMenu(g, e) {
+  // extra: lines above the rest (1.4.45: the sidebar's Move up / Move down)
+  function groupMenu(g, e, extra = []) {
     const locks = [
       !g.locked ? { label: 'Lock group', icon: ICON.lock, run: () => lockGroup(g) }
         : unlockedNow('group', g) ? { label: 'Lock again', icon: ICON.lock, run: () => relockGroup(g) }
@@ -601,11 +605,12 @@
     const tab = pinnedTab(g.id)
       ? { label: 'Remove from tabs', icon: ICON.pin, run: () => unpinTab(g.id) }
       : { label: 'Pin as tab', icon: ICON.pin, run: () => pinTab(g.id) };
-    if (isShut('group', g)) { showCtx(e, [pickItem(`g:${g.id}`), '-', ...locks]); return; }
+    if (isShut('group', g)) { showCtx(e, [...extra, pickItem(`g:${g.id}`), '-', ...locks]); return; }
     showCtx(e, [
+      ...extra,
       { label: 'Open group', icon: ICON.folder, run: () => openGroupView(g) },
       tab,
-      { label: 'Edit title…', icon: ICON.pin, run: () => openGroupIcon(g, e) }, // its name and icon (on its tab and its bar)
+      { label: 'Edit title…', icon: window.COSMO_TAB_ICONS.svg(window.COSMO_TAB_ICONS.clean(g.icon) || 'folder'), run: () => openGroupIcon(g, e) }, // its name and icon (on its tab, its bar and the sidebar)
       { label: 'Group settings…', icon: ICON.palette, run: async () => { await openGroupView(g); openPanel(); } },
       { label: 'Tags…', icon: ICON.tag, run: () => openTagSheet([{ kind: 'group', group: g }]) }, // 1.4.10
       g.favorite

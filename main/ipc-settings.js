@@ -1,13 +1,13 @@
 'use strict';
-const { ipcMain, shell } = require('electron');
-const { cleanListTabs, FONTS, CHECK_OPTS, OVERRIDE_KEYS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFxOpacity, resetPatch, cleanRemindSound, cleanVolume } = require('../store');
+const { app, ipcMain, shell } = require('electron');
+const { cleanListTabs, cleanSideOrder, cleanSideOpen, cleanSideWidth, FONTS, CHECK_OPTS, OVERRIDE_KEYS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFxOpacity, resetPatch, cleanRemindSound, cleanVolume } = require('../store');
 const EVENING = require('../src/evening');
 const { PAPER } = require('./constants');
 const { broadcastSettings, spellLanguages } = require('./settings');
 const { notifyList } = require('./list-notify');
 const { LIST_THEMES, paintListFrame } = require('./list-window');
 const { buildTray, setStartup } = require('./tray');
-const { pushLook } = require('./list-visibility');
+const { pushLook, seenTags } = require('./list-visibility');
 const { applyClickThroughAll } = require('./note-state');
 const { pushEvening } = require('./evening');
 const { panicNow, pauseShortcut, syncShortcut, validKey } = require('./panic');
@@ -28,6 +28,7 @@ function registerSettingsIpc() {
     }
     if (['s', 'm', 'l', 'xl', 'xxl'].includes(patch.listSize)) S.store.settings.listSize = patch.listSize;
     if (LIST_THEMES[patch.listTheme]) { S.store.settings.listTheme = patch.listTheme; paintListFrame(); }
+    if (['tabs', 'sidebar'].includes(patch.listView)) S.store.settings.listView = patch.listView; // 1.4.44: Settings → General → Layout
     if (FONTS.includes(patch.defaultFont)) S.store.settings.defaultFont = patch.defaultFont;
     if (Number.isFinite(Number(patch.defaultOpacity)) && patch.defaultOpacity !== null && patch.defaultOpacity !== '') {
       S.store.settings.defaultOpacity = Math.min(1, Math.max(0.25, Math.round(Number(patch.defaultOpacity) * 20) / 20));
@@ -78,6 +79,15 @@ function registerSettingsIpc() {
     if ('tagAny' in patch) S.store.settings.tagAny = !!patch.tagAny; // 1.4.10: the list's tag filter, All / Any
     // the list's tabs: the order, the groups pinned as tabs, Locked shown or not (store.js cleanListTabs)
     if (Array.isArray(patch.listTabs)) S.store.settings.listTabs = cleanListTabs(patch.listTabs, (id) => S.store.groups.has(id));
+    // 1.4.45: the sidebar's order (each section by itself), its open groups and its width (store.js cleanSideOrder…). Its
+    // tags: only those the list may see now (seenTags), so no tag of a hidden note is written down because of it
+    if (patch.sideOrder && typeof patch.sideOrder === 'object') {
+      const seen = seenTags();
+      const o = cleanSideOrder(patch.sideOrder, (id) => S.store.groups.has(id));
+      S.store.settings.sideOrder = { ...o, tags: o.tags.filter((t) => seen.has(t)) };
+    }
+    if (Array.isArray(patch.sideOpen)) S.store.settings.sideOpen = cleanSideOpen(patch.sideOpen, (id) => S.store.groups.has(id));
+    if ('sideWidth' in patch) S.store.settings.sideWidth = cleanSideWidth(patch.sideWidth);
     if (patch.listSort && typeof patch.listSort === 'object') {
       const ls = { ...S.store.settings.listSort };
       if (['updated', 'created'].includes(patch.listSort.by)) ls.by = patch.listSort.by;
@@ -91,7 +101,7 @@ function registerSettingsIpc() {
     if (ctChanged) applyClickThroughAll();
     if ('spellCheck' in patch || 'spellCyrillic' in patch || 'listTheme' in patch || fxChanged || checkKeys.length || eveChanged || panicChanged || ctChanged || remindChanged) broadcastSettings();
     // The list already shows a new sort order itself; telling it again made it redraw twice.
-    const onlySort = Object.keys(patch).every((k) => k === 'listSort' || k === 'listSize' || k === 'listTheme' || k === 'tagAny' || k === 'listTabs');
+    const onlySort = Object.keys(patch).every((k) => k === 'listSort' || k === 'listSize' || k === 'listTheme' || k === 'tagAny' || k === 'listTabs' || k === 'listView' || k === 'sideOrder' || k === 'sideOpen' || k === 'sideWidth');
     if (!onlySort) notifyList();
     return true;
   });
@@ -125,6 +135,8 @@ function registerSettingsIpc() {
   });
   ipcMain.handle('backups:open-folder', () => shell.openPath(S.store.backupDir));
   ipcMain.handle('data:open-folder', () => shell.openPath(S.store.root));
+  // 1.4.38: the PC's region format (Windows: Settings > Time & language > Region), for a typed date in the reminders
+  ipcMain.handle('app:locale', () => { try { return app.getSystemLocale() || ''; } catch { return ''; } });
 }
 
 module.exports = { registerSettingsIpc };

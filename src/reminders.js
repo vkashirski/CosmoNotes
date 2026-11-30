@@ -75,8 +75,10 @@
       at,
       repeat,
       sound: r.sound === 'none' || SOUND_IDS.includes(r.sound) ? r.sound : null,
-      hide: !!r.hide,
+      hide: !!r.hide && !(r.surprise && !firing), // a surprise doesn't hide its note: "hidden until it goes off" would give it away
       unlock: !!r.unlock,
+      // 1.4.41: a surprise (the owner's wish): no window sees it until it goes off (main: shown); going off ends it
+      surprise: !!r.surprise && !firing,
       target: 'note',
       firing,
       firedAt: firing ? time(r.firedAt) : null,
@@ -159,6 +161,7 @@
       o.snooze = null;
       o.late = now - r.snooze > LATE;
       if (!o.firing || !o.firedAt) o.firedAt = r.snooze;
+      o.surprise = false;
       o.firing = true;
       return o;
     }
@@ -170,6 +173,7 @@
       o.at = nx;
     }
     o.count = count;
+    o.surprise = false;
     o.firing = true;
     o.firedAt = occ;
     o.late = now - occ > LATE;
@@ -189,6 +193,8 @@
   // the note hides: one of its reminders has "hide" on, and none is going off right now
   const hiddenNow = (list) => !!list && list.some((r) => r.hide) && !list.some((r) => r.firing);
   const ringing = (list) => (list || []).filter((r) => r.firing);
+  // 1.4.41: what a window may see: everything but a surprise that hasn't gone off yet (main sends only these)
+  const shown = (list) => (list || []).filter((r) => !r.surprise);
   // the next time any of them goes off (null = none)
   function nextOf(list) {
     const t = Math.min(...(list || []).map(dueAt));
@@ -246,7 +252,7 @@
     return rep ? `${status(r, now)} · ${rep}` : status(r, now);
   }
   const api = { LATE, MAX, MSG_MAX, KINDS, UNITS, UNIT_NAMES, MIN_EVERY, SNOOZES, SOUNDS, SOUND_IDS, DEFAULT_SOUND, DAY_NAMES,
-    cleanRepeat, cleanOne, cleanAll, cleanMsgs, newId, nextFrom, firstAt, dueAt, ring, done, snooze, hiddenNow, ringing, nextOf,
+    cleanRepeat, cleanOne, cleanAll, cleanMsgs, newId, nextFrom, firstAt, dueAt, ring, done, snooze, hiddenNow, ringing, shown, nextOf,
     MONTHS, clock, dayWord, when, missed, repeatText, status, line };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.COSMO_REMIND = api;

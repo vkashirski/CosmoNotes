@@ -120,7 +120,7 @@
   --rm-soft2: var(--pop-soft2, var(--soft2)); --rm-mute: var(--pop-mute, var(--mute)); --rm-card: var(--pop-card, var(--card)); --rm-pick: var(--pop-pick, var(--ink));
   --rm-pickfg: var(--pop-pickfg, var(--pillfg)); --rm-danger: var(--pop-danger, var(--danger)); --rm-hover: color-mix(in oklab, var(--rm-ink) 6%, transparent);
   --rm-ease: cubic-bezier(0.23, 1, 0.32, 1);
-  height: 100%; overflow-y: auto; display: flex; flex-direction: column; padding: 12px 12px 10px;
+  position: relative; height: 100%; overflow-y: auto; display: flex; flex-direction: column; padding: 12px 12px 10px;
   color: var(--rm-ink); font: 700 13.5px var(--ui); text-align: left; }
 .rmd::-webkit-scrollbar { width: 6px; } .rmd::-webkit-scrollbar-thumb { background: var(--rm-soft2); border-radius: 6px; }
 .rmd [hidden] { display: none !important; }
@@ -140,8 +140,10 @@
 .rmd .rm-ib svg { width: 15px; height: 15px; }
 /* in / at */
 .rmd .rm-mode { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; margin-bottom: 4px; border-radius: 10px; background: var(--rm-soft); }
-.rmd .rm-mode button { height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--rm-ink2); font-weight: 800; font-size: 13px; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
-.rmd .rm-mode button.on { background: var(--rm-card); color: var(--rm-ink); box-shadow: 0 1px 2px rgba(60,40,10,.15); }
+.rmd .rm-mode button { height: 28px; border: 0; border-radius: 8px; background: transparent; color: var(--rm-mute); font-weight: 800; font-size: 13px; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.rmd .rm-mode button:not(.on):hover { background: var(--rm-hover); color: var(--rm-ink); }
+/* the chosen one in the pick colour (like Set reminder), so it reads at a glance on every paper and in dark mode */
+.rmd .rm-mode button.on { background: var(--rm-pick); color: var(--rm-pickfg); box-shadow: 0 1px 3px rgba(60,40,10,.25); cursor: default; }
 /* the time box */
 .rmd .rm-arrows, .rmd .rm-time { flex: none; display: flex; justify-content: center; align-items: center; }
 .rmd .rm-arrows button { width: 64px; height: 20px; border: 0; border-radius: 7px; background: transparent; color: var(--rm-mute); display: grid; place-items: center; cursor: pointer;
@@ -211,6 +213,29 @@
 .rmd .rm-save:disabled { opacity: .4; pointer-events: none; }
 .rmd .rm-cancel { background: var(--rm-soft); color: var(--rm-ink); }
 .rmd .rm-cancel:hover { background: var(--rm-soft2); }
+/* 1.4.41: Surprise, a small button before Set reminder (lit when on) */
+.rmd .rm-btns.gifted { grid-template-columns: 38px 1fr 1fr; }
+.rmd .rm-btns .rm-gift { padding: 0; background: var(--rm-soft); color: var(--rm-ink2); }
+.rmd .rm-btns .rm-gift:hover { background: var(--rm-soft2); color: var(--rm-ink); }
+.rmd .rm-btns .rm-gift.on { background: var(--rm-pick); color: var(--rm-pickfg); }
+.rmd .rm-btns .rm-gift svg { width: 18px; height: 18px; }
+/* 1.4.42: turning Surprise on asks first (over the panel, nothing moves), then a short warning shows above the gift */
+.rmd .rm-ask { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 18px;
+  background: color-mix(in oklab, var(--rm-bg) 72%, transparent); animation: rm-fade 140ms ease; }
+.rmd .rm-ask .card { width: 100%; padding: 16px; border-radius: 14px; background: var(--rm-card); box-shadow: 0 8px 28px rgba(40,25,5,.22); text-align: center; }
+.rmd .rm-ask .card svg { width: 28px; height: 28px; color: var(--rm-ink2); }
+.rmd .rm-ask b { display: block; margin: 6px 0 4px; font-size: 15px; }
+.rmd .rm-ask p { margin: 0 0 14px; color: var(--rm-ink2); font-weight: 600; font-size: 13px; line-height: 1.4; }
+.rmd .rm-ask .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rmd .rm-ask button { height: 36px; border: 0; border-radius: 10px; font-weight: 800; font-size: 13.5px; cursor: pointer; background: var(--rm-soft); color: var(--rm-ink); }
+.rmd .rm-ask button:hover { background: var(--rm-soft2); }
+.rmd .rm-ask button.yes { background: var(--rm-pick); color: var(--rm-pickfg); }
+.rmd .rm-btns.gifted { position: relative; }
+.rmd .rm-warn { position: absolute; left: 0; bottom: calc(100% + 2px); z-index: 2; max-width: 230px; padding: 8px 11px; border-radius: 10px;
+  background: var(--rm-pick); color: var(--rm-pickfg); font-weight: 700; font-size: 12.5px; line-height: 1.35; box-shadow: 0 4px 14px rgba(40,25,5,.2);
+  pointer-events: none; animation: rm-fade 140ms ease; }
+.rmd .rm-warn::after { content: ''; position: absolute; left: 13px; top: 100%; border: 6px solid transparent; border-top-color: var(--rm-pick); }
+@keyframes rm-fade { from { opacity: 0; } }
 /* the note's reminders */
 .rmd .rm-item { flex: none; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 8px; border: 0; border-radius: 11px; background: transparent;
   color: var(--rm-ink); font: inherit; text-align: left; cursor: pointer; transition: background-color 110ms ease; }
@@ -227,14 +252,14 @@
 .rmd .rm-new:disabled { opacity: .45; pointer-events: none; }
 .rmd .rm-new svg { width: 16px; height: 16px; }
 /* the calendar: days → months → years */
-.rmd .rm-dphd { flex: none; display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
+.rmd .rm-dphd { flex: none; display: flex; align-items: center; gap: 4px; margin: 4px 0; }
 .rmd .rm-dphd .rm-ib { width: 32px; height: 32px; }
 .rmd .rm-ttl { flex: 1 1 auto; height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--rm-ink); font-weight: 800; font-size: 15px; cursor: pointer;
   display: flex; align-items: center; justify-content: center; gap: 4px; }
 .rmd .rm-ttl:hover { background: var(--rm-soft); }
 .rmd .rm-ttl:disabled { cursor: default; background: transparent; color: var(--rm-ink); }
 .rmd .rm-ttl svg { width: 13px; height: 13px; color: var(--rm-mute); stroke-width: 2.6; }
-.rmd .rm-grid { flex: none; display: grid; gap: 2px; height: 276px; }
+.rmd .rm-grid { flex: none; display: grid; gap: 2px; height: 228px; }
 .rmd .rm-grid.anim { animation: rmzoom 160ms var(--rm-ease); }
 @keyframes rmzoom { from { opacity: 0; transform: scale(.96); } }
 .rmd .rm-grid.d { grid-template-columns: repeat(7, 1fr); grid-template-rows: 22px repeat(6, 1fr); }
@@ -248,12 +273,29 @@
 .rmd .rm-grid button.past { color: var(--rm-mute); opacity: .3; pointer-events: none; }
 .rmd .rm-grid button.now { box-shadow: inset 0 0 0 1.5px var(--rm-soft2); }
 .rmd .rm-grid button.sel { background: var(--rm-pick); color: var(--rm-pickfg); opacity: 1; }
-.rmd .rm-dpfoot { flex: none; display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 10px; }
-.rmd .rm-dpfoot .rm-chk { flex: 1 1 auto; }
-.rmd .rm-dpfoot .rm-link { background: transparent; color: var(--rm-ink2); }
-.rmd .rm-dpfoot .rm-link:hover { background: var(--rm-soft); }
-.rmd .rm-dpfoot .rm-done { height: 32px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--rm-pick); color: var(--rm-pickfg); font-weight: 800; font-size: 13px; cursor: pointer; visibility: hidden; }
-.rmd .rm-dpfoot .rm-done.show { visibility: visible; }
+/* above the calendar: the date box, Today / Tomorrow, Several days (1.4.38) */
+/* as wide as its numbers, centred (1.4.40) */
+.rmd .rm-dtype { flex: none; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: auto; height: 34px; margin-bottom: 6px; padding: 0 8px; border: 1.5px solid var(--rm-soft2);
+  border-radius: 10px; background: var(--rm-card); color: var(--rm-ink); cursor: text; transition: border-color 110ms ease; }
+.rmd .rm-dtype:focus-within { border-color: var(--rm-ink2); }
+.rmd .rm-dtype.bad { border-color: var(--rm-danger); }
+/* the date's three numbers (1.4.39): fixed marks between them, a click picks a whole number, only digits go in */
+.rmd .rm-dseg { width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: center;
+  font: 800 15px var(--ui); font-variant-numeric: tabular-nums; outline: none; caret-color: transparent; }
+.rmd .rm-dseg.y { width: 46px; }
+.rmd .rm-dseg:focus { background: var(--rm-soft); }
+.rmd .rm-dseg::selection { background: var(--rm-pick); color: var(--rm-pickfg); }
+.rmd .rm-dsep { color: var(--rm-mute); font: 800 15px var(--ui); padding: 0 1px; user-select: none; }
+.rmd .rm-quick { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
+.rmd .rm-quick button { height: 30px; border: 0; border-radius: 9px; background: var(--rm-soft); color: var(--rm-ink); font-weight: 800; font-size: 13px; cursor: pointer;
+  transition: background-color 110ms ease, color 110ms ease, transform 140ms var(--rm-ease); }
+.rmd .rm-quick button:hover { background: var(--rm-soft2); }
+.rmd .rm-quick button:active { transform: scale(.97); }
+.rmd .rm-quick button.on { background: var(--rm-pick); color: var(--rm-pickfg); }
+.rmd .rm-multirow { flex: none; display: flex; align-items: center; gap: 8px; height: 32px; margin-bottom: 2px; }
+.rmd .rm-multirow .rm-chk { flex: 1 1 auto; min-height: 32px; }
+.rmd .rm-multirow .rm-done { height: 28px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--rm-pick); color: var(--rm-pickfg); font-weight: 800; font-size: 13px; cursor: pointer; visibility: hidden; }
+.rmd .rm-multirow .rm-done.show { visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .rmd .rm-view.anim, .rmd .rm-grid.anim { animation: none; } }
 `;
   let styled = false;
@@ -279,6 +321,7 @@
     fwd: '<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
     tick: '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+    gift: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C9 3 12 8 12 8s3-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>',
     save: '<svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>',
     del: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
@@ -338,7 +381,22 @@
   }
   const sameDays = (a, b) => a.length === b.length && [...a].sort().every((d, i) => d === [...b].sort()[i]);
 
-  // the time box remembers what was used last (both windows; a note's words never go in it)
+  // 1.4.38: the date box's order and mark come from the PC (Windows' region format, from main: app.getSystemLocale; until it
+  // comes, the app's language): 29.11.2026, 29/11/2026, 11/29/2026, 2026-11-29…
+  let sysLocale = '';
+  try { if (root.sticky && root.sticky.locale) root.sticky.locale().then((l) => { if (typeof l === 'string') sysLocale = l; }, () => {}); } catch { /* fine */ }
+  function dateShape() {
+    let parts;
+    try { parts = new Intl.DateTimeFormat(sysLocale || undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(new Date(2033, 10, 22)); } catch {
+      parts = new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' }).formatToParts(new Date(2033, 10, 22));
+    }
+    const order = parts.filter((p) => p.type === 'day' || p.type === 'month' || p.type === 'year').map((p) => p.type[0]);
+    const lit = parts.find((p, i) => p.type === 'literal' && i > 0 && i < parts.length - 1);
+    const sep = (lit && lit.value.trim()) || '/';
+    return { order: order.length === 3 ? order : ['d', 'm', 'y'], sep };
+  }
+
+  // the time boxes remember what was used last (both windows; a note's words never go in it). Not In / At: a new one is In
   const LAST = 'remindLast';
   const int = (v, hi, def) => (Number.isInteger(v) && v >= 0 && v <= hi ? v : def);
   function loadLast() {
@@ -346,14 +404,14 @@
     try { v = JSON.parse(root.localStorage.getItem(LAST) || 'null'); } catch { /* fine */ }
     v = v && typeof v === 'object' ? v : {};
     return {
-      mode: v.mode === 'in' ? 'in' : 'at', inH: int(v.inH, 99, 0), inM: int(v.inM, 59, 10), inS: int(v.inS, 59, 0),
+      inH: int(v.inH, 99, 0), inM: int(v.inM, 59, 10), inS: int(v.inS, 59, 0),
       atH: int(v.atH, 23, 9), atM: int(v.atM, 59, 0), atS: int(v.atS, 59, 0),
       sound: v.sound === 'none' || R.SOUND_IDS.includes(v.sound) ? v.sound : '',
       days: Array.isArray(v.days) ? v.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : [],
     };
   }
   function saveLast(F) {
-    const keep = { mode: F.mode, inH: F.inH, inM: F.inM, inS: F.inS, atH: F.atH, atM: F.atM, atS: F.atS, sound: F.sound, days: F.repeat ? F.days : loadLast().days };
+    const keep = { inH: F.inH, inM: F.inM, inS: F.inS, atH: F.atH, atM: F.atM, atS: F.atS, sound: F.sound, days: F.repeat ? F.days : loadLast().days };
     try { root.localStorage.setItem(LAST, JSON.stringify(keep)); } catch { /* fine */ }
   }
 
@@ -378,7 +436,7 @@
     const box = el('div', { class: 'rmd' });
     let view = 'list'; // list | form | date
     let F = null; // the reminder being made or changed
-    const DP = { level: 'd', y: 0, m: 0, zoom: false }; // the calendar
+    const DP = { level: 'd', y: 0, m: 0, zoom: false, typed: null, focus: null }; // the calendar (typed: the date box's day, several days)
     let busy = false;
     const close = () => { if (opts.close) opts.close(); };
 
@@ -424,8 +482,9 @@
       const last = loadLast();
       const now = Date.now();
       if (!r) {
-        F = { id: null, fromList, ...last, dates: [], multi: false, msg: '', repeat: false, days: last.days.length ? last.days : [new Date(now).getDay()], other: null, orig: null,
-          hide: false, unlock: false, start: null };
+        // a new one always starts on In… (the owner's wish); the times in both boxes are the ones used last
+        F = { id: null, fromList, ...last, mode: 'in', dates: [], multi: false, msg: '', repeat: false, days: last.days.length ? last.days : [new Date(now).getDay()], other: null, orig: null,
+          hide: false, unlock: false, surprise: false, start: null };
       } else {
         const t = r.firing || !r.at ? r.start : r.repeat ? r.start : r.at;
         const d = new Date(t);
@@ -433,7 +492,7 @@
         F = { id: r.id, fromList, ...last, mode: 'at', atH: d.getHours(), atM: d.getMinutes(), atS: d.getSeconds(),
           dates: !r.repeat && t > now ? [dayNo(t)] : [], multi: false, msg: msgs[r.id] || '',
           repeat: !!r.repeat, days: wd || [d.getDay()], other: r.repeat && !wd ? r.repeat : null, orig: r.repeat || null,
-          sound: r.sound || '', hide: !!r.hide, unlock: !!r.unlock, start: r.start, next: r.at, t0: [d.getHours(), d.getMinutes(), d.getSeconds()], days0: wd };
+          sound: r.sound || '', hide: !!r.hide, unlock: !!r.unlock, surprise: false, start: r.start, next: r.at, t0: [d.getHours(), d.getMinutes(), d.getSeconds()], days0: wd };
       }
       show('form');
     }
@@ -547,7 +606,7 @@
       } else {
         const day = el('button', { type: 'button', class: 'rm-field rm-day', onclick: () => {
           const [y, m] = ymd(F.dates[0] ?? dayNo(Date.now()));
-          Object.assign(DP, { level: 'd', y, m, zoom: false });
+          Object.assign(DP, { level: 'd', y, m, zoom: false, typed: null, focus: null });
           show('date');
         } }, el('span', {}), ico('down'));
         page.append(el('div', { class: 'rm-row' + atOnly }, ico('cal'), day));
@@ -560,12 +619,49 @@
       page.append(el('div', { class: 'rm-row' }, ico('music'), sound,
         el('button', { type: 'button', class: 'rm-ib', title: 'Play', html: ICON.play, onclick: () => play(sound.value || settings.remindSound || R.DEFAULT_SOUND, settings.remindVolume ?? 0.6) })));
       // hiding, and (a locked note) the PIN to dismiss
-      if (showHide) page.append(check('Hide the note until then', 'The list’s clock button shows it.', F.hide, (on) => { F.hide = on; }, 'rm-hide'));
+      // a surprise doesn't hide its note ("hidden until it goes off" on its card would give it away)
+      const hideRow = showHide ? check('Hide the note until then', 'The list’s clock button shows it.', F.hide, (on) => { F.hide = on; }, 'rm-hide' + (F.surprise ? ' rm-off' : '')) : null;
+      if (hideRow) page.append(hideRow);
       if (opts.locked) page.append(check('Unlock to dismiss', 'Snooze and Done need your PIN.', F.unlock, (on) => { F.unlock = on; }, 'rm-unlock'));
       // Set / Save, Cancel
-      const save = el('button', { type: 'button', class: 'rm-save', html: editing ? `${ICON.save}Save` : `${ICON.bell}Set reminder`, onclick: submit });
-      page.append(el('div', { class: 'rm-btns' }, save,
-        el('button', { type: 'button', class: 'rm-cancel', html: `${ICON.x}Cancel`, onclick: () => (F.fromList && list.length ? show('list') : close()) })));
+      const saveHtml = () => (F.surprise ? `${ICON.gift}${editing ? 'Save surprise' : 'Set surprise'}` : editing ? `${ICON.save}Save` : `${ICON.bell}Set reminder`);
+      const save = el('button', { type: 'button', class: 'rm-save', html: saveHtml(), onclick: submit });
+      // 1.4.41: Surprise (the owner's wish): no one sees this reminder until it goes off, not even you (main keeps it)
+      const setSurprise = (on) => {
+        F.surprise = on;
+        gift.classList.toggle('on', on);
+        gift.setAttribute('aria-pressed', String(on));
+        save.innerHTML = saveHtml();
+        if (hideRow) hideRow.classList.toggle('rm-off', on);
+      };
+      // 1.4.42 (the owner's wish): turning it on asks first; Yes shows a short warning above the gift for a few seconds
+      let warnTimer = null;
+      const warn = () => {
+        clearTimeout(warnTimer);
+        btns.querySelectorAll('.rm-warn').forEach((w) => w.remove());
+        const w = el('div', { class: 'rm-warn', role: 'status' }, 'Surprise on. You won’t see this reminder until it goes off.');
+        btns.append(w);
+        warnTimer = setTimeout(() => w.remove(), 5000);
+      };
+      const ask = () => {
+        const done = (yes) => { a.remove(); if (yes) { setSurprise(true); warn(); } gift.focus({ preventScroll: true }); };
+        const yes = el('button', { type: 'button', class: 'yes', onclick: () => done(true) }, 'Yes');
+        const a = el('div', { class: 'rm-ask', role: 'dialog', 'aria-label': 'Make it a surprise?' },
+          el('div', { class: 'card' }, el('span', { html: ICON.gift }), el('b', {}, 'Make it a surprise?'),
+            el('p', {}, 'No one sees it until it goes off, not even you. You can’t change or cancel it.'),
+            el('div', { class: 'row' }, el('button', { type: 'button', class: 'no', onclick: () => done(false) }, 'No'), yes)));
+        a.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } });
+        page.append(a);
+        yes.focus({ preventScroll: true });
+      };
+      const gift = el('button', { type: 'button', class: 'rm-gift' + (F.surprise ? ' on' : ''), title: 'Surprise: hidden until it goes off',
+        'aria-pressed': F.surprise ? 'true' : 'false', 'aria-label': 'Surprise', html: ICON.gift, onclick: () => {
+          if (F.surprise) { clearTimeout(warnTimer); btns.querySelectorAll('.rm-warn').forEach((w) => w.remove()); setSurprise(false); } else ask();
+        } });
+      const btns = el('div', { class: 'rm-btns gifted' });
+      page.append(btns);
+      btns.append(gift, save,
+        el('button', { type: 'button', class: 'rm-cancel', html: `${ICON.x}Cancel`, onclick: () => (F.fromList && list.length ? show('list') : close()) }));
       paintWhen();
       if (fresh) setTimeout(() => { if (inputs[0] && inputs[0].isConnected && !box.contains(doc.activeElement)) inputs[0].focus({ preventScroll: true }); }, 30);
 
@@ -605,7 +701,7 @@
       const ts = plan();
       if (!ts.length || ts.some((t) => t <= now) || busy) return;
       const repeat = F.mode === 'at' && F.repeat ? repeatNow() : null;
-      const base = { repeat, sound: F.sound || null, hide: F.hide, unlock: opts.locked ? F.unlock : false };
+      const base = { repeat, sound: F.sound || null, hide: F.hide && !F.surprise, unlock: opts.locked ? F.unlock : false, surprise: !!F.surprise };
       let nextList;
       let ids;
       if (F.id) {
@@ -623,6 +719,7 @@
       saveLast(F);
       if (!(await commit(nextList, m))) { opts.done && opts.done('Couldn’t save the reminder.'); return; }
       const sec = secs() && (F.mode === 'in' ? F.inS : F.atS) > 0;
+      if (F.surprise) { if (opts.done) opts.done(ts.length > 1 ? `${ts.length} surprises set.` : 'Surprise set.'); F = null; close(); return; }
       if (opts.done) opts.done(ts.length > 1 ? `${ts.length} reminders set.` : `Set for ${R.dayWord(ts[0]).replace(/^(Today|Tomorrow)$/, (x) => x.toLowerCase())} ${clockOf(ts[0], sec)}.`);
       F = null;
       close();
@@ -637,23 +734,103 @@
       if (list.length) show('list'); else close();
     }
 
-    // ---- the calendar: days → months → years, in the same box
+    // ---- the calendar: days → months → years, in the same box. Above it (1.4.38, the owner's design): a box to type a date,
+    // Today / Tomorrow, and Several days (a new one only)
     function paintDate(page) {
       // 1.4.20: its header is Back (the arrow and the word are one button) to the reminder
       page.append(el('div', { class: 'rm-hd' }, el('button', { type: 'button', class: 'rm-back', title: 'Back to the reminder', onclick: () => show('form') },
         ico('back'), 'Back', opts.name ? el('small', {}, opts.name) : null)));
       const now = new Date();
       const today = dayNo(now.getTime());
+      // the day it is on now (none picked yet: today, or tomorrow when that time has passed)
+      const picked = F.dates.length || F.multi ? F.dates : plan().slice(0, 1).map(dayNo);
+      const redraw = () => show('date', false);
+      // a day picked on the grid: one day goes back to the form; several days are ticked here
+      const pick = (n) => {
+        if (F.multi) { F.dates = F.dates.includes(n) ? F.dates.filter((x) => x !== n) : [...F.dates, n]; DP.typed = n; showDay(n); } else { F.dates = n === today ? [] : [n]; show('form'); }
+      };
+      // the calendar goes to a day's month and redraws (the date box then shows it)
+      const showDay = (n) => {
+        const [y, m] = ymd(n);
+        if (DP.level !== 'd' || y !== DP.y || m !== DP.m) Object.assign(DP, { level: 'd', y, m, zoom: DP.level !== 'd' });
+        redraw();
+      };
+      // 1.4.39: Today / Tomorrow / the date box pick the day and stay here (Back goes back): one day is set, several days
+      // tick it (Today / Tomorrow) or add it (the date box)
+      const choose = (n, toggle) => {
+        if (!F.multi) F.dates = n === today ? [] : [n];
+        else if (!F.dates.includes(n)) F.dates = [...F.dates, n];
+        else if (toggle) F.dates = F.dates.filter((x) => x !== n);
+        DP.typed = n;
+        showDay(n);
+      };
+      // the date box, written out already (one day: the day it is on; several: the last one touched). Three numbers with
+      // fixed marks between them: a click picks a whole number, only digits go in, a full number takes the date and moves on
+      const shape = dateShape();
+      const shown = F.multi ? (DP.typed ?? (F.dates.length ? Math.max(...F.dates) : today)) : (picked[0] ?? today);
+      const [sy, sm, sd] = ymd(shown);
+      const LEN = { d: 2, m: 2, y: 4 };
+      const NOW = { d: String(sd).padStart(2, '0'), m: String(sm + 1).padStart(2, '0'), y: String(sy) };
+      const NAME = { d: 'Day', m: 'Month', y: 'Year' };
+      const box = el('div', { class: 'rm-dtype', title: 'Type a date' });
+      const segs = shape.order.map((c) => el('input', { type: 'text', class: 'rm-dseg ' + c, inputmode: 'numeric', maxlength: String(LEN[c]), value: NOW[c], 'aria-label': NAME[c], spellcheck: 'false', autocomplete: 'off' }));
+      segs.forEach((inp, i) => { if (i) box.append(el('span', { class: 'rm-dsep' }, shape.sep)); box.append(inp); });
+      const go = (i) => { const t = segs[Math.max(0, Math.min(segs.length - 1, i))]; t.focus({ preventScroll: true }); t.select(); };
+      const typedDay = () => {
+        const v = {};
+        shape.order.forEach((c, i) => { v[c] = segs[i].value; });
+        if (!v.d || !v.m || v.y.length !== 4) return null;
+        const d = new Date(Number(v.y), Number(v.m) - 1, Number(v.d));
+        return d.getMonth() === Number(v.m) - 1 && d.getDate() === Number(v.d) ? dayNo(d.getTime()) : null;
+      };
+      // takes the typed date if it can be (red if it can't or has passed); then the focus goes to number `next`
+      const take = (next) => {
+        const n = typedDay();
+        if (n === null || n < today) { box.classList.add('bad'); if (next !== null) go(next); return false; }
+        DP.focus = next;
+        choose(n, false);
+        return true;
+      };
+      segs.forEach((inp, i) => {
+        inp.addEventListener('focus', () => inp.select());
+        inp.addEventListener('mouseup', (e) => { e.preventDefault(); inp.select(); });
+        inp.addEventListener('keydown', (e) => {
+          const k = e.key;
+          if (k === 'Enter') { e.preventDefault(); if (take(null) && !F.multi) show('form'); return; }
+          if (k === 'ArrowLeft' || (k === 'Backspace' && !inp.value)) { e.preventDefault(); go(i - 1); return; }
+          if (k === 'ArrowRight' || (k === shape.sep && inp.value)) { e.preventDefault(); go(i + 1); return; }
+          if (/^\d$/.test(k) || e.ctrlKey || e.metaKey || e.altKey || k.length > 1) return; // digits, shortcuts, Tab, Backspace…
+          e.preventDefault(); // no letters, no marks: the marks are fixed
+        });
+        inp.addEventListener('input', () => {
+          const digits = inp.value.replace(/\D/g, '').slice(0, LEN[shape.order[i]]);
+          if (digits !== inp.value) inp.value = digits;
+          box.classList.remove('bad');
+          if (digits.length === LEN[shape.order[i]]) take(i < segs.length - 1 ? i + 1 : i);
+        });
+      });
+      box.addEventListener('mousedown', (e) => { if (e.target === box) { e.preventDefault(); go(0); } });
+      const quick = el('div', { class: 'rm-quick' },
+        el('button', { type: 'button', class: 'rm-today' + (picked.includes(today) ? ' on' : ''), onclick: () => choose(today, true) }, 'Today'),
+        el('button', { type: 'button', class: 'rm-tomorrow' + (picked.includes(today + 1) ? ' on' : ''), onclick: () => choose(today + 1, true) }, 'Tomorrow'));
+      page.append(box, quick);
+      // several days: only for a new one (each day becomes a reminder of its own)
+      if (!F.id) {
+        page.append(el('div', { class: 'rm-multirow' },
+          check('Several days', null, F.multi, (on) => {
+            F.multi = on;
+            if (!on && F.dates.length > 1) F.dates = [Math.min(...F.dates)];
+            redraw();
+          }, 'rm-multi'),
+          el('button', { type: 'button', class: 'rm-done' + (F.multi ? ' show' : ''), onclick: () => show('form') }, 'Done')));
+      }
       const nav = el('div', { class: 'rm-dphd' });
       const prev = el('button', { type: 'button', class: 'rm-ib', title: 'Back', html: ICON.back });
       const ttl = el('button', { type: 'button', class: 'rm-ttl' });
       const next = el('button', { type: 'button', class: 'rm-ib', title: 'Next', html: ICON.fwd });
       nav.append(prev, ttl, next);
       const grid = el('div', { class: `rm-grid ${DP.level}${DP.zoom ? ' anim' : ''}` });
-      // the day it is on now (none picked yet: today, or tomorrow when that time has passed)
-      const picked = F.dates.length || F.multi ? F.dates : plan().slice(0, 1).map(dayNo);
       DP.zoom = false; // the next redraw (a ticked day, an arrow) doesn't animate
-      const redraw = () => show('date', false);
       const level = (l) => { DP.level = l; DP.zoom = true; redraw(); };
       if (DP.level === 'd') {
         ttl.innerHTML = `${MONTH_NAMES[DP.m]} ${DP.y}${ICON.down}`;
@@ -666,13 +843,7 @@
           const d = new Date(DP.y, DP.m, 1 - first + i);
           const n = dayNo(d.getTime());
           const cls = [d.getMonth() !== DP.m && 'other', n < today && 'past', n === today && 'now', picked.includes(n) && 'sel'].filter(Boolean).join(' ');
-          grid.append(el('button', { type: 'button', class: cls, 'data-day': String(n), onclick: () => {
-            if (F.multi) {
-              F.dates = F.dates.includes(n) ? F.dates.filter((x) => x !== n) : [...F.dates, n];
-              if (d.getMonth() !== DP.m) { DP.m = d.getMonth(); DP.y = d.getFullYear(); }
-              redraw();
-            } else { F.dates = n === today ? [] : [n]; show('form'); }
-          } }, String(d.getDate())));
+          grid.append(el('button', { type: 'button', class: cls, 'data-day': String(n), onclick: () => pick(n) }, String(d.getDate())));
         }
       } else if (DP.level === 'm') {
         ttl.innerHTML = `${DP.y}${ICON.down}`;
@@ -696,19 +867,8 @@
           grid.append(el('button', { type: 'button', class: cls, onclick: () => { DP.y = y; level('m'); } }, String(y)));
         }
       }
-      const foot = el('div', { class: 'rm-dpfoot' });
-      // several days: only for a new one (each day becomes a reminder of its own)
-      if (!F.id) {
-        foot.append(check('Several days', null, F.multi, (on) => {
-          F.multi = on;
-          if (!on && F.dates.length > 1) F.dates = [Math.min(...F.dates)];
-          redraw();
-        }, 'rm-multi'));
-      } else foot.append(el('span', { style: 'flex:1' }));
-      foot.append(el('button', { type: 'button', class: 'rm-link', onclick: () => {
-        if (F.multi) { const [y, m] = ymd(today); Object.assign(DP, { level: 'd', y, m, zoom: DP.level !== 'd' }); redraw(); } else { F.dates = []; show('form'); }
-      } }, 'Today'), el('button', { type: 'button', class: 'rm-done' + (F.multi ? ' show' : ''), onclick: () => show('form') }, 'Done'));
-      page.append(nav, grid, foot);
+      page.append(nav, grid);
+      if (DP.focus !== null && DP.focus !== undefined) { const f = DP.focus; DP.focus = null; go(f); }
     }
 
     if (opts.start === 'new' || !list.length) openForm(null, false);

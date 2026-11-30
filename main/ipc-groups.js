@@ -9,7 +9,7 @@ const { lockInfo } = require('./settings');
 const crypt = require('./crypt');
 const { notifyList } = require('./list-notify');
 const { applyState } = require('./note-state');
-const { groupOpenInList, groupShut, hiddenInList, hideNewlyLocked, revealedNow, unlockedForNow } = require('./list-visibility');
+const { groupOpenInList, groupShut, hiddenInList, hideNewlyLocked, revealedNow, seenTags, unlockedForNow } = require('./list-visibility');
 const { showList } = require('./list-window');
 const { recorded, recordCopy, undoMove, redoMove, moveHistory } = require('./move-history');
 const REMIND = require('../src/reminders');
@@ -19,6 +19,12 @@ function registerGroupIpc() {
   // list window
   ipcMain.handle('list:show', () => showList());
   ipcMain.handle('list:get', () => {
+    // 1.4.45: the sidebar's tag order forgets a tag the list may no longer see (its notes got locked): off the disk too
+    const side = S.store.settings.sideOrder;
+    if (side && side.tags.length) {
+      const seen = seenTags();
+      if (side.tags.some((t) => !seen.has(t))) { side.tags = side.tags.filter((t) => seen.has(t)); S.store.saveSettings(); }
+    }
     const { lock, crypt: keys, ...settings } = S.store.settings;
     return {
       notes: S.store.all().map((n) => ({
@@ -57,7 +63,7 @@ function registerGroupIpc() {
         panic: n.panic, // 1.3.27: false = the panic button leaves it open
         // 1.4.1: its reminders (times only: their messages come with list:remind-get, main/reminders.js), and whether one
         // hides it from the list (src/list/base.js live)
-        reminders: n.reminders,
+        reminders: REMIND.shown(n.reminders), // 1.4.41: never a surprise that hasn't gone off
         remHidden: REMIND.hiddenNow(n.reminders),
         groupId: n.groupId,
         open: wins.has(n.id),

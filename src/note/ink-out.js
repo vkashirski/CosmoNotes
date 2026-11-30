@@ -28,6 +28,7 @@
     const INSET = PAD; // where the visible toolbar starts in its window
     let w = null; // its window
     let isOut = false;
+    let outs = 0; // counts moves out (hideDrawn: a hide planned before the last one is dropped)
     let saved = null;
     let sizeObs = null;
     let ready = Promise.resolve(); // the styles in its window have loaded
@@ -91,8 +92,18 @@
       el.classList.remove('fit-tall');
       outDocs.add(w.document);
       isOut = true;
+      outs++;
       mirror();
       return true;
+    }
+    // hide the kept window after two of its frames (the first one without the toolbar has been drawn), or after 150 ms if
+    // frames stall; not if it was opened again meanwhile
+    function hideDrawn() {
+      const at = outs;
+      let done = false;
+      const hide = () => { if (done) return; done = true; if (!isOut && outs === at) api.ink.hide(kind); };
+      w.requestAnimationFrame(() => w.requestAnimationFrame(hide));
+      setTimeout(hide, 150);
     }
     function moveIn() {
       if (w && w.document) outDocs.delete(w.document);
@@ -115,9 +126,16 @@
         showOut((bw, bh) => { const p = place(bw, bh); return { mode: 'free', dx: Math.round(p.x - INSET.l), dy: Math.round(p.y - INSET.t) }; });
         return true;
       },
-      // the toolbar closes: it goes back into the note (hidden), and its window closes (keep: is only hidden)
+      // the toolbar closes: it goes back into the note (hidden), and its window closes (keep: is only hidden).
+      // A kept window is hidden only once it has drawn itself empty: Windows shows a window's last picture when it comes
+      // back, so the menu used to flicker (the old menu at its old size, nothing, then the new one). Opened again before
+      // that (isOut), it stays.
       stop() {
-        if (isOut) { moveIn(); api.ink.hide(kind); }
+        if (isOut) {
+          moveIn();
+          if (keep && alive() && w.document.visibilityState === 'visible') hideDrawn();
+          else api.ink.hide(kind);
+        }
         if (keep) return;
         if (w && !w.closed) { try { w.close(); } catch { /* fine */ } }
         w = null;

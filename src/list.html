@@ -40,6 +40,23 @@
   <button class="tab" data-tab="settings" title="Settings (click again to go back)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>Settings</button>
 </nav>
 
+<!-- 1.4.44 (the owner's pick): the Sidebar view (Settings → General → Layout). The places of the tab bar, every top-level
+     group and every tag, down the left side; the tab bar and the tag row hide meanwhile (list/events.js paintSide,
+     list-base.css body.sidebar). A narrow window shows a slim rail of icons. -->
+<aside class="appside" id="side" aria-label="Places" hidden>
+  <div class="sbrand">
+    <svg class="logo" viewBox="0 0 32 32"><rect x="5" y="7" width="22" height="21" rx="2.5" fill="#FFE45C" transform="rotate(-6 16 17)"/><path d="M22 26.5l4.4-4.6-4.2.4z" fill="#E6C232" transform="rotate(-6 16 17)"/><circle cx="16" cy="8" r="4" fill="#E5484D"/><circle cx="14.7" cy="6.8" r="1.2" fill="#fff" opacity=".7"/><path d="M27 3.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" fill="#8E7BEF"/></svg>
+    <span>CosmoNotes</span>
+  </div>
+  <button class="snew" id="sideNew" type="button" title="New note"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New note</span></button>
+  <!-- 1.4.45: in Settings the sidebar turns into its sections (#setNav moves in here: list/events.js paintSide); this goes back -->
+  <button class="sback" id="sideBack" type="button" title="Back to your notes"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Settings</span></button>
+  <div class="sidelist" id="sideList"></div>
+  <div class="sidefoot" id="sideFoot"></div>
+  <!-- 1.4.45: drag the edge to make the sidebar narrower or wider (20% each way); a double-click puts it back -->
+  <div class="sgrip" id="sideGrip" title="Drag to resize. Double-click: the usual width."></div>
+</aside>
+
 <section id="viewNotes" class="view">
   <div class="searchrow">
     <label class="search">
@@ -170,7 +187,7 @@
   <p class="snone" id="sqNone" hidden>No settings match.</p>
   <div class="setsec on" data-sec="general">
     <h2 class="sectitle">General</h2>
-    <div data-find="dark mode light mode night mode theme themes appearance look color window background startup boot login autostart launch" class="panel">
+    <div data-find="dark mode light mode night mode theme themes appearance look color window background startup boot login autostart launch layout sidebar side bar tabs view menu" class="panel">
       <h3>Start and theme</h3>
       <label class="row toggle">
         <span><b>Start with Windows</b></span>
@@ -179,6 +196,14 @@
       <div class="row col">
         <span><b>Colour Theme</b></span>
         <div class="themes" id="sTheme"></div>
+      </div>
+      <!-- 1.4.44: where the places go (settings.listView; list/settings-menus.js) -->
+      <div class="row col">
+        <span><b>Layout</b></span>
+        <div class="layouts" id="sView">
+          <button type="button" class="layout" data-v="tabs"><i class="lpic lp-tabs"><b></b><s></s><s></s><s></s></i><span>Tabs</span></button>
+          <button type="button" class="layout" data-v="sidebar"><i class="lpic lp-side"><b></b><s></s><s></s><s></s></i><span>Sidebar</span></button>
+        </div>
       </div>
     </div>
   </div>

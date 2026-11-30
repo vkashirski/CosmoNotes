@@ -481,3 +481,122 @@ body.is-dragging .backbtn { background: #F1EDFF; color: #5B3AA8; box-shadow: 0 0
 .clip::after { content: ""; position: absolute; left: 6px; right: 6px; top: 4px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.45); }
 .card.group.drop-on { box-shadow: none; outline-offset: 1px; border-radius: 10px; } /* like .card.group.ctxon */
 
+
+/* ---------- 1.4.44: the Sidebar view (Settings → General → Layout; list/events.js paintSide) ----------
+   The body turns into a grid: the sidebar down the left, the title bar (a drag strip under the window buttons) and the view
+   on the right. The tab bar and the tag row hide (the sidebar has the places and the tags). Under 640 px: a rail of icons. */
+.appside[hidden] { display: none; }
+body.sidebar { --sidew: var(--sidewant, 212px); display: grid; grid-template-columns: var(--sidew) minmax(0, 1fr); grid-template-rows: 44px minmax(0, 1fr); }
+body.sidebar > .titlebar { grid-column: 2; grid-row: 1; }
+body.sidebar > .titlebar .brand, body.sidebar > .titlebar .newbtn, body.sidebar > .tabs, body.sidebar #tagRow { display: none; }
+body.sidebar > .view { grid-column: 2; grid-row: 2; }
+.appside {
+  position: relative;
+  grid-column: 1; grid-row: 1 / span 2; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 0 8px 10px;
+  background: color-mix(in oklab, var(--soft) 55%, var(--bg));
+  box-shadow: inset -1px 0 0 var(--soft2);
+}
+.sbrand { height: 44px; flex: none; display: flex; align-items: center; gap: 7px; padding: 0 6px; -webkit-app-region: drag; }
+.sbrand .logo { width: 24px; height: 24px; stroke: none; }
+.sbrand span { font: 700 24px var(--hand); white-space: nowrap; transform: translateY(-1px); }
+.snew {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; margin: 2px 2px 12px; border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 85%, #fff); color: var(--pillfg);
+  font: 800 13px var(--ui); cursor: pointer;
+  box-shadow: 0 2px 6px rgba(59,50,38,.22);
+  transition: transform 160ms cubic-bezier(.23, 1, .32, 1);
+}
+.snew svg { width: 14px; height: 14px; stroke-width: 2.6; }
+.snew:active { transform: scale(.97); }
+.snew.busy { cursor: progress; }
+.snew.busy svg { animation: newSpin .7s linear infinite; } /* new notes on their way: the + spins (events.js newNote) */
+@media (prefers-reduced-motion: reduce) { .snew.busy svg { animation-duration: 2s; } }
+.sidelist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; margin: 0 -8px; padding: 0 8px 8px; overflow: hidden auto; }
+.sidelist::-webkit-scrollbar { width: 8px; }
+.sidelist::-webkit-scrollbar-thumb { background: var(--soft2); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+.sgroup, .skids, .snode { position: relative; display: flex; flex-direction: column; gap: 1px; }
+.shead { display: flex; align-items: center; justify-content: space-between; height: 22px; padding: 0 4px 0 10px; font: 800 10.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.sclear { width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--ink3); display: grid; place-items: center; cursor: pointer; }
+.sclear:hover { background: var(--soft2); color: var(--ink); }
+.sclear svg { width: 12px; height: 12px; stroke-width: 2.4; }
+.sitem {
+  position: relative; flex: none; display: flex; align-items: center; gap: 9px;
+  width: 100%; min-height: 32px; padding: 0 8px 0 calc(9px + var(--d, 0) * 14px);
+  border: 0; border-radius: 9px; background: transparent; color: var(--ink2);
+  font: 700 13px var(--ui); text-align: left; cursor: pointer;
+}
+.sitem:hover { background: var(--soft); color: var(--ink); }
+/* 1.4.45 (the owner's wish): the place shown is a little clearer, in the window's own colours (no accent colour): a bit more
+   of the ink in its card, a thin edge, and a short bar on its left */
+.sitem.on, .appside .setnav button.on {
+  background: color-mix(in oklab, var(--ink) 7%, var(--card)); color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 10%, transparent), 0 1px 3px rgba(80,60,20,.14);
+}
+body.dark .sitem.on, body.dark .appside .setnav button.on { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 12%, transparent), 0 1px 3px rgba(0,0,0,.4); }
+.sitem.on::before, .appside .setnav button.on::before {
+  content: ""; position: absolute; left: -6px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px;
+  background: color-mix(in oklab, var(--ink) 45%, transparent);
+}
+.sitem .si { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 6px; color: var(--ink3); }
+.sitem.on .si { color: var(--ink); }
+.sitem .si svg { width: 16px; height: 16px; }
+.sitem .si[style] svg { width: 12px; height: 12px; } /* a tag with a colour: a small coloured square */
+.sitem .sl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sitem .sn { flex: none; font: 800 11px var(--ui); color: var(--mute); }
+.sitem .sn svg { display: block; width: 13px; height: 13px; }
+/* 1.4.45: a group with groups inside opens like a folder: the arrow (in the row's left edge), its sub-groups under it, a
+   step further in (--d); a group without any keeps the arrow's room, so the icons stay in line */
+.sitem .schev { width: 12px; height: 20px; flex: none; margin: 0 -9px 0 -6px; display: grid; place-items: center; color: var(--mute); border-radius: 4px; }
+.sitem .schev svg { width: 11px; height: 11px; stroke-width: 2.6; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.sitem .schev.open svg { transform: rotate(90deg); }
+.sitem .schev.open, .sitem .schev.shut { cursor: pointer; }
+.sitem .schev.open:hover, .sitem .schev.shut:hover { color: var(--ink); background: var(--soft2); }
+/* moving a row (list/events.js): it follows the mouse above the others, which slide aside */
+.smoving > .snode, .smoving > .sitem { transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
+.smoving > .sdrag { z-index: 2; transition: none; }
+.sdrag > .sitem, .sitem.sdrag { background: var(--card); color: var(--ink); box-shadow: 0 4px 14px rgba(59,50,38,.22); cursor: grabbing; }
+.smoving .sitem { pointer-events: none; }
+.sitem.drop-on { background: #F1EDFF; color: #5B3AA8; box-shadow: 0 0 0 2px #8E7BEF; }
+.stags .tagmode { align-self: flex-start; margin: 4px 0 0 8px; }
+.sidefoot { flex: none; display: flex; flex-direction: column; gap: 1px; padding-top: 8px; border-top: 1px solid var(--soft2); }
+.sfx .slash { display: none; stroke-width: 2.2; }
+.sfx.paused .slash { display: inline; }
+.sfx.paused .si, .sfx.paused { color: var(--mute); }
+/* 1.4.45: Settings in the sidebar: its sections (#setNav, moved in) instead of the places; the back row above them */
+.sback { display: none; }
+body.sideset .snew, body.sideset .sidelist, body.sideset .sidefoot { display: none; }
+body.sideset .sback {
+  flex: none; display: flex; align-items: center; gap: 6px;
+  height: 34px; margin: 2px 0 10px; padding: 0 9px 0 6px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--ink); font: 700 22px var(--hand); text-align: left; cursor: pointer;
+}
+.sback:hover { background: var(--soft); }
+.sback svg { width: 18px; height: 18px; stroke-width: 2.4; color: var(--ink3); }
+.appside .setnav { flex: 1; min-height: 0; margin: 0 -8px; padding: 0 8px 8px; overflow: hidden auto; gap: 1px; }
+.appside .setnav button { gap: 9px; min-height: 32px; padding: 0 8px 0 9px; border-radius: 9px; font: 700 13px var(--ui); }
+.appside .setnav button svg { width: 16px; height: 16px; flex: none; }
+.appside .setnav button:not(.on):hover { background: var(--soft); color: var(--ink); }
+.appside .setnav button.hasupd::after { top: 6px; left: 20px; }
+.appside .setnav .version { margin: auto 9px 0; padding-top: 10px; }
+/* the edge to drag (1.4.45): a thin line shows on hover and while dragging */
+.sgrip { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; z-index: 5; cursor: col-resize; -webkit-app-region: no-drag; }
+.sgrip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 120ms; }
+.sgrip:hover::after, body.sidesizing .sgrip::after { background: color-mix(in oklab, var(--ink) 25%, transparent); }
+body.sidesizing, body.sidesizing * { cursor: col-resize !important; user-select: none; }
+body.sidebar .bulkbar { left: calc(50% + var(--sidew) / 2); max-width: calc(100vw - var(--sidew) - 24px); }
+@media (max-width: 639px) {
+  body.sidebar { --sidew: 58px; }
+  .appside { padding: 0 6px 10px; }
+  .sbrand { justify-content: center; padding: 0; }
+  .sbrand span, .snew span, .sitem .sl, .sitem .sn, .shead, .stags, .sitem .schev, .skids, .sgrip, .sback span, .appside .setnav .lw, .appside .setnav .version { display: none; }
+  .sitem { --d: 0; }
+  body.sideset .sback { justify-content: center; padding: 0; }
+  .appside .setnav button { justify-content: center; padding: 0; min-height: 38px; }
+  .snew { width: 40px; height: 40px; margin: 2px auto 12px; padding: 0; border-radius: 50%; }
+  .sitem { justify-content: center; padding: 0; min-height: 38px; }
+  .sidelist { gap: 8px; }
+  .sgroup + .sgroup { padding-top: 8px; border-top: 1px solid var(--soft2); }
+}

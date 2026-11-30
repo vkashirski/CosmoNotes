@@ -66,6 +66,12 @@ const local = (y, m, d, h, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
   // hiding: a reminder with hide on, and none ringing
   assert.ok(R.hiddenNow([{ hide: true, firing: false }]));
   assert.ok(!R.hiddenNow([{ hide: true, firing: false }, { hide: false, firing: true }]), 'one rings: it shows');
+  // 1.4.41: a surprise: no window sees it (shown); it doesn't hide its note; going off ends it
+  const sur = R.cleanOne({ id: 'surp1', start: 1e12, surprise: true, hide: true });
+  assert.ok(sur.surprise && !sur.hide, 'a surprise doesn’t hide its note');
+  assert.deepEqual(R.shown([sur, one]).map((r) => r.id), [one.id], 'windows never get a surprise');
+  assert.ok(!R.ring(sur, 1e12 + 10).surprise, 'going off ends the surprise');
+  assert.ok(!R.cleanOne({ ...sur, firing: true }).surprise, 'one that rings is no surprise');
 }
 
 (async () => {
@@ -109,6 +115,30 @@ const local = (y, m, d, h, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
   n = await H['note:get'](evOf(w));
   assert.deepEqual(n.reminders, []); assert.deepEqual(n.remindMsg, {}, 'its message goes with it');
   assert.equal(w.top, false, 'not on top any more (it isn’t pinned)');
+
+  // ---- 1.4.41: a surprise: nothing outside main sees it (the window, the cards, the list's editor) until it goes off; the
+  // window saving its own reminders keeps it, with its message; then it rings like any other and shows
+  const { S: MS } = require(path.join(app.ROOT, 'main', 'state.js'));
+  v = await H['remind:set'](evOf(w), [{ id: 'sur01', start: now + 2 * H0, surprise: true, hide: true }], { sur01: 'Happy birthday' });
+  assert.deepEqual(v.reminders, [], 'the window doesn’t get it back'); assert.deepEqual(v.remindMsg, {}, 'nor its message');
+  assert.deepEqual((await H['note:get'](evOf(w))).reminders, [], 'not in the note');
+  assert.deepEqual((await app.card(id)).reminders, [], 'not on its card');
+  assert.equal((await app.card(id)).remHidden, false, 'its note doesn’t hide');
+  assert.deepEqual(await H['list:remind-get']({}, id), { reminders: [], msgs: {}, locked: false }, 'not in the list’s editor');
+  assert.ok(MS.store.get(id).reminders[0].surprise, 'main has it');
+  v = await H['remind:set'](evOf(w), [{ id: 'vis01', start: now + 3 * H0 }], { vis01: 'Cake' });
+  assert.deepEqual(v.reminders.map((r) => r.id), ['vis01']);
+  assert.deepEqual(MS.store.get(id).reminders.map((r) => r.id).sort(), ['sur01', 'vis01'], 'a save from the window keeps it');
+  assert.deepEqual(MS.store.get(id).remindMsg, { vis01: 'Cake', sur01: 'Happy birthday' }, 'with its message');
+  await H['list:remind-set']({}, id, [], {});
+  assert.deepEqual(MS.store.get(id).reminders.map((r) => r.id), ['sur01'], 'deleting every reminder the list shows leaves it too');
+  RM.check(now + 2 * H0 + 500);
+  n = await H['note:get'](evOf(w));
+  assert.ok(n.reminders[0].id === 'sur01' && n.reminders[0].firing && !n.reminders[0].surprise, 'it goes off and shows');
+  assert.deepEqual(n.remindMsg, { sur01: 'Happy birthday' }, 'with its message');
+  assert.deepEqual(app.sent(w, 'remind:ring').pop(), ['sur01'], 'and its sound');
+  assert.equal(await H['remind:act'](evOf(w), 'sur01', 'done'), true);
+  assert.deepEqual((await H['note:get'](evOf(w))).reminders, []);
 
   // ---- missed: the PC was off; it rings when CosmoNotes sees it, "Missed at …"
   await H['remind:set'](evOf(w), [{ id: 'late1', start: now + 2 * H0 }], {});
@@ -210,6 +240,19 @@ const local = (y, m, d, h, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
   await H['list:trash']({}, id2);
   RM.check(now + 7 * H0 + 10);
   assert.ok(!app.winOf(id2), 'in the Bin: nothing opens');
+  // 1.4.43: back from the Bin, its reminders count again at once (store.onRestored re-arms the clock): one whose time
+  // passed while it was there rings now, as missed
+  await H['list:restore']({}, id2);
+  await H['list:remind-set']({}, id2, [{ id: 'bin02', start: Date.now() + 150 }], {});
+  await H['list:trash']({}, id2);
+  for (let i = 0; i < 4; i++) await tick(99); // (real ms: the helper makes waits of 100 ms or more 10× shorter) its time passes in the Bin; nothing else waits, the clock stops
+  assert.ok(!app.winOf(id2), 'still nothing in the Bin');
+  await H['list:restore']({}, id2);
+  await tick(99);
+  const back = await H['list:remind-get']({}, id2);
+  assert.ok(back.reminders[0].firing, 'restored: it rings at once');
+  assert.ok(app.winOf(id2), 'and its note pops up');
+  await H['remind:act'](evOf(app.winOf(id2)), 'bin02', 'done');
   assert.ok(typeof E.powerMonitor.listenerCount === 'function' && E.powerMonitor.listenerCount('resume') === 1, 'it listens for the PC waking up');
   assert.ok(fs.existsSync(path.join(app.DATA, 'notes', `${id2}.json`)));
 
