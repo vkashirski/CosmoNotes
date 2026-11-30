@@ -45,6 +45,11 @@ Open this when working in `src/note.*` or `src/list.*`. Effects have their own f
   words) inside the right `.setsec` in list.html, never loose in `#viewSettings`. A new section = a `.setsec` and a
   `#setNav` button with the same `data-sec`, an icon and a short name (`.ls`, the slim rail under 560 px). No folds and no
   animation when switching: it is done often. `#viewSettings` stays the scroller (1.1.43's background, `.scrolling`).
+- **No colour the browser keeps by itself (1.4.47):** the note's text colour `--ink` is a `color-mix(in oklab, …)`, so its
+  computed value is `oklab(…)`. When the editor keeps a colour as you type (after a delete or a join), it writes that into a
+  `<font color>`, which reads it as a hex code: red text. Only the colours a note can pick stay (`COLOR`, panels part, as for
+  a paste); `cleanColors` takes the rest off on every input, when a note opens and in `collect`. Cards ignore them too
+  (store.js `CARD_COLOR`).
 - **Pop-up colours (1.1.16):** everything on a note's pop-ups/toolbars uses `--pop-*` variables, set per app theme by
   `body[data-apptheme]` (note.css end; `appTheme` = `listTheme`, in `noteSettings()`). Don't hard-code colours there.
 - **Menus don't close each other (1.1.20, the owner's wish):** `openPop` leaves the other editing menus (`EDIT_POPS`: ⋯, Effects, Add)
@@ -99,6 +104,8 @@ Open this when working in `src/note.*` or `src/list.*`. Effects have their own f
   the focus back). A click redraws with `show(view, false)` (no fade); only a change of view fades. A new row there means a
   new height: the editor says its own (`height` = `H_BASE` + `H_ROW` per optional row: Hide the note, Unlock to dismiss),
   and the window sets it as `--rm-h` (1.4.20); `note-ui.test.js` measures that nothing moves and that the form fits.
+  1.4.47: when it scrolls (a small note) its scrollbar is clearly visible and "More" (`.rm-more`, sticky, its height taken
+  back by a negative margin so nothing moves) sits at its bottom while there is more below (`.rmd.more-below`, `paintMore`).
   The time box: a click picks the whole number (`mouseup` → `select()`, the pick visible), a digit into a full box starts
   it again, and a first digit that can't start two (7 for hours) goes on by itself (`remindAutoNext`).
 

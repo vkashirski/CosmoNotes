@@ -293,7 +293,9 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   come first. The first one left is the app in front. Nothing native (a `.node` module or koffi would be an unsigned DLL,
   and PowerShell's `Add-Type` is blocked in Constrained Language Mode, both Smart App Control trouble). Not confirmed on
   a real PC yet: the order, the cost. Another app's always-on-top window counts as in front.
-- **Titles only** (no program name): `parseTitle` takes the last part after " - " / " – " / " — " as the app and the one
+- **Titles only** (no program name): `parseTitle` takes the last part after " - " / " – " / " — " / " | " (1.4.47: Teams writes
+  "Chat | Ann Lee | Microsoft Teams", so Teams is one app with its chats as parts; store.js `cleanPinApps` turns an older
+  rule that was a whole Teams title into that app + chat) as the app and the one
   before it as its workspace / file (VS Code: `file - folder - app`, Excel: `file - app`); a rule's part matches any part of
   the title. Browsers (`BROWSERS`) get no parts. An app whose title doesn't end with its name (some games, JetBrains IDEs)
   is listed under the wrong name; ticking it still works while that title stays.

@@ -5,7 +5,8 @@
   const K = window.COSMO_NOTE_KIT;
   const { V, api, $, editor, observer, updateEmpty, applyLook, applyTheme, caretAtEnd, decorate, find, runFind,
     closeFind, paintUnlock, hasInk, applyLayout, inkState, rubbing, eraserR, r1, strokeEl, layerOf, elCache, paintInk,
-    renderInk, paintInkBar, paintUndo, scheduleInkSave, snapshot, catcher, inkPt, shapeEnd, redrawCurrent, eraseAt, dropEmptyLines, joinLists, paintRemind, ringNow } = K;
+    renderInk, paintInkBar, paintUndo, scheduleInkSave, snapshot, catcher, inkPt, shapeEnd, redrawCurrent, eraseAt, dropEmptyLines, joinLists, paintRemind, ringNow,
+    cleanColors } = K;
   // ---- "Partial" eraser: erase only what's under the circle
   // A touched line or shape is traced into closely spaced points along what's actually drawn
   // (the same curves strokeEl draws, worked out here in plain maths, which is much faster than
@@ -327,6 +328,7 @@
     editor.innerHTML = V.hidden ? '' : (V.note.html || '');
     dropEmptyLines(editor, 'ul.checklist li'); // 1.3.15: invisible empty lines whose box covered the next one
     joinLists(editor); // 1.3.25: lists that touch are one
+    cleanColors(editor); // 1.4.47: red text from a colour the browser kept by itself goes back to the note's own
     if (find.on) { if (V.hidden) closeFind(false); else runFind(true); }
     decorate();
     applyLook();

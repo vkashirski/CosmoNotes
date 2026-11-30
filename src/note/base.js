@@ -10,7 +10,7 @@
   const paintFxPop = K.later('paintFxPop'), setFxPlaying = K.later('setFxPlaying'),
     applySpell = K.later('applySpell'), decorate = K.later('decorate'), applyZoom = K.later('applyZoom'),
     applyLayout = K.later('applyLayout'), fitSideways = K.later('fitSideways'), stopRecordingNow = K.later('stopRecordingNow'),
-    applyChecks = K.later('applyChecks'), joinLists = K.later('joinLists');
+    applyChecks = K.later('applyChecks'), joinLists = K.later('joinLists'), cleanColors = K.later('cleanColors');
   const api = window.sticky;
   // 1.1.15: while the drawing toolbar is outside the note, it lives in its own little window (inkOut below);
   // $ and $$ look there too, so the code that paints and wires up the toolbar works the same either way.
@@ -130,6 +130,7 @@
     clone.querySelectorAll('[style]').forEach((el) => { for (const v of K.CB_VARS) el.style.removeProperty(v); if (!el.getAttribute('style')) el.removeAttribute('style'); });
     clone.querySelectorAll('[class=""]').forEach((el) => el.removeAttribute('class'));
     joinLists(clone); // 1.3.25: lists that touch are saved as one (content part)
+    cleanColors(clone); // 1.4.47: no colour the browser kept by itself (panels part)
     const img = clone.querySelector('img');
     let text = editor.innerText.replace(/ /g, ' ').replace(/\n{3,}/g, '\n\n').trim();
     if (!text) {

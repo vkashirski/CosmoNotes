@@ -122,7 +122,19 @@
   --rm-ease: cubic-bezier(0.23, 1, 0.32, 1);
   position: relative; height: 100%; overflow-y: auto; display: flex; flex-direction: column; padding: 12px 12px 10px;
   color: var(--rm-ink); font: 700 13.5px var(--ui); text-align: left; }
-.rmd::-webkit-scrollbar { width: 6px; } .rmd::-webkit-scrollbar-thumb { background: var(--rm-soft2); border-radius: 6px; }
+.rmd::-webkit-scrollbar { width: 10px; } .rmd::-webkit-scrollbar-track { background: transparent; }
+.rmd::-webkit-scrollbar-thumb { min-height: 32px; border: 2px solid transparent; border-radius: 10px; background: color-mix(in oklab, var(--rm-ink) 40%, transparent) padding-box; }
+.rmd::-webkit-scrollbar-thumb:hover { background-color: color-mix(in oklab, var(--rm-ink) 58%, transparent); }
+/* 1.4.47: on a small note the panel scrolls: a scrollbar you can see, and "More" at the bottom while there is more below
+   (a click goes down). It sits over the last rows (sticky, its height taken back by the margin), so nothing moves. */
+.rmd .rm-more { position: sticky; bottom: -10px; flex: none; z-index: 2; display: flex; justify-content: flex-end; align-items: flex-end; height: 30px; margin: -30px -12px 0; padding: 0 8px 6px 0;
+  background: linear-gradient(transparent, var(--rm-bg) 85%); pointer-events: none; opacity: 0; transition: opacity 140ms ease; }
+.rmd.more-below .rm-more { opacity: 1; }
+.rmd .rm-more button { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 10px 0 7px; border: 0; border-radius: 999px; background: var(--rm-pick); color: var(--rm-pickfg);
+  font: 800 11.5px var(--ui); box-shadow: 0 2px 6px rgba(60,40,10,.22); cursor: pointer; }
+.rmd.more-below .rm-more button { pointer-events: auto; }
+.rmd .rm-more svg { width: 13px; height: 13px; stroke-width: 2.6; }
+@media (prefers-reduced-motion: reduce) { .rmd .rm-more { transition: none; } }
 .rmd [hidden] { display: none !important; }
 .rmd svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rmd button { font-family: var(--ui); }
@@ -434,6 +446,12 @@
     // reminders already hides it (so it can be turned off). Decided once: the panel keeps its size while open
     const showHide = !!settings.remindHide || list.some((r) => r.hide);
     const box = el('div', { class: 'rmd' });
+    // 1.4.47: "More" while the panel has more below than it shows (a small note); it stays the last child (show)
+    const more = el('div', { class: 'rm-more', 'aria-hidden': 'true' },
+      el('button', { type: 'button', tabindex: '-1', html: `${ICON.down}More`, onclick: () => box.scrollBy({ top: box.clientHeight * 0.8, behavior: 'smooth' }) }));
+    const paintMore = () => box.classList.toggle('more-below', box.scrollHeight - box.scrollTop - box.clientHeight > 4);
+    box.addEventListener('scroll', paintMore, { passive: true });
+    if (typeof ResizeObserver === 'function') new ResizeObserver(paintMore).observe(box);
     let view = 'list'; // list | form | date
     let F = null; // the reminder being made or changed
     const DP = { level: 'd', y: 0, m: 0, zoom: false, typed: null, focus: null }; // the calendar (typed: the date box's day, several days)
@@ -457,9 +475,10 @@
       fresh = anim;
       const keep = box.scrollTop;
       const page = el('div', { class: 'rm-view' + (anim ? ' anim' : '') });
-      box.replaceChildren(page);
+      box.replaceChildren(page, more);
       ({ list: paintList, form: paintForm, date: paintDate })[v](page);
       box.scrollTop = anim ? 0 : keep;
+      paintMore();
     }
     const head = (title, btns = [], onX = close) => el('div', { class: 'rm-hd' },
       el('b', {}, title, opts.name ? el('small', {}, opts.name) : null), ...btns,

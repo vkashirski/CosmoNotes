@@ -4,7 +4,7 @@
 (() => {
   const K = window.COSMO_NOTE_KIT;
   const { V, api, $, editor, esc, changed, closestIn, saveSel, caretAtEnd, restoreSel, insertHTML, insertNodes,
-    closePop, openPop, FACE, domStep } = K;
+    closePop, openPop, FACE, domStep, COLOR } = K;
   // defined in a later part:
   const togglePlay = K.later('togglePlay'), openDraw = K.later('openDraw'), selectImage = K.later('selectImage'),
     toast = K.later('toast');
@@ -217,7 +217,7 @@
   const DROP = new Set(['SCRIPT', 'STYLE', 'META', 'LINK', 'TITLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'TEMPLATE', 'NOSCRIPT', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'FORM', 'VIDEO', 'AUDIO', 'CANVAS', 'HEAD']);
   // rich = text copied from a note (1.3.2, see "copy / cut" below): its formatting may come too, but only the kinds the
   // note itself makes: <font> face (the app's fonts) / colour / size, a highlight or colour style, checklist boxes.
-  const COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\)|transparent)$/i;
+  // COLOR (panels part): the colours a note can have.
   const RICH = { FONT: ['face', 'color', 'size'], SPAN: ['style'], UL: ['class'], LI: ['class'] };
   function richAttrs(ch, tag) {
     const face = ch.getAttribute('face');

@@ -199,9 +199,13 @@ function cleanPinApps(list) {
   const rules = [];
   const seen = new Set();
   for (const r of Array.isArray(list) ? list : []) {
-    const app = str(r && r.app, 80);
+    let app = str(r && r.app, 80);
     if (!app) continue;
-    const part = str(r.part, 120) || null;
+    let part = str(r.part, 120) || null;
+    // 1.4.47: " | " splits a title too (main/app-pin.js parseTitle), so Teams is one app. A rule saved before was a whole
+    // title ("Chat | Ann Lee | Microsoft Teams"): it becomes that app with that chat, and still means the same window.
+    const bits = app.split(/\s+\|\s+/).map((s) => s.replace(/^[●•*]\s*/, '').trim()).filter(Boolean);
+    if (bits.length > 1) { app = bits.pop(); part = part || bits.pop(); }
     const k = `${app.toLowerCase()}\n${(part || '').toLowerCase()}`;
     if (seen.has(k)) continue;
     seen.add(k);

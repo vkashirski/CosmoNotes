@@ -389,20 +389,35 @@
     const r = s.getRangeAt(0);
     return r.collapsed && r.startContainer === V.savedRange.startContainer && r.startOffset === V.savedRange.startOffset;
   }
-  // "Normal" colour = the sentinel colour, then taken off again (also from text typed later in that colour)
-  function cleanResetColor() {
-    // 1.1.45: taking the <font> off moves the text, and the browser then drops the selection: put it back after
-    const at = selOffsets();
-    editor.querySelectorAll(`font[color="${RESET_COLOR}"]`).forEach((f) => {
+  // Text colours that aren't the note's own choice come off again (cleanColors), from the whole note or `root` (a copy
+  // being saved). Two kinds:
+  //  - "Normal" colour = the sentinel colour, then taken off (also from text typed later in that colour)
+  //  - 1.4.47: a colour the browser kept by itself. Typing after a delete or a join, the editor keeps the old words' colour,
+  //    and the note's own text colour is a mix (--ink, note-base.css) that it writes as "oklab(…)". A <font color> reads
+  //    that as a hex code: red text on Moss, Lemon… Only the colours a note can pick are kept (COLOR, as for a paste).
+  const COLOR = /^(#[0-9a-f]{3,8}|rgba?\([\d.,\s%]+\)|transparent)$/i;
+  const badFont = (f) => { const c = f.getAttribute('color').trim(); return c.toLowerCase() === RESET_COLOR || !COLOR.test(c); };
+  const badStyle = (el) => { const c = el.style.color.trim(); return !!c && (/rgb\(1, 2, 3\)/.test(c) || !COLOR.test(c)); };
+  const badColors = (root) => [...root.querySelectorAll('font[color]')].filter(badFont).length + [...root.querySelectorAll('[style*="color"]')].filter(badStyle).length;
+  function cleanColors(root = editor) {
+    // 1.1.45: taking the <font> off moves the text, and the browser then drops the selection: put it back after. The
+    // text nodes themselves stay the same, so a cursor in one goes back to the same letter.
+    const s = root === editor ? getSelection() : null;
+    const keep = s && s.rangeCount && s.anchorNode && s.anchorNode.nodeType === 3 && s.focusNode.nodeType === 3 && editor.contains(s.anchorNode)
+      ? [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset] : null;
+    const at = s && !keep ? selOffsets() : null;
+    root.querySelectorAll('font[color]').forEach((f) => {
+      if (!badFont(f)) return;
       f.removeAttribute('color');
       if (!f.attributes.length) f.replaceWith(...f.childNodes);
     });
-    editor.querySelectorAll('[style*="color"]').forEach((el) => {
-      if (/rgb\(1, 2, 3\)/.test(el.style.color)) el.style.color = '';
+    root.querySelectorAll('[style*="color"]').forEach((el) => {
+      if (badStyle(el)) el.style.color = '';
       if (!el.getAttribute('style')) el.removeAttribute('style');
     });
-    editor.querySelectorAll('[style=""]').forEach((el) => el.removeAttribute('style'));
-    if (at) selectOffsets(at);
+    root.querySelectorAll('[style=""]').forEach((el) => el.removeAttribute('style'));
+    if (keep && keep[0].isConnected && keep[2].isConnected) s.setBaseAndExtent(...keep);
+    else if (at) selectOffsets(at);
   }
   // where the selection is, counted in letters of the note's text (survives text being moved to other nodes)
   function selOffsets() {
@@ -435,11 +450,11 @@
     if (document.activeElement !== editor) editor.focus({ preventScroll: true });
     if (sel || !caretIsSaved()) restoreSel();
     fn(sel);
-    if (sel) cleanResetColor();
+    if (sel) cleanColors();
     if (editor.innerHTML !== before) changed();
     paintTextPanel();
   }
-  editor.addEventListener('input', () => { if (editor.querySelector(`font[color="${RESET_COLOR}"], [style*="rgb(1, 2, 3)"]`)) cleanResetColor(); });
+  editor.addEventListener('input', () => { if (badColors(editor)) cleanColors(); });
   $$('#fontSeg button').forEach((b) => b.addEventListener('click', () => onText(() => document.execCommand('fontName', false, FACE[b.dataset.font]))));
   $$('#textPop [data-fore]').forEach((b) => b.addEventListener('click', () => onText(() => {
     document.execCommand('foreColor', false, b.dataset.fore === 'inherit' ? RESET_COLOR : b.dataset.fore); // back to the note's normal ink colour, keeping bold/italic etc.
@@ -541,5 +556,5 @@
   }
 
   Object.assign(K, { popOuts, closePop, closePops, openPop, closeText, ownStep, domStep, domRecord, paintTextPanel, undoText,
-    redoText, paintUndo, FACE, newNote, setClickThrough });
+    redoText, paintUndo, FACE, newNote, setClickThrough, COLOR, cleanColors });
 })();

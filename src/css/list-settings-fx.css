@@ -336,7 +336,9 @@ body.dark #editSheet { background: transparent; }
 .shint.warn { color: var(--danger); }
 #sPanicKeyRow[hidden] { display: none; }
 
-/* 1.4.34: Settings → Feedback (list/feedback.js) */
+/* 1.4.34: Settings → Feedback (list/feedback.js). 1.4.47 (the owner's wish): no settings search while a request or a
+   report is open (the form, or one of Your reports: the choices #fbPick are hidden then). Its choices page keeps it. */
+#viewSettings:has(.setsec[data-sec="feedback"].on #fbPick[hidden]) .setsearch { display: none; }
 .fb .seg { align-self: flex-start; }
 .fb [hidden] { display: none !important; }
 .fb .fbbox { height: auto; min-height: 64px; padding: 8px 11px; line-height: 1.45; resize: vertical; font-weight: 600; }
@@ -351,7 +353,12 @@ body.dark #editSheet { background: transparent; }
 .fbline { color: var(--mute); font-size: 12.5px; font-weight: 700; }
 .fbline.err { color: var(--danger); }
 .fbline.ok { color: #2F9E55; }
-#fbSend.busy::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 7px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: fbspin .7s linear infinite; }
+/* 1.4.47: Submit keeps one width while it counts down and after, so Cancel never moves under the mouse: the words and a
+   hidden "Submit (00:00)" share one cell, the button is as wide as the wider one */
+#fbSend { display: inline-grid; justify-items: center; align-items: center; font-variant-numeric: tabular-nums; }
+#fbSend > span, #fbSend::after { grid-area: 1 / 1; }
+#fbSend::after { content: 'Submit (00:00)'; visibility: hidden; }
+#fbSend.busy > span::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 7px; vertical-align: -1px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: fbspin .7s linear infinite; }
 @keyframes fbspin { to { transform: rotate(360deg); } }
 .fbpick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .fbpick[hidden], .fbform[hidden] { display: none; }

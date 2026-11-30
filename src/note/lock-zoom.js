@@ -4,7 +4,8 @@
 (() => {
   const K = window.COSMO_NOTE_KIT;
   const { V, api, $, $$, editor, body, saveNow, observer, updateEmpty, applyLook, setProp, caretAtEnd, closePop,
-    closePops, openPop, closeText, paintUndo, decorate, stopPlay, rec, stopRecording, stopRecordingNow, closeDraw, handle, placeHandle, sttHide, dropEmptyLines, joinLists } = K;
+    closePops, openPop, closeText, paintUndo, decorate, stopPlay, rec, stopRecording, stopRecordingNow, closeDraw, handle, placeHandle, sttHide, dropEmptyLines, joinLists,
+    cleanColors } = K;
   // defined in a later part:
   const renderInk = K.later('renderInk'), inkBounds = K.later('inkBounds'), exitInk = K.later('exitInk'),
     toast = K.later('toast'), paintRemind = K.later('paintRemind');
@@ -61,6 +62,7 @@
     editor.innerHTML = V.note.html || '';
     dropEmptyLines(editor, 'ul.checklist li'); // 1.3.15: invisible empty lines whose box covered the next one
     joinLists(editor); // 1.3.25: lists that touch are one
+    cleanColors(editor); // 1.4.47: red text from a colour the browser kept by itself goes back to the note's own
     decorate();
     observer.observe(editor, { childList: true, subtree: true, characterData: true });
     V.dirty = false;

@@ -49,10 +49,12 @@
     <span>CosmoNotes</span>
   </div>
   <button class="snew" id="sideNew" type="button" title="New note"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New note</span></button>
-  <!-- 1.4.45: in Settings the sidebar turns into its sections (#setNav moves in here: list/events.js paintSide); this goes back -->
-  <button class="sback" id="sideBack" type="button" title="Back to your notes"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Settings</span></button>
+  <!-- 1.4.45: in Settings the sidebar turns into its sections (#setNav moves in here: list/events.js paintSide).
+       1.4.47 (the owner's pick): "Settings" above them is only a title; "Back to notes" at the bottom goes back (Esc too) -->
+  <div class="sback" id="sideTitle">Settings</div>
   <div class="sidelist" id="sideList"></div>
   <div class="sidefoot" id="sideFoot"></div>
+  <button class="sbackbtn" id="sideBack" type="button" title="Back to your notes (Esc)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span>Back to notes</span></button>
   <!-- 1.4.45: drag the edge to make the sidebar narrower or wider (20% each way); a double-click puts it back -->
   <div class="sgrip" id="sideGrip" title="Drag to resize. Double-click: the usual width."></div>
 </aside>
@@ -515,7 +517,7 @@
       </label>
       <p class="muted">Only this form is sent. Your notes stay on your PC.</p>
       <div class="btnrow fbsend">
-        <button type="button" class="pill" id="fbSend">Submit</button>
+        <button type="button" class="pill" id="fbSend"><span>Submit</span></button>
         <button type="button" class="pill ghost" id="fbCancel">Cancel</button>
       </div>
       <p class="fbline" id="fbLine"></p>

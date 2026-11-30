@@ -376,7 +376,7 @@
   const DOUBLE_MS = 450;
   const SIDE_ICON = {
     notes: '<svg viewBox="0 0 24 24"><path d="M5 3h14v12l-6 6H5z"/><path d="M13 21v-6h6"/></svg>',
-    gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.6M12 18.9v2.6M4.6 4.6l1.9 1.9M17.5 17.5l1.9 1.9M2.5 12h2.6M18.9 12h2.6M4.6 19.4l1.9-1.9M17.5 6.5l1.9-1.9"/></svg>',
+    gear: $('.tab[data-tab="settings"] svg').outerHTML, // 1.4.47: the Settings tab's own cog (it had rays: a sun)
     fx: '<svg viewBox="0 0 24 24"><path d="M12 3c.6 3.6 2.4 5.4 6 6-3.6.6-5.4 2.4-6 6-.6-3.6-2.4-5.4-6-6 3.6-.6 5.4-2.4 6-6z"/><path d="M18.5 15c.3 1.6 1 2.3 2.5 2.5-1.5.3-2.2 1-2.5 2.5-.3-1.5-1-2.2-2.5-2.5 1.5-.2 2.2-.9 2.5-2.5z"/><path class="slash" d="M4 20 20 4"/></svg>',
     chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
   };
@@ -555,7 +555,7 @@
       sideItem({ key: 'settings', icon: SIDE_ICON.gear, label: 'Settings', on: V.tab === 'settings', title: 'Settings (click again to go back)', run: () => setTab('settings') }));
   }
   $('#sideNew').addEventListener('click', () => newNote());
-  $('#sideBack').addEventListener('click', () => setTab('settings')); // Settings is a toggle: back to where you were
+  $('#sideBack').addEventListener('click', () => setTab('settings')); // Settings is a toggle: back to where you were (1.4.47: at the bottom)
 
   // ---- the order: each section by itself. A row (a group with its open tree) is dragged among its own siblings: it follows
   // the mouse, the others slide aside at once, and the new order is saved when let go (as the tabs: pointer events, the list
@@ -969,6 +969,7 @@
       else if (cardsTab && V.query) { clearText(); render(); }
       else if (cardsTab && V.tagPick.length) { V.tagPick = []; render(); } // 1.4.10
       else if (V.tab === 'settings' && $('#sq').value) clearSettingsSearch();
+      else if (V.tab === 'settings' && (!typing || document.activeElement === $('#sq'))) setTab('settings'); // 1.4.47: Esc = back to your notes
       else if (!$('#groupPanel').hidden) closePanel();
       else if (iconFor) closeIconPop();
       else if (V.tabsEditing) { V.tabsEditing = false; paintTabs(); }

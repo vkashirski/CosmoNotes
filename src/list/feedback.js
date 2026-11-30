@@ -261,7 +261,7 @@
     const b = $('#fbSend');
     b.disabled = busy || left > 0;
     b.classList.toggle('busy', busy);
-    b.textContent = left > 0 && !busy ? `Submit (${clock(left)})` : 'Submit';
+    b.firstElementChild.textContent = left > 0 && !busy ? `Submit (${clock(left)})` : 'Submit'; // one width either way (CSS #fbSend)
     $('#fbCancel').disabled = busy;
     $('#fbBack').disabled = busy;
     if (!left && restTimer) { clearInterval(restTimer); restTimer = 0; }

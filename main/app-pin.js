@@ -14,8 +14,8 @@
 // (Windows' EnumWindows order; WebRTC, which makes the list, leaves out minimised and hidden windows). Our own windows
 // (the notes are always on top, so they come first) are skipped by their handle; the first one left is the app in front.
 // Nothing native, nothing for Smart App Control to block. Only the title is known (no program name), so the app is the
-// title's last part ("main.js - ShopWebsite - Visual Studio Code") and its workspace / file the part before it
-// (parseTitle). A browser gets no parts (its tab title changes on every page).
+// title's last part ("main.js - ShopWebsite - Visual Studio Code", "Chat | Ann Lee | Microsoft Teams") and its workspace / file /
+// chat the part before it (parseTitle). A browser gets no parts (its tab title changes on every page).
 // Not confirmed on a real PC yet: the order of the list, that minimised windows are left out, and its cost. If the list
 // can't be read (an error, or it takes over SLOW_MS), every note shows on top: a broken check must never make notes vanish.
 // The clock (a check every POLL_MS) runs only while a note is pinned over apps AND the focus is in another app (1.4.7):
@@ -39,7 +39,7 @@ const SLOW_MS = 3000;
 
 // ------------------------------------------------------------------ window titles
 const ZERO_WIDTH = /[​-‍⁠﻿]/g; // Edge writes "Microsoft​ Edge"
-const SEP = /\s+[-–—]\s+/; // " - ", " – ", " — "
+const SEP = /\s+[-–—|]\s+/; // " - ", " – ", " — "; 1.4.47: " | " too (Teams: "Chat | Ann Lee | Microsoft Teams")
 const BROWSERS = /^(google chrome|chrome|chromium|microsoft edge|edge|mozilla firefox|firefox|brave|opera|opera gx|vivaldi|arc|tor browser|zen browser|waterfox|librewolf)$/i;
 // "● index.html - ShopWebsite - Visual Studio Code" → { app: 'Visual Studio Code', part: 'ShopWebsite', segs: ['index.html', 'ShopWebsite'] }
 // part: the one before the app (3+ parts: file - folder - app), or the first of two (file - app); segs: every part but the app

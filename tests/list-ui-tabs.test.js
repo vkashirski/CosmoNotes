@@ -247,9 +247,29 @@ const assert = require('assert');
   assert.ok(await ui.visible('#viewSettings .setsec[data-sec="notes"]'), 'a section picked in the sidebar shows');
   assert.equal(await page.$eval('#side #setNav [data-sec="notes"]', (b) => b.classList.contains('on')), true, 'and is marked');
   await ui.click('#side #setNav [data-sec="general"]');
+  // 1.4.47 (the owner's pick): "Settings" on top is only a title; "Back to notes" is at the bottom, under the sections
+  assert.equal(await page.$eval('#sideTitle', (x) => x.tagName + ':' + x.textContent.trim()), 'DIV:Settings', 'the title is only text');
+  assert.ok(await page.evaluate(() => document.querySelector('#side #setNav').getBoundingClientRect().bottom <= document.querySelector('#sideBack').getBoundingClientRect().top), 'Back to notes is below the sections');
+  assert.equal((await ui.text('#sideBack')).trim(), 'Back to notes');
   await ui.click('#sideBack');
-  assert.ok(await page.isHidden('#viewSettings') && await ui.visible('#sideList') && await page.isHidden('#sideBack'), 'the arrow: back to the notes, the places again');
+  assert.ok(await page.isHidden('#viewSettings') && await ui.visible('#sideList') && await page.isHidden('#sideBack'), 'Back to notes: the notes, the places again');
   assert.equal(await ui.count('#viewSettings #setNav'), 1, 'the sections are back in Settings');
+  // 1.4.47: the sidebar's Settings has the Settings tab's own cog (it had a sun); Esc in Settings goes back too
+  assert.equal(await page.$eval('#side [data-side="settings"] svg', (x) => x.outerHTML), await page.$eval('.tab[data-tab="settings"] svg', (x) => x.outerHTML), 'the cog');
+  await ui.click(side('settings'));
+  assert.ok(await ui.visible('#viewSettings'));
+  await ui.section('feedback');
+  assert.ok(await ui.visible('#sq'), 'Feedback\u2019s choices: the settings search is there');
+  await ui.click('#fbPick [data-kind="bug"]');
+  assert.ok(await page.isHidden('#sq'), 'inside a report or a request: no settings search');
+  await ui.section('general');
+  assert.ok(await ui.visible('#sq'), 'another section has it, even with the form still open in Feedback');
+  await ui.section('feedback');
+  assert.ok(await page.isHidden('#sq'), 'back to the open form: hidden again');
+  await ui.click('#fbBack');
+  assert.ok(await ui.visible('#sq'), 'back to the choices: there again');
+  await ui.key('Escape');
+  assert.ok(await page.isHidden('#viewSettings') && await ui.visible('#sideList'), 'Esc: back to the notes');
   const rows = await page.$$eval('#sideList .sitem', (xs) => xs.map((x) => x.dataset.side));
   assert.deepEqual(rows, ['notes', 'favs', 'rem', 'locks', `g:${HOME}`, `g:${SAFE}`, `g:${WORK}`, 't:urgent'], 'places, the top-level groups A–Z (Kitchen is inside Home, closed), the tags');
   await ui.click(side(`g:${HOME}`));
@@ -285,6 +305,7 @@ const assert = require('assert');
   await ui.click(`${side(`g:${HOME}`)} .schev`);
   // 1.4.46: a double-click on the group opens or closes it too (its first click opens the group itself)
   const dbl = (key) => page.evaluate((sel) => { document.querySelector(sel).click(); document.querySelector(sel).click(); }, side(key)).then(() => ui.settle());
+  await page.waitForTimeout(500); // (the click on Home further up must not pair with this one: on a fast run it was < 450 ms ago)
   await dbl(`g:${HOME}`);
   assert.equal(await ui.count(side(`g:${KITCHEN}`)), 0, 'a double-click closes it');
   assert.deepEqual(await opened(), []);

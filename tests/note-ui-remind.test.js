@@ -252,6 +252,37 @@ const assert = require('assert');
     await page.close();
   }
 
+  // ---- 1.4.47: a small note: the panel scrolls, and "More" shows at its bottom while there is more below (a click goes
+  // down); at the end it goes. It takes no room: the rows stay where they are.
+  {
+    const page = await nu.open({ html: '<div>x</div>', settings: { appTheme: 'cream', remindSound: 'none' } }, 260, 220);
+    await nu.press(page, '#btnInsert');
+    await page.click('#insert [data-act="remind"]');
+    await page.waitForTimeout(150);
+    const moreOn = () => page.evaluate(() => { const r = document.querySelector('#remPop .rmd'); return r.classList.contains('more-below') && getComputedStyle(r.querySelector('.rm-more')).opacity === '1'; });
+    const rowsAt = () => page.$$eval('#remPop .rm-view > *', (xs) => xs.map((x) => Math.round(x.offsetTop)).join());
+    assert.ok(await moreOn(), 'more below: "More" shows');
+    assert.equal(await page.evaluate(() => document.querySelector('#remPop .rmd').lastElementChild.className), 'rm-more', 'after the rows');
+    const rows = await rowsAt();
+    await page.evaluate(() => document.querySelector('#remPop .rm-more').classList.add('x')); // (no change of layout)
+    assert.equal(await rowsAt(), rows);
+    await page.click('#remPop .rm-more button');
+    await page.waitForTimeout(500);
+    assert.ok(await page.evaluate(() => document.querySelector('#remPop .rmd').scrollTop > 0), 'a click goes down');
+    await page.evaluate(() => { const r = document.querySelector('#remPop .rmd'); r.scrollTop = r.scrollHeight; });
+    await page.waitForTimeout(100);
+    assert.ok(!(await moreOn()), 'at the end it goes');
+    await page.close();
+  }
+  {
+    const page = await nu.open({ html: '<div>x</div>', settings: { appTheme: 'cream', remindSound: 'none' } }, 380, 660);
+    await nu.press(page, '#btnInsert');
+    await page.click('#insert [data-act="remind"]');
+    await page.waitForTimeout(150);
+    assert.ok(!(await page.evaluate(() => document.querySelector('#remPop .rmd').classList.contains('more-below'))), 'a big note: it all shows, no "More"');
+    await page.close();
+  }
+
   await nu.done(); // (fails on any error in a page)
   console.log('ok');
   process.exit(0);

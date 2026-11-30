@@ -3,7 +3,7 @@
 The app shows no version history (since 1.1.41): it lives only here and in [`CHANGELOG-archive.md`](CHANGELOG-archive.md).
 Settings → About shows the version, the date of the last update and the feature list.
 
-This file keeps only the **two newest versions**. Older ones (1.4.44 back to 1.0.0) are in the archive. When a new
+This file keeps only the **two newest versions**. Older ones (1.4.45 back to 1.0.0) are in the archive. When a new
 version is added at the top, move the oldest one here to the top of the archive.
 
 **Renumbered in 1.1.41.** Six big versions were split into smaller ones, so the numbers from 1.1.13 on moved up. Each
@@ -24,6 +24,37 @@ heading says what it was. Version numbers written before 1.1.41 (in code comment
 | 1.1.23 | 1.1.30, 1.1.31 and 1.1.32 |
 | 1.1.24 – 1.1.31 | 1.1.33 – 1.1.40 (old + 9) |
 
+## 1.4.47 – 30 November 2026
+
+Six fixes: red text in a note, the way back from Settings in the sidebar, the sidebar's Settings icon, Submit's countdown,
+the reminder panel in a small note, and pinning a note over Teams.
+
+- **Red text out of nowhere:** the note's text colour is a mix (`--ink`, `color-mix(in oklab, …)`). When the editor keeps
+  the old words' colour as you type (after a delete, a join), it writes the computed `oklab(…)` into a `<font color>`,
+  which reads it as a hex code: `#b00003` on Moss, red. Not reproduced step by step here (it needs the editor to keep the
+  colour: likely while the evening colours fade, 19:00–19:30). Fixed at the source of the red: only the colours a note can
+  pick are kept (`COLOR`, now one regex in the panels part, also used by paste). `cleanColors` (was `cleanResetColor`, the
+  "Normal" sentinel too) runs on every input, when a note opens (so the owner's red line goes back to normal) and in
+  `collect`. The cursor stays on its letter.
+- **Settings in the sidebar (the owner's pick of four mockups, A):** "Settings" on top is only a title; "Back to notes",
+  a pill at the bottom of the sidebar, goes back (`#sideBack`; a round arrow in the narrow rail). Esc in Settings goes back
+  too (not while typing in a box other than the search). While a request or a report is open (the form, or one of Your reports) the settings search is hidden; the
+  choices page keeps it (CSS `:has(… #fbPick[hidden])`, no state to keep in step).
+- **The sidebar's Settings icon** was a sun (rays round a circle): it is now the Settings tab's own cog (read from the tab).
+- **Submit's countdown:** Submit got narrower when "Submit (0:59)" turned into "Submit", so Cancel slid under the mouse.
+  Its words are in a `<span>` sharing one cell with a hidden "Submit (00:00)": one width either way.
+- **The reminder panel in a small note:** its scrollbar is wider and darker, and "More" (a small pill, bottom right, over a
+  fade) shows while there is more below; a click scrolls down. It is sticky and takes no room, so the panel's rows never
+  move. In both windows (`src/remind-ui.js`).
+- **Pin over Teams:** Teams writes " | " between its parts ("Chat | Ann Lee | Microsoft Teams"), so every chat was an app
+  of its own. `parseTitle` splits on " | " too: Teams is one app, its chats and pages its parts. A rule saved before (a
+  whole title) becomes that app with that chat in store.js `cleanPinApps`, so it still means the same window.
+- **Not confirmed on a real PC:** Teams' real titles; the scrollbar's look (the test browser hides scrollbars).
+- **Tests:** `note-ui.test.js` (a kept oklab colour comes off as you type, on open, on save; picked red stays),
+  `list-ui-tabs.test.js` (title only, Back to notes below the sections, Esc, the cog, no settings search inside a request or report, only there),
+  `list-ui-settings.test.js` (Cancel stays put), `note-ui-remind.test.js` ("More" in a small note, gone at the end, none
+  in a big one), `app-pins.test.js` (Teams titles, an old Teams rule).
+
 ## 1.4.46 – 30 November 2026
 
 The sidebar: a double-click on a group opens or closes it, like a folder (the owner's wish: the arrow is small).
@@ -33,38 +64,3 @@ The sidebar: a double-click on a group opens or closes it, like a folder (the ow
   between the clicks, so the browser's own `dblclick` can't be used. A group with nothing inside ignores it. The arrow
   still works.
 - **Tests:** `list-ui-tabs.test.js` (a double-click closes Home's tree and opens it again; Home stays the place shown).
-
-## 1.4.45 – 30 November 2026
-
-The Sidebar view, better (the owner's wishes): Settings in the sidebar itself, a resizable sidebar, groups as a tree,
-right-click a group to change its icon, a clearer place shown, and every section put in order by dragging.
-
-- **Settings:** a click on Settings turns the sidebar into the Settings sections (no second sidebar beside them). The arrow
-  by "Settings" at its top goes back. Settings' own `#setNav` moves into `#side` while it is open there (`body.sideset`)
-  and back out after, so `showSection`, Up / Down and the update dot work as before. The search sits above the section.
-  The old 640–771 px rail rule is gone (`body.sidebar { --setrail: 0 }`).
-- **Width:** drag the sidebar's edge (`#sideGrip`): 170 to 254 px (212 ± 20%, `store.js SIDE_WIDTH`). Saved when let go
-  (`settings.sideWidth`, null = 212); a double-click resets it. The rail of icons (under 640 px) ignores it.
-- **Groups as a tree:** a group with groups inside has an arrow; it opens or closes like a folder in Explorer
-  (`settings.sideOpen`). Sub-groups show under it, 14 px further in each step. Opening a group anywhere opens the way to
-  it (`openWayTo`). The row marked is the open group, or the nearest one around it whose tree is closed. A hidden group
-  shows nothing inside it. The rail shows only the top level.
-- **Right-click a group:** its card's menu, with Move up / Move down at the top (`groupMenu(g, e, extra)`). Edit title…
-  (now with the group's own icon) opens the name-and-icon pop-up beside the row.
-- **The place shown:** a little more of the ink mixed into its card, a thin edge and a short bar on its left, in the
-  window's own colours (also for the Settings sections in the sidebar).
-- **Order:** places, groups and tags are each put in order by dragging a row (pointer events, like the tabs: it follows
-  the mouse, the others slide aside, saved when let go; Esc puts it back) or by right-click → Move up / Move down. A group
-  moves with its open tree, only among its own siblings. `settings.sideOrder` `{ places, groups, tags }`; the rest come
-  after in the first order (places) or A–Z. Locked hidden keeps its place; right-click Locked → Hide Locked, any place →
-  Show Locked (the same flag as the tab bar's eye).
-- **Tags stay private:** main keeps only tags the list may see in the order (`seenTags`, main/list-visibility.js), when it
-  is saved and on every `list:get`, so a tag that only locked notes have never stays in settings.json because of it.
-  Renaming or deleting a tag everywhere updates the order.
-- **Code:** `store.js` (`sideOrder`, `sideOpen`, `sideWidth`, `cleanSideOrder`, `cleanSideOpen`, `cleanSideWidth`);
-  `main/ipc-settings.js`, `main/ipc-groups.js` (`list:get` prunes), `main/ipc-tags.js` (`sideTags`); `list.html`
-  (`#sideBack`, `#sideGrip`); `list/events.js` (the Sidebar view); `list/settings-menus.js` (`groupMenu` extra lines);
-  `list-base.css`, `list-settings-fx.css`.
-- **Tests:** `list-ui-tabs.test.js` (Settings in the sidebar and back; the tree, its arrow and marking; the group menu and
-  the icon pop-up; dragging a group, Esc; Move up for a place and a tag; hidden Locked keeps its place; main's cleaning;
-  the width, its limits and the reset; a tag of a now-locked note gone from settings.json).

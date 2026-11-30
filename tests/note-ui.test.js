@@ -1,6 +1,7 @@
 'use strict';
 // A note window in Chromium (tests/helpers/note-ui.js: the real note.html with a stand-in window.sticky):
 // - the text toolbar's "Normal" colour and "No highlight" keep the text selected, so the next button still works (1.1.45);
+//   a colour the browser keeps by itself (the note's own ink, written as oklab: red) comes off as you type, on open, on save;
 // - the Medieval font (Augusta) loads from src/fonts/ and the text panel puts it on the selected text;
 // - word wrap off = no limit: a line only ends where Enter was pressed, however wide or narrow the note (1.1.45); an
 //   older note with a drawing keeps its locked width; the first drawing on a note with word wrap off moves nothing.
@@ -69,6 +70,29 @@ const look = (page) => page.evaluate(() => {
   assert.ok(/<span style="background-color: rgb\(255, 231, 76\);">brave new<\/span>/.test(await page.evaluate(() => document.getElementById('editor').innerHTML)), 'the next button still changes it');
   await press(page, '#textPop [data-hilite="transparent"]');
   assert.equal(await page.evaluate(() => getSelection().toString()), 'brave new', 'No highlight keeps it selected too');
+
+  // (1a) 1.4.47: the browser keeps the note's own text colour by itself (typing after a delete) and writes the mix as
+  // <font color="oklab(…)">, which shows red. It comes off as you type; the red picked from the panel stays; a note
+  // that already has one opens (and saves) without it.
+  page = await open({ color: 'green', html: '<ul class="checklist"><li>.Net</li><li>abc</li></ul>' });
+  await page.evaluate(() => {
+    const ed = document.getElementById('editor'); ed.focus();
+    const t = ed.querySelectorAll('li')[1].firstChild; const r = document.createRange(); r.setStart(t, 3); r.collapse(true);
+    getSelection().removeAllRanges(); getSelection().addRange(r);
+    document.execCommand('foreColor', false, getComputedStyle(ed).color); // what the browser's own typing style does
+  });
+  await page.keyboard.type('def');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#editor li')[1].innerHTML), 'abcdef', 'no oklab colour on the typed words, the cursor stays at their end');
+  await page.keyboard.type('!');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('#editor li')[1].textContent), 'abcdef!', 'typing goes on in place');
+  page = await open({ color: 'green', html: '<p>one <font color="oklab(0.3 -0.03 0.03)">two</font> <font color="#d93b3b">red</font> <span style="color: oklab(0.3 -0.03 0.03); background-color: rgb(255, 231, 76);">hi</span></p>' });
+  assert.equal(await page.evaluate(() => document.getElementById('editor').innerHTML), '<p>one two <font color="#d93b3b">red</font> <span style="background-color: rgb(255, 231, 76);">hi</span></p>', 'an old one is gone when the note opens');
+  await page.evaluate(() => { document.getElementById('editor').insertAdjacentHTML('beforeend', '<p><font color="oklab(0.3 -0.03 0.03)">x</font></p>'); });
+  await page.waitForTimeout(700);
+  {
+    const last = (await page.updates()).filter((u) => 'html' in u).pop();
+    assert.ok(last && !/oklab/.test(last.html) && /<p>x<\/p>/.test(last.html), 'and it is never saved');
+  }
   
   // (1b) the Medieval font: its file (src/fonts/Augusta.ttf) loads, and the text panel can put it on part of the text
   page = await open({ html: '<p>Hello brave new world</p>', font: 'medieval' });

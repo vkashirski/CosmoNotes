@@ -571,6 +571,15 @@ const path = require('path');
   assert.match(await ui.text('#fbSend'), /^Submit \((1:00|0:[45]\d)\)$/, 'Submit still counts down');
   assert.ok(!(await page.$eval('#fbSend', (b) => b.classList.contains('busy'))), 'no spinner once it is sent');
   assert.ok(await page.isDisabled('#fbSend'));
+  // 1.4.47: counting down or not, Submit is as wide, so Cancel never moves under the mouse
+  {
+    const cancelX = () => page.$eval('#fbCancel', (b) => Math.round(b.getBoundingClientRect().left));
+    const was = await cancelX();
+    await page.evaluate(() => { document.querySelector('#fbSend > span').textContent = 'Submit'; });
+    assert.equal(await cancelX(), was, 'Cancel stays where it was when the countdown ends');
+    await page.evaluate(() => { document.querySelector('#fbSend > span').textContent = 'Submit (10:00)'; });
+    assert.equal(await cancelX(), was, 'and with a long wait');
+  }
   // ---- 1.4.36: "Your reports": the sent one shows as Received; opening Feedback again asks the relay
   await ui.click('#fbBack');
   assert.ok(await ui.visible('#fbReports'), '"Your reports" under the choices');

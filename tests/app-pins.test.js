@@ -1,6 +1,6 @@
 'use strict';
 // App pins (1.4.5, main/app-pin.js): a note pinned over some apps mirrors its app: on top while one of them is in front,
-// on screen just above its app while another app is in front, minimised (in the taskbar) while it is closed or minimised. Here: reading window titles (app + workspace / file, browsers get no parts), store.js cleaning pinApps
+// on screen just above its app while another app is in front, minimised (in the taskbar) while it is closed or minimised. Here: reading window titles (app + workspace / file, browsers get no parts; 1.4.47: " | " too, Teams), store.js cleaning pinApps
 // (unpinning forgets them, a whole app covers its parts, not an edit), the watch (only while such a note is open; our own
 // windows are skipped; front = the first window left), minimise / show (the window stays open; a click on it in the taskbar brings it back until the focus leaves), a peek (opened from the list,
 // Bring notes to front, until another window comes in front), a ringing reminder and a focused note show, a list that
@@ -27,6 +27,10 @@ const app = require('./helpers/app');
   assert.deepEqual(t('New tab and 2 more pages - Personal - Microsoft​ Edge'), ['Microsoft Edge', null, ''], 'Edge, with its zero-width space');
   assert.deepEqual(t('notes.txt – Notepad'), ['Notepad', 'notes.txt', 'notes.txt'], 'an en dash too');
   assert.equal(P.parseTitle('   '), null);
+  // 1.4.47: Teams writes " | " between its parts: one app (Microsoft Teams), its chats and pages as parts
+  assert.deepEqual(t('Chat | Ann Lee | Microsoft Teams'), ['Microsoft Teams', 'Ann Lee', 'Chat|Ann Lee'], 'Teams: page | chat | app');
+  assert.deepEqual(t('Calendar | Microsoft Teams'), ['Microsoft Teams', 'Calendar', 'Calendar'], 'Teams: page | app');
+  assert.ok(P.matches({ app: 'Microsoft Teams', part: null }, P.parseTitle('Activity | Microsoft Teams')) && P.matches({ app: 'Microsoft Teams', part: null }, P.parseTitle('Chat | Bo | Microsoft Teams')), 'the whole of Teams, any chat or page');
   const vs = P.parseTitle('main.js - CosmoNotes - Visual Studio Code');
   assert.ok(P.matches({ app: 'visual studio code', part: null }, vs) && P.matches({ app: 'Visual Studio Code', part: 'cosmonotes' }, vs), 'an app, any case; its workspace');
   assert.ok(!P.matches({ app: 'Visual Studio Code', part: 'ShopWebsite' }, vs) && !P.matches({ app: 'Excel', part: null }, vs) && !P.matches({ app: 'Excel', part: null }, null));
@@ -37,6 +41,8 @@ const app = require('./helpers/app');
     [{ app: 'Visual Studio Code', part: 'Shop' }, { app: 'Excel', part: null }], 'spaces tidied, the same app once, a whole app drops its parts, junk out');
   assert.deepEqual(c({ pinned: false, pinApps: [{ app: 'Excel' }] }), [], 'not pinned: no apps');
   assert.deepEqual(c({ pinned: true }), [], 'an older note: none');
+  assert.deepEqual(c({ pinned: true, pinApps: [{ app: 'Chat | Ann Lee | Microsoft Teams', part: null }, { app: 'Calendar | Microsoft Teams' }] }),
+    [{ app: 'Microsoft Teams', part: 'Ann Lee' }, { app: 'Microsoft Teams', part: 'Calendar' }], '1.4.47: a whole Teams title saved before is that app with that chat or page');
 
   // ---- a note pinned over VS Code: ShopWebsite
   const id = await app.newNote({ html: '<p>SQL tips</p>' });
