@@ -57,6 +57,8 @@ const app = {
     // no pause after a wrong PIN: main/locks.js is loaded first, so every ipc-* file picks up this wait. (Loaded here,
     // not above, so a test can still patch crypto before main/crypt.js takes its copy of scrypt.)
     require(path.join(ROOT, 'main', 'locks.js')).wait = (ms) => { waited.push(ms); return new Promise((r) => setImmediate(r)); };
+    // dev mode reads no dev-secret.json (the owner's real one may sit in the app's folder): a test gives its own
+    require(path.join(ROOT, 'main', 'feedback-dev.js')).setSecretFiles([]);
     require(path.join(ROOT, 'main.js'));
     app.H = E.__handlers; app.L = E.__listeners;
     for (let i = 0; i < 100 && !app.H['list:get']; i++) await new Promise((r) => setImmediate(r));

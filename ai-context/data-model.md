@@ -168,6 +168,8 @@ already redrawn (sending it caused a double refresh).
   `note.clickThrough`).
 - `updateCheck` (true: the installed app checks GitHub for a newer version 30 s after it starts and once a day; the button
   in Settings → About works either way).
+- `seenVersion` (1.4.49, null: the version that ran last, saved at every start by main/ipc-update.js `markVersion`; a
+  newer version at start = just updated, so the list shows What's new since it. Not set from a window).
 - Reminders: `remindSound` ('drops': the sound of a reminder that has none of its own, an id of src/reminders.js `SOUNDS`
   or 'none'), `remindVolume` (0–1 in steps of 0.05, 0.6), `remindShowHidden` (false: notes a reminder hides still show in
   the list, faded), `remindSeconds` (false: the panel's time box has seconds too), `remindAutoNext` (true: two digits in the

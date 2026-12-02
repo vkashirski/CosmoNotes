@@ -5,7 +5,10 @@
 // - Install waits for a voice recording or voice to text: asked while one runs, it says 'busy'; one that starts during
 //   the download is waited for before the app quits.
 // - Install quits like the tray's Quit (S.quitting, app.quit): windows save on unload, will-quit flushes, then
-//   main.js calls finishUpdate, which starts the installer.
+//   main.js calls finishUpdate, which starts the installer (its own progress window shows: main/updater.js).
+// - 1.4.49: What's new. settings.seenVersion is the version that ran last. When this one is newer, the list opens a
+//   little after the notes and shows the lines of every version in between (src/news.js), however the update came
+//   (Install, or an installer run by hand). A first install shows nothing.
 const { app, ipcMain, shell } = require('electron');
 const updater = require('./updater');
 const { showList } = require('./list-window');
@@ -14,6 +17,9 @@ const { sttBusy } = require('./ipc-stt');
 const { S } = require('./state');
 
 const FIRST = 30e3; // the check at start waits a little: the notes open first
+const NEWS_AFTER = 2500; // What's new comes up after the notes have opened, so the list is in front of them
+// seenVersion is new in 1.4.49: a CosmoNotes that ran before (firstRunDone) but never wrote it was 1.4.48 or older
+const BEFORE_SEEN = '1.4.48';
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
 let lastCheck = 0;
@@ -35,6 +41,30 @@ function showUpdate() {
   if (!wc) return;
   if (wc.isLoading && wc.isLoading()) wc.once('did-finish-load', () => wc.send('update:show'));
   else wc.send('update:show');
+}
+
+// ---- What's new (1.4.49)
+// the version to show the news since, or null: nothing new (a first install, the same version, an older one)
+function newsFrom(settings, now) {
+  const before = settings.seenVersion || (settings.firstRunDone ? BEFORE_SEEN : null);
+  return before && updater.newer(now, before) ? before : null;
+}
+let newsSince = null;
+// main.js, at start, before the first run is marked done: remember which version runs now
+function markVersion() {
+  const s = S.store.settings;
+  const now = app.getVersion();
+  newsSince = newsFrom(s, now);
+  if (s.seenVersion !== now) { s.seenVersion = now; S.store.saveSettings(); }
+}
+// the list, with the pop-up (list/settings-menus.js showNews); to: the version shown up to (tests pass their own)
+function showNews(from, to = app.getVersion()) {
+  showList();
+  const wc = S.listWin && !S.listWin.isDestroyed() ? S.listWin.webContents : null;
+  if (!wc) return;
+  const send = () => wc.send('update:news', { from, to });
+  if (wc.isLoading && wc.isLoading()) wc.once('did-finish-load', send);
+  else send();
 }
 
 function quitWhenFree() {
@@ -63,8 +93,9 @@ function startUpdates() {
   // Windows refused to start the installer, and CosmoNotes opened again (main/updater.js finish)
   const failed = process.argv.find((a) => a.startsWith('--update-failed='));
   if (failed) { updater.startFailed(failed.slice('--update-failed='.length)); showUpdate(); }
+  else if (newsSince) { const from = newsSince; setTimeout(() => showNews(from), NEWS_AFTER); }
   setTimeout(tick, FIRST);
   setInterval(tick, HOUR);
 }
 
-module.exports = { finishUpdate: updater.finish, registerUpdateIpc, showUpdate, startUpdates };
+module.exports = { finishUpdate: updater.finish, markVersion, newsFrom, registerUpdateIpc, showNews, showUpdate, startUpdates };

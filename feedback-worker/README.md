@@ -51,26 +51,35 @@ npx wrangler deploy
 ## Tracking ("Your reports" in the app)
 
 Each report the app sends gets a private ticket, so the user can see where it is under the two choices in
-Settings → Feedback. The app asks while Feedback is open, at most every 10 minutes. You set the status in GitHub:
+Settings → Feedback. The app asks while Feedback is open, at most every 10 minutes. You set the issue's **status** in
+GitHub (the menu under the issue's title):
 
-| You do this in GitHub | The user sees |
+The app shows the issue's GitHub status in plain words:
+
+| Status in GitHub | The user sees |
 |---|---|
-| nothing (the issue is open) | Received |
-| label `planned` | Planned |
-| label `in progress` | Working on it |
-| label `done` (finished, not released yet) | a bug: Fixed · a feature: Done, both "Coming in the next update" |
-| label `done` + milestone `1.4.40` | Fixed / Done · Coming in 1.4.40 |
-| close it (completed) with milestone `1.4.40` | Shipped in 1.4.40 (+ "Update to get it" on older versions) |
-| close it (completed), no milestone | Done |
-| close it as "not planned" (or label `not planned`) | Not planned |
-| label `rejected` | Rejected |
-| label `duplicate` | Already reported |
+| none, or Backlog | Received |
+| Todo | Planned |
+| In progress | Being worked on |
+| In review | Almost done |
+| Done | Done |
+| Not planned | Not planned |
+| Duplicate | Already reported |
 | delete the issue | Removed |
 
-Make the labels once (Issues → Labels → New label: `planned`, `in progress`, `done`, `rejected`; `duplicate` is
-already there).
-`fixed` works the same as `done`.
+A milestone named like a version adds a line beside the state: In review + `1.4.40` = "Coming in 1.4.40"; Done + `1.4.40` = "In 1.4.40" (and "Update to get it"
+on older versions).
+
+Labels don't change the status: the relay labels each report `bug` or `enhancement`, and that is all labels are for.
 A milestone's name must be just the version, like `1.4.40` (Issues → Milestones → New milestone).
+Apps older than 1.4.48 don't know these states: they keep each report's last status until they update. So release
+1.4.48 first, then deploy this relay.
+
+Issue statuses are a GitHub preview. On a personal repo the API shows an issue's status only to someone in the preview;
+the token acts as you, so it works while your account has it. If GitHub leaves the status out, the relay goes by open /
+closed instead: open = Backlog, closed as completed = Done, closed as not planned = Not planned, closed as duplicate =
+Duplicate. "In review" is matched by GitHub's id for it (`IN_REVIEW` in
+`worker.mjs`); the others by their kind (GitHub's "category"), so renaming them in GitHub changes nothing.
 
 ## Getting an email for each report
 

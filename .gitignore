@@ -4,3 +4,5 @@ tools
 build/models
 MyPersonalCert.cer
 build/release-notes.md
+# dev mode (main/feedback-dev.js): your GitHub token, never shared
+dev-secret.json

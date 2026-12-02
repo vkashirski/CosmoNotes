@@ -119,6 +119,8 @@ const DEFAULT_SETTINGS = {
   // 1.4.0: check GitHub for a newer version when CosmoNotes starts and once a day (main/ipc-update.js). The button in
   // Settings → About works either way
   updateCheck: true,
+  // 1.4.49: the version that ran last (main/ipc-update.js markVersion). A newer one at start = just updated: What's new
+  seenVersion: null,
   // 1.4.1: reminders (main/reminders.js): the sound a reminder plays unless it has its own (src/reminders.js SOUNDS, or
   // 'none'), how loud (0 – 1), and whether notes a reminder hides still show in the notes list
   remindSound: REMIND.DEFAULT_SOUND,

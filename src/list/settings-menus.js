@@ -325,6 +325,7 @@
     const A = window.COSMO_ABOUT;
     if (!A) return;
     $('#aboutLine').textContent = `${version ? `Version ${version} · ` : ''}Last updated ${niceDate(A.LAST_UPDATED)}`;
+    $('#newsRow').hidden = !(window.COSMO_NEWS && (({ items, fixes }) => items.length + fixes.length)(window.COSMO_NEWS.latest(version))); // 1.4.49
     if (aboutDone) return;
     aboutDone = true;
     $('#features').append(...A.FEATURES.map((f) => h('div', { class: 'fgroup' },
@@ -337,7 +338,8 @@
   const UPD_LINE = {
     idle: () => '', checking: () => 'Checking…', none: () => 'You have the newest version.',
     checkfailed: () => 'Couldn’t check for updates.', available: (u) => `Version ${u.latest} is ready.`,
-    downloading: (u) => `Downloading… ${u.pct || 0}%`, installing: () => 'Installing. CosmoNotes will open again.',
+    downloading: (u) => `Downloading… ${u.pct || 0}%${u.size ? ` of ${Math.max(1, Math.round(u.size / 1048576))} MB` : ''}`,
+    installing: () => 'Closing to install. A small window shows the progress.', // 1.4.49: the installer's own window
     failed: (u) => (u.failure === 'start' ? 'Couldn’t start the update.' : 'Couldn’t download the update.'),
   };
   function paintUpdate(u) {
@@ -364,7 +366,8 @@
     }
   }
   async function installUpdate() {
-    const ok = await modal({ title: 'Install the update?', text: 'CosmoNotes saves your notes, closes and opens again.', okLabel: 'Install' });
+    // 1.4.49: what happens, and how long: the installer's window shows while CosmoNotes is closed (main/updater.js)
+    const ok = await modal({ title: 'Install the update?', text: 'CosmoNotes saves your notes and closes. A small window shows the install. Then CosmoNotes opens again, in about a minute.', okLabel: 'Install' });
     if (!ok) return;
     const u = await S.updates.install();
     if (u && u.error === 'busy') toast('Wait for the voice recording or voice to text to finish.');
@@ -373,6 +376,32 @@
   }
   S.updates.onChanged(paintUpdate);
   (async () => paintUpdate(await S.updates.status()))(); // the dot, as soon as the list opens
+
+  // ---- 1.4.49: What's new (src/news.js). After an update main sends { from, to }: every change of the versions after
+  // `from` up to `to` (skipped ones too) as one list, no version numbers (the owner's wish); then the fixes, numbered
+  // under "Bug fixes:" (one: "Fixed a bug"). About → What's new: the newest changes. Nothing to see: no pop-up.
+  function showNews({ from = null, to } = {}) {
+    const N = window.COSMO_NEWS;
+    const got = !N ? { items: [], fixes: [] } : from ? N.changes(from, to) : N.latest(to);
+    if (!got.items.length && !got.fixes.length) return;
+    modal({
+      title: 'What’s new',
+      text: from ? 'CosmoNotes has been updated.' : '',
+      icon: ICON.gift,
+      content: h('div', { class: 'news' }, h('div', { class: 'fgroup' },
+        got.items.length ? h('ul', {}, got.items.map((it) => h('li', {}, it))) : null,
+        newsFixes(got.fixes))),
+      okLabel: 'Got it',
+      noCancel: true,
+    });
+  }
+  function newsFixes(fixes) {
+    if (!fixes.length) return null;
+    if (fixes.length === 1) return h('div', { class: 'nfix' }, h('h6', {}, 'Fixed a bug'), h('p', {}, fixes[0]));
+    return h('div', { class: 'nfix' }, h('h6', {}, 'Bug fixes:'), h('ol', {}, fixes.map((f) => h('li', {}, f))));
+  }
+  S.updates.onNews(showNews);
+  $('#btnNews').addEventListener('click', () => showNews({ to: V.state.settings.version }));
 
   // Backups aren't listed in Settings any more: just the newest one, and a button that opens a
   // pop-up to pick the day to restore.

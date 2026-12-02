@@ -4,7 +4,7 @@
 // per IP and per day, the off switch, a GitHub failure, @names tamed. Then main's side (main/feedback.js) against the
 // real relay on a local server: only the list window, the draft on disk (kept after a failed Send, gone after one that
 // worked), pictures made smaller and never refused, what is sent (the app details only when ticked), Send resting.
-// 1.4.36, "Your reports": the relay's tickets and /status (what the owner does in GitHub → what the user sees), main
+// 1.4.36, "Your reports": the relay's tickets and /status (the issue's GitHub status → what the user sees), main
 // keeping sent reports and asking about them (not more than every 10 minutes, quiet when offline).
 const assert = require('assert');
 const crypto = require('crypto');
@@ -150,39 +150,51 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   gh.fail = false;
   assert.ok(![...env2.LIMITS.m.keys()].some((k) => k.startsWith('ip:') || k.startsWith('day:')), 'a report GitHub refused isn’t counted');
 
-  // ---- 1.4.36: /status: only with the relay's ticket; GitHub's state, labels and milestone → a status
+  // ---- 1.4.36: /status: only with the relay's ticket; the issue's GitHub status (or its state) and milestone → a status
   const ask = async (tickets, e = env) => body(await relay.fetch(new Request('https://relay.test/status', { method: 'POST', body: JSON.stringify({ tickets }) }), e));
-  const iss = (o) => ({ state: 'open', state_reason: null, labels: [], milestone: null, ...o });
-  const lab = (...n) => n.map((name) => ({ name }));
+  const iss = (o) => ({ state: 'open', state_reason: null, labels: [], milestone: null, status: null, ...o });
+  const ST = { backlog: { id: 2, name: 'Backlog', category: 'backlog' }, todo: { id: 3, name: 'Todo', category: 'planned' },
+    progress: { id: 4, name: 'In progress', category: 'started' }, review: { id: W.IN_REVIEW, name: 'In review', category: 'started' },
+    done: { id: 5, name: 'Done', category: 'completed' }, notplanned: { id: 6, name: 'Not planned', category: 'not_planned' },
+    duplicate: { id: 7, name: 'Duplicate', category: 'duplicate' } };
+  const closed = (status, reason, o) => iss({ state: 'closed', state_reason: reason, status, ...o });
   const cases = [
-    [iss({}), { status: 'received' }],
-    [iss({ labels: lab('Planned') }), { status: 'planned' }],
-    [iss({ labels: lab('in progress', 'bug') }), { status: 'working' }],
-    [iss({ labels: lab('done') }), { status: 'ready' }],
-    [iss({ labels: lab('fixed') }), { status: 'ready' }],
-    [iss({ labels: lab('Done'), milestone: { title: '1.4.40' } }), { status: 'ready', version: '1.4.40' }],
-    [iss({ state: 'closed', state_reason: 'completed', milestone: { title: '1.4.40' } }), { status: 'shipped', version: '1.4.40' }],
-    [iss({ state: 'closed', state_reason: 'completed', milestone: { title: 'Someday' } }), { status: 'done' }],
-    [iss({ state: 'closed', state_reason: 'completed', labels: lab('shipped') }), { status: 'shipped' }],
-    [iss({ state: 'closed', state_reason: 'completed' }), { status: 'done' }],
-    [iss({ state: 'closed', state_reason: 'not_planned' }), { status: 'notplanned' }],
-    [iss({ labels: lab('duplicate'), state: 'closed' }), { status: 'duplicate' }],
-    [iss({ labels: lab('Rejected') }), { status: 'rejected' }],
-    [iss({ labels: lab('rejected'), state: 'closed', state_reason: 'not_planned' }), { status: 'rejected' }],
+    [iss({}), { status: 'backlog' }],
+    [iss({ status: ST.backlog }), { status: 'backlog' }],
+    [iss({ status: ST.todo }), { status: 'todo' }],
+    [iss({ status: { ...ST.todo, name: 'Ready' } }), { status: 'todo' }, 'matched by category, never by name'],
+    [iss({ status: ST.progress, labels: [{ name: 'bug' }] }), { status: 'inprogress' }],
+    [iss({ status: ST.review }), { status: 'inreview' }],
+    [iss({ status: ST.review, milestone: { title: '1.4.40' } }), { status: 'inreview', version: '1.4.40' }],
+    [iss({ status: ST.progress, milestone: { title: '1.4.40' } }), { status: 'inprogress' }],
+    [closed(ST.done, 'completed', { milestone: { title: '1.4.40' } }), { status: 'done', version: '1.4.40' }],
+    [closed(ST.done, 'completed', { milestone: { title: 'Someday' } }), { status: 'done' }],
+    [closed(ST.done, 'completed'), { status: 'done' }],
+    [closed(ST.notplanned, 'not_planned'), { status: 'notplanned' }],
+    [closed(ST.duplicate, 'duplicate'), { status: 'duplicate' }],
+    [iss({ labels: [{ name: 'planned' }, { name: 'in progress' }, { name: 'done' }, { name: 'rejected' }] }), { status: 'backlog' }, 'labels never say where it is'],
+    // no status (GitHub left it out): the state says it
+    [closed(null, 'completed', { milestone: { title: '1.4.40' } }), { status: 'done', version: '1.4.40' }],
+    [closed(null, 'not_planned'), { status: 'notplanned' }],
+    [closed(null, 'duplicate'), { status: 'duplicate' }],
+    [closed(null, null), { status: 'done' }],
+    [iss({ status: { id: 99, name: 'Blocked', category: 'waiting' } }), { status: 'backlog' }, 'a new category: by the state'],
+    [closed({ id: 99, name: 'Shelved', category: 'archived' }, 'completed'), { status: 'done' }],
   ];
-  for (const [i, want] of cases) assert.deepEqual(W.statusOf(i), want, JSON.stringify(i));
+  for (const [i, want, why] of cases) assert.deepEqual(W.statusOf(i), want, why || JSON.stringify(i));
+  for (const [, want] of cases) assert.ok(W.STATES.includes(want.status), 'only GitHub\'s seven states');
   const other = await body(await post(await signed(R({ title: 'second' }), []), '6.6.6.6', { ...env, LIMITS: kv() }));
   const [n1, t1, n2, t2] = [sent1.number, sent1.ticket, other.number, other.ticket];
-  gh.issues = { [n1]: iss({ labels: lab('planned') }), [n2]: iss({ state: 'closed', milestone: { title: '1.4.40' } }) };
+  gh.issues = { [n1]: iss({ status: ST.todo }), [n2]: closed(ST.done, 'completed', { milestone: { title: '1.4.40' } }) };
   gh.calls.length = 0;
   let st = await ask([{ n: n1, t: t1 }, { n: n1, t: t2 }, { n: 999, t: t1 }, { n: 'x', t: 'y' }, { n: n2, t: t2 }]);
-  assert.deepEqual(st.reports, [{ n: n1, status: 'planned' }, { n: n1, status: 'unknown' }, { n: 999, status: 'unknown' }, { n: 'x', status: 'unknown' }, { n: n2, status: 'shipped', version: '1.4.40' }], 'a ticket works only for its own report');
+  assert.deepEqual(st.reports, [{ n: n1, status: 'todo' }, { n: n1, status: 'unknown' }, { n: 999, status: 'unknown' }, { n: 'x', status: 'unknown' }, { n: n2, status: 'done', version: '1.4.40' }], 'a ticket works only for its own report');
   assert.equal(gh.calls.length, 2, 'GitHub is asked only for valid tickets');
   delete gh.issues[n1];
   assert.equal((await ask([{ n: n1, t: t1 }])).reports[0].status, 'gone', 'a deleted issue');
   assert.equal((await ask(Array.from({ length: 30 }, () => ({ n: 1, t: 'x' })))).reports.length, 20, '20 tickets per ask at most');
   assert.equal((await relay.fetch(new Request('https://relay.test/status', { method: 'POST', body: '{"tickets": 5}' }), env)).status, 400);
-  assert.equal((await ask([{ n: n2, t: t2 }], { ...env, OPEN: 'no' })).reports[0].status, 'shipped', 'a closed relay still answers about sent reports');
+  assert.equal((await ask([{ n: n2, t: t2 }], { ...env, OPEN: 'no' })).reports[0].status, 'done', 'a closed relay still answers about sent reports');
 
   // ---- the off switch
   const shut = { ...env, OPEN: 'no' };
@@ -309,7 +321,7 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   const sentFile = path.join(app.DATA, 'feedback-sent.json');
   const kept = JSON.parse(fs.readFileSync(sentFile, 'utf8'));
   assert.equal(kept.length, 1);
-  assert.deepEqual([kept[0].kind, kept[0].title, kept[0].status, typeof kept[0].ticket], ['bug', 'Tray icon gone', 'received', 'string']);
+  assert.deepEqual([kept[0].kind, kept[0].title, kept[0].status, typeof kept[0].ticket], ['bug', 'Tray icon gone', 'backlog', 'string']);
   const num = kept[0].n;
   // ...with its words and small copies of its pictures, to look back at
   const one = await H['feedback:report'](L, num);
@@ -322,22 +334,30 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   let rep = await H['feedback:reports'](L);
   assert.deepEqual(Object.keys(rep[0]).sort(), ['kind', 'n', 'sentAt', 'status', 'title', 'update', 'version'], 'no ticket in what the list gets');
   assert.deepEqual(await H['feedback:reports'](note), [], 'a note window gets nothing');
-  // the owner labels it "fixed" with milestone 9.9.9 in GitHub; the list asks
-  gh.issues = { [num]: { state: 'open', labels: [{ name: 'fixed' }], milestone: { title: '9.9.9' } } };
+  // the owner sets it to "In review" with milestone 9.9.9 in GitHub; the list asks
+  gh.issues = { [num]: { state: 'open', labels: [{ name: 'bug' }], milestone: { title: '9.9.9' }, status: { id: W.IN_REVIEW, name: 'In review', category: 'started' } } };
   rep = await H['feedback:check'](L);
-  assert.deepEqual([rep[0].status, rep[0].version, rep[0].update], ['ready', '9.9.9', false], 'done, coming in 9.9.9');
+  assert.deepEqual([rep[0].status, rep[0].version, rep[0].update], ['inreview', '9.9.9', false], 'in review, coming in 9.9.9');
   assert.equal(statusAsks, 1);
-  gh.issues[num] = { state: 'closed', state_reason: 'completed', labels: [], milestone: { title: '9.9.9' } };
+  gh.issues[num] = { state: 'closed', state_reason: 'completed', labels: [{ name: 'bug' }], milestone: { title: '9.9.9' }, status: { id: 5, name: 'Done', category: 'completed' } };
   rep = await H['feedback:check'](L);
   assert.equal(statusAsks, 1, 'asked again only after 10 minutes');
-  assert.equal(rep[0].status, 'ready');
+  assert.equal(rep[0].status, 'inreview');
   fb.setRelay(`http://127.0.0.1:${server.address().port}`); // (a test's way to skip the 10 minutes)
   rep = await H['feedback:check'](L);
-  assert.deepEqual([rep[0].status, rep[0].version, rep[0].update], ['shipped', '9.9.9', true], 'shipped in a newer version: "Update to get it"');
-  assert.equal(JSON.parse(fs.readFileSync(sentFile, 'utf8'))[0].status, 'shipped', 'kept on disk');
+  assert.deepEqual([rep[0].status, rep[0].version, rep[0].update], ['done', '9.9.9', true], 'done in a newer version: "Update to get it"');
+  assert.equal(JSON.parse(fs.readFileSync(sentFile, 'utf8'))[0].status, 'done', 'kept on disk');
   fb.setRelay('http://127.0.0.1:1');
   rep = await H['feedback:check'](L);
-  assert.equal(rep[0].status, 'shipped', 'offline: the last known status stays');
+  assert.equal(rep[0].status, 'done', 'offline: the last known status stays');
+  // reports kept with the old words (before 1.4.48), or an older relay's answers → GitHub's states
+  const oldWords = { received: 'backlog', planned: 'todo', working: 'inprogress', ready: 'inreview', shipped: 'done', done: 'done', rejected: 'notplanned', notplanned: 'notplanned', duplicate: 'duplicate', gone: 'gone' };
+  const keptNow = JSON.parse(fs.readFileSync(sentFile, 'utf8'));
+  for (const [old, now] of Object.entries(oldWords)) {
+    fs.writeFileSync(sentFile, JSON.stringify([{ ...keptNow[0], status: old }]));
+    assert.equal((await H['feedback:reports'](L))[0].status, now, `kept as "${old}"`);
+  }
+  fs.writeFileSync(sentFile, JSON.stringify(keptNow));
   fb.setRelay(`http://127.0.0.1:${server.address().port}`);
 
   // ---- a failed Send keeps the draft; the app details only when ticked; a feature request has no "expected"
@@ -365,6 +385,97 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   relayEnv.OPEN = 'no';
   fb.setRelay(`http://127.0.0.1:${server.address().port}`);
   assert.equal((await H['feedback:send'](L, feat)).error, 'closed');
+
+  // ---------------------------------------------------------------- dev mode: All reports (main/feedback-dev.js)
+  // On only with a dev-secret.json holding a GitHub token; then main reads every issue straight from GitHub (read only).
+  const dev = require('../main/feedback-dev');
+  // the status of an issue = the relay's statusOf, for every kind of issue
+  const looks = [{ state: 'open' }, { state: 'closed', state_reason: 'completed', milestone: { title: '1.4.50' } }, { state: 'closed', state_reason: 'not_planned' },
+    { state: 'closed', state_reason: 'duplicate' }, { state: 'open', status: { category: 'planned' } }, { state: 'open', status: { category: 'started', id: 8 }, milestone: { title: '1.5.0' } },
+    { state: 'open', status: { category: 'started', id: 3 } }, { state: 'open', status: { category: 'odd' } }, { state: 'open', milestone: { title: 'later' } }];
+  for (const i of looks) assert.deepEqual(dev.statusOf(i), W.statusOf(i), `the same status as the relay: ${JSON.stringify(i)}`);
+  // the words as the relay wrote them: its parts, the details line, the pictures (only from its own repo)
+  const read1 = dev.readBody(issue.body, 'me/feedback');
+  assert.deepEqual(read1.parts.map((x) => x.head), ['What happened', 'What they expected']);
+  assert.ok(read1.parts[0].text.includes('They move by') && !read1.parts.some((x) => x.text.includes('![')), 'the picture lines are not words');
+  assert.equal(read1.links.length, 2);
+  assert.match(read1.links[0], /^reports\/\d{4}-\d\d\/.+-1\.png$/);
+  assert.ok(read1.foot.includes('Reply to:') && read1.foot.includes('CosmoNotes 1.4.34'), 'the details line');
+  assert.equal(dev.readBody(issue.body, 'someone/else').links.length, 0, 'a picture from another repo is never fetched');
+  assert.deepEqual(dev.readBody('just words', 'me/feedback').parts, [{ head: '', text: 'just words' }], 'an issue made by hand: its words');
+
+  // GitHub, played on a local server
+  const devAsks = [];
+  let devDown = 0;
+  const ghIssues = Array.from({ length: 130 }, (_, k) => ({ number: 130 - k, title: `Report ${130 - k}`, state: 'open', labels: [{ name: k % 2 ? 'bug' : 'enhancement' }],
+    created_at: '2026-11-30T10:00:00Z', comments: 0, body: k === 0 ? issue.body.replace(/me\/feedback/g, 'me/fb') : 'Hand made' }));
+  ghIssues[1].state = 'closed'; ghIssues[1].state_reason = 'completed';
+  ghIssues.splice(2, 0, { number: 999, title: 'a pull request', state: 'open', pull_request: {}, labels: [] });
+  const devServer = http.createServer((req, res) => {
+    devAsks.push({ url: req.url, auth: req.headers.authorization, accept: req.headers.accept });
+    if (devDown) { res.writeHead(devDown); res.end('{}'); return; }
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/repos/me/fb/issues') {
+      const page = Number(u.searchParams.get('page'));
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(ghIssues.slice((page - 1) * 100, page * 100)));
+      return;
+    }
+    if (u.pathname.startsWith('/repos/me/fb/contents/reports/')) { res.writeHead(200); res.end(u.pathname.endsWith('.png') ? png(5, 5) : Buffer.from([0xff, 0xd8, 0xff, 1])); return; }
+    res.writeHead(404); res.end('{}');
+  });
+  await new Promise((ok) => devServer.listen(0, '127.0.0.1', ok));
+  const secretFile = path.join(app.DATA, 'dev-test', dev.SECRET_FILE);
+  dev.setSecretFiles([secretFile]);
+  dev.setApi(`http://127.0.0.1:${devServer.address().port}`);
+  assert.deepEqual(await H['feedback:dev-list'](L), { on: false }, 'no dev-secret.json: no dev mode');
+  fs.mkdirSync(path.dirname(secretFile), { recursive: true });
+  fs.writeFileSync(secretFile, JSON.stringify({ githubToken: 'short' }));
+  assert.deepEqual(await H['feedback:dev-list'](L), { on: false }, 'no usable token: no dev mode');
+  assert.equal(devAsks.length, 0, 'and nothing went online');
+  const TOKEN = 'github_pat_' + 'x'.repeat(40);
+  fs.writeFileSync(secretFile, JSON.stringify({ githubToken: TOKEN, repo: 'me/fb' }));
+  assert.deepEqual(await H['feedback:dev-list'](note), { on: false }, 'a note window can’t ask');
+  let dl = await H['feedback:dev-list'](L);
+  assert.equal(dl.on, true);
+  assert.equal(dl.issues.length, 130, 'every issue, page after page; pull requests left out');
+  assert.deepEqual(devAsks.map((a) => new URL(a.url, 'http://x').searchParams.get('page')), ['1', '2']);
+  assert.ok(devAsks.every((a) => a.auth === `Bearer ${TOKEN}`), 'the token goes only to GitHub');
+  assert.ok(!JSON.stringify(dl).includes(TOKEN), 'and never to the window');
+  assert.deepEqual([dl.issues[0].n, dl.issues[0].kind, dl.issues[0].status, dl.issues[0].open, dl.issues[0].url], [130, 'feature', 'backlog', true, 'https://github.com/me/fb/issues/130']);
+  assert.deepEqual([dl.issues[1].kind, dl.issues[1].status, dl.issues[1].open], ['bug', 'done', false]);
+  const before = devAsks.length;
+  await H['feedback:dev-list'](L);
+  assert.equal(devAsks.length, before, 'asked again soon after: what main already has');
+  await H['feedback:dev-list'](L, true);
+  assert.equal(devAsks.length, before + 2, 'Refresh asks GitHub');
+  // one issue: its parts, its details, its pictures (fetched once)
+  const devOne = await H['feedback:dev-issue'](L, 130);
+  assert.deepEqual(devOne.parts.map((x) => x.head), ['What happened', 'What they expected']);
+  assert.deepEqual(devOne.pics.map((x) => x.type), ['png', 'jpeg'], 'its pictures, from the repo');
+  assert.ok(devAsks.slice(-2).every((a) => a.accept === 'application/vnd.github.raw' && a.url.includes('?ref=main')));
+  const afterPics = devAsks.length;
+  await H['feedback:dev-issue'](L, 130);
+  assert.equal(devAsks.length, afterPics, 'pictures are fetched once');
+  assert.deepEqual((await H['feedback:dev-issue'](L, 129)).parts, [{ head: '', text: 'Hand made' }]);
+  assert.equal(await H['feedback:dev-issue'](L, 4242), null);
+  assert.equal(await H['feedback:dev-issue'](note, 130), null);
+  // GitHub says no: why, and what was known stays
+  devDown = 401;
+  dl = await H['feedback:dev-list'](L, true);
+  assert.deepEqual([dl.on, dl.error, dl.issues.length], [true, 'token', 130], 'a bad token says so; the list stays');
+  devDown = 404;
+  assert.equal((await H['feedback:dev-list'](L, true)).error, 'repo');
+  devDown = 0;
+  dev.setApi('http://127.0.0.1:1');
+  assert.equal((await H['feedback:dev-list'](L, true)).error, 'offline');
+  fs.rmSync(secretFile);
+  assert.deepEqual(await H['feedback:dev-list'](L, true), { on: false }, 'the file gone: dev mode off');
+  devServer.close();
+  // the secret never ships and never reaches GitHub
+  const pkgFiles = require('../package.json').build.files;
+  assert.ok(!pkgFiles.some((f) => f.includes('dev-secret')), 'not packed');
+  assert.ok(fs.readFileSync(path.join(app.ROOT, '.gitignore'), 'utf8').split(/\r?\n/).includes(dev.SECRET_FILE), 'in .gitignore');
 
   server.close();
   console.log('ok');

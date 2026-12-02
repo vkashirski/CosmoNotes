@@ -5,6 +5,8 @@
 // deleted and never started), Cancel, Install = Quit (the notes are on disk before the installer starts, silently, and it
 // opens CosmoNotes again), Windows refusing the installer (CosmoNotes opens again and says so), Try again re-uses the
 // checked file, the page to download it by hand, and old installers cleaned up at start.
+// 1.4.49: the installer is not silent (its progress window shows), the status has the installer's size, and What's new:
+// which version to show the news since (seenVersion), saved at start, and the list told to show it.
 const assert = require('assert');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -83,6 +85,23 @@ const server = http.createServer((req, res) => {
   assert.ok(fs.existsSync(path.join(DIR, 'keep-me.txt')), 'only our installers');
   assert.equal(S.store.settings.updateCheck, true, 'the switch is on by default');
   assert.equal((await app.list()).settings.updateCheck, true, 'the list sees it');
+
+  // ---- 1.4.49: What's new. A first install shows nothing and remembers the version that runs
+  const IU = require('../main/ipc-update');
+  assert.equal(S.store.settings.seenVersion, '1.0.0', 'the version that runs is remembered');
+  assert.equal(app.readJSON('settings.json').seenVersion, '1.0.0', 'saved');
+  await app.tick(400);
+  assert.ok(!E.__all.some((w) => (w.webContents.sentArgs || []).some((x) => x[0] === 'update:news')), 'a first install: no What’s new');
+  assert.equal(IU.newsFrom({ firstRunDone: false, seenVersion: null }, '1.4.49'), null, 'a first install');
+  assert.equal(IU.newsFrom({ firstRunDone: true, seenVersion: null }, '1.4.49'), '1.4.48', 'ran before 1.4.49 (no seenVersion yet)');
+  assert.equal(IU.newsFrom({ firstRunDone: true, seenVersion: '1.4.50' }, '1.4.53'), '1.4.50', 'skipped versions: since the last one that ran');
+  assert.equal(IU.newsFrom({ firstRunDone: true, seenVersion: '1.4.53' }, '1.4.53'), null, 'the same version');
+  assert.equal(IU.newsFrom({ firstRunDone: true, seenVersion: '1.4.54' }, '1.4.53'), null, 'an older one (put back by hand)');
+  IU.showNews('0.9.0');
+  await app.tick(5);
+  const nw = app.listWin();
+  assert.ok(nw, 'What’s new opens the list');
+  assert.deepEqual(app.sent(nw, 'update:news').pop(), { from: '0.9.0', to: '1.0.0' }, 'and tells it which versions');
   const trayLabels = () => E.__tray.menu.t.map((m) => m.label).filter(Boolean);
   assert.ok(!trayLabels().some((l) => /Update/.test(l)), 'nothing in the tray before a newer version is known');
   assert.equal((await H['update:status']()).state, 'idle');
@@ -91,6 +110,7 @@ const server = http.createServer((req, res) => {
   let st = await H['update:status']();
   assert.equal(st.state, 'available', 'the check at start found the newer version');
   assert.deepEqual([st.current, st.latest], ['1.0.0', NEXT]);
+  assert.equal(st.size, exe.length, 'the installer’s size (Downloading… of 2 MB)');
   assert.equal(st.page, `${BASE}/tag/v${NEXT}`, "the release's page");
   assert.deepEqual(hits, ['/latest/download/latest.yml', '/assets/latest.yml'], 'it only fetched latest.yml (through the redirect)');
   assert.ok(trayLabels().includes(`Update to ${NEXT}…`), 'the tray says so');
@@ -170,7 +190,7 @@ const server = http.createServer((req, res) => {
   assert.ok(started[0].notes.includes('typed just now'), 'every note was on disk before the installer started');
   assert.equal(sha(started[0].bytes), sha(exe), 'the checked file');
   assert.equal(path.basename(started[0].file), FILE);
-  assert.deepEqual(started[0].args, ['--updated', '/S', '--force-run'], 'silent, and it opens CosmoNotes again');
+  assert.deepEqual(started[0].args, ['--updated', '--force-run'], 'not silent (its progress window shows), and it opens CosmoNotes again');
   assert.equal(started[0].opts.detached, true, 'it outlives CosmoNotes');
   assert.ok(relaunched && relaunched.args.includes(`--update-failed=${NEXT}`), 'refused: CosmoNotes opens again');
   assert.equal(exited, 0);

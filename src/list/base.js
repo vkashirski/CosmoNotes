@@ -68,6 +68,7 @@
     copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>',
     restore: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+    gift: '<svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="5" rx="1.5"/><path d="M5 13v7h14v-7M12 8v12M12 8c-1.5-3.5-6-4-6-1.5S10 8 12 8c2 0 6 1 6-1.5S13.5 4.5 12 8"/></svg>', // 1.4.49: What's new
     // 1.1.14: the padlock that animates ("snap shut"): its shackle's long side reaches down inside the body (hidden by
     // the clip path #lockClip in list.html: nothing of the shackle below the middle of the body's top line, 1.1.15),
     // so it never comes loose when the shackle opens, and never shows inside the body

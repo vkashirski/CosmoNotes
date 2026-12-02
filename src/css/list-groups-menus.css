@@ -200,6 +200,14 @@
 .micon svg { width: 24px; height: 24px; }
 .mbox h3 { margin: 0 0 6px; font: 700 25px/1.1 var(--hand); color: var(--ink); }
 .mbox p { margin: 0 0 10px; font: 700 13px/1.45 var(--ui); color: var(--ink2); }
+.mbox .news { max-height: min(46vh, 330px); overflow-y: auto; margin: 4px 0 10px; text-align: left; } /* 1.4.49: What's new */
+.mbox .news .fgroup:last-child { margin-bottom: 0; }
+.mbox .news ul li { margin-bottom: 8px; font-size: 13px; } /* one change a line, a sentence or two */
+.mbox .news .nfix { margin-top: 8px; }
+.mbox .news .nfix h6 { margin: 0 0 4px; font: 800 12.5px var(--ui); color: var(--ink); }
+.mbox .news .nfix ol { margin: 0; padding-left: 22px; }
+.mbox .news .nfix ol li::marker { color: var(--ink3); font-weight: 800; }
+.mbox .news .nfix p { margin: 0; font: 700 12.5px/1.45 var(--ui); color: var(--ink2); text-align: left; user-select: text; }
 .mbox .mtip { margin: 4px 0 12px; padding: 7px 10px; border-radius: 10px; background: var(--soft); font-size: 12px; color: var(--ink3); }
 .minput {
   display: block; width: 100%; margin: 0 0 8px;

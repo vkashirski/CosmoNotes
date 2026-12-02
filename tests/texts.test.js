@@ -2,6 +2,7 @@
 // The app's texts, as the owner wants them (CLAUDE.md, "Texts in the app"): short and plain. Hints in Settings and
 // pop-ups and the feature list's items stay short, the long locked-note warnings are gone (1.1.41), and the wording the
 // owner picked stays: the Bin (1.1.42), Settings (1.1.45), "Mouse can interact with the background" (1.1.22).
+// What's new (src/news.js, 1.4.49) keeps the rules of CLAUDE.md → "What's new" that a test can see.
 const assert = require('assert');
 const vm = require('vm');
 const src = require('./helpers/sources');
@@ -33,4 +34,32 @@ for (const [f, html] of [['note.html', noteHtml], ['list.html', listHtml]]) {
   assert.ok(html.includes('Mouse can interact with the background') && !html.includes('Mouse plays with the background'), `${f}: the switch’s name`);
 }
 assert.ok(listHtml.indexOf('<b>Let reminders hide notes</b>') > 0 && listHtml.indexOf('<b>Let reminders hide notes</b>') < listHtml.indexOf('<b>Show hidden notes</b>'), 'Reminders: Let reminders hide notes, then Show hidden notes');
+
+// ---- What's new: what people who use the app read after an update (CLAUDE.md → "What's new")
+const nbox = { window: {} };
+vm.runInNewContext(read('src/news.js'), nbox);
+const BANNED = /\b(bugs?|fix|fixe[sd]|fixing|issues?|crash\w*|errors?|improv\w*|enhanc\w*|optimi[sz]\w*|various|minor|tweak\w*|refactor\w*|performance|stability|under the hood|etc|and more|seamless\w*|powerful|awesome|amazing|robust|leverag\w*|utili[sz]\w*|now supports?|functionality|users?|effortless\w*|streamlin\w*|intuitive\w*|finally|experiences?|sleek|delight\w*|elevat\w*|supercharg\w*|game.?chang\w*|revamp\w*|exciting|introducing|serves as|boasts?|offers?)\b/i;
+const CODE = /`|\w\.(js|css|html|json|md)\b|\(\)|=>|_|\b(ipc|api|renderer|main process|json|css|html|electron)\b/i;
+const CAMEL = /\b[a-z]+[A-Z]\w*/; // seenVersion, showNews…
+for (const e of nbox.window.COSMO_NEWS.NEWS) {
+  const fixes = e.fixes || [];
+  const lines = [...e.items, ...fixes]; // one per change; nothing to see: items [] (the pop-up skips it)
+  assert.equal(new Set(lines).size, lines.length, `What's new ${e.v}: no line twice`);
+  for (const it of lines) {
+    const say = `What's new ${e.v}: "${it}"`;
+    const fix = fixes.includes(it);
+    assert.ok(it.length <= (fix ? 90 : 150), `${say} is at most ${fix ? 90 : 150} characters (${it.length})`);
+    assert.ok(/^[A-Z]/.test(it) && /[^.]\.$/.test(it), `${say}: a capital letter first, a full stop at the end`);
+    assert.ok((it.match(/[.?]\s/g) || []).length <= (fix ? 0 : 1), `${say} is ${fix ? 'one sentence' : 'a sentence or two'}`);
+    assert.ok(!/^(also|too)\b|\b(also|too|this version)[.,]?$/i.test(it), `${say} stands alone (versions are merged into one list)`);
+    assert.ok(!/behind the scenes/i.test(it), `${say}: nothing to see is items: [] (the pop-up skips it)`);
+    assert.ok(!/!/.test(it), `${say} has no "!"`);
+    assert.ok(!/[\u2013\u2014]| -- /.test(it), `${say} has no dash`);
+    assert.ok(!/\bnot (just|only|merely)\b/i.test(it), `${say}: no contrast with something nobody said ("not just X")`);
+    assert.ok(!/\p{Extended_Pictographic}/u.test(it), `${say} has no emoji`);
+    assert.ok(!/\d+\.\d+/.test(it), `${say} names no version number`);
+    assert.ok(!BANNED.test(it), `${say}: "${(it.match(BANNED) || [])[0]}" is on the list of words to leave out`);
+    assert.ok(!CODE.test(it) && !CAMEL.test(it), `${say} reads like code ("${(it.match(CODE) || it.match(CAMEL) || [])[0]}")`);
+  }
+}
 console.log('ok');

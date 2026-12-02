@@ -145,7 +145,12 @@ const base = { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, cle
   const want = ORDER.map((n) => `fx/${n}.js`);
   const SHARED = ['evening.js', 'reminders.js', 'remind-ui.js', 'tags.js']; // 1.3.27 evening colours; 1.4.1 reminders (rules, then the panel); 1.4.10 tags
   assert.deepEqual(tagsIn('note'), [...want, ...SHARED, ...src.files.note], 'note.html: the effects, the evening colours, the reminders, then its own code');
-  assert.deepEqual(tagsIn('list'), ['about.js', ...want, ...SHARED, 'tab-icons.js', ...src.files.list], 'list.html: about.js, the effects, the evening colours, the reminders, the tab icons (1.4.33, list only), then its own code');
+  assert.deepEqual(tagsIn('list'), ['about.js', 'news.js', ...want, ...SHARED, 'tab-icons.js', ...src.files.list], 'list.html: about.js, What’s new (1.4.49), the effects, the evening colours, the reminders, the tab icons (1.4.33, list only), then its own code');
+  const nw = read('src/news.js'); // 1.4.49: What's new, list only: strict, LF, only window.COSMO_NEWS
+  assert.ok(nw.startsWith("'use strict';") && isLF(nw), 'src/news.js: strict, LF');
+  const nbox = { window: {} };
+  vm.runInNewContext(nw, nbox);
+  assert.deepEqual(Object.keys(nbox.window), ['COSMO_NEWS'], 'src/news.js only adds window.COSMO_NEWS');
   // 1.3.27: src/evening.js is shared by both windows and main: strict, LF, only window.COSMO_EVENING in a window, module.exports in Node
   const eve = read('src/evening.js');
   assert.ok(eve.startsWith("'use strict';") && isLF(eve), 'src/evening.js: strict, LF');

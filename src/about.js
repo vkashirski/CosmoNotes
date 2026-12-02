@@ -4,11 +4,12 @@
  * Shown in the notes list -> Settings -> About.
  *
  * Since 1.1.41 the app shows no version history: it is only in CHANGELOG.md (and CHANGELOG-archive.md).
+ * After an update it shows What's new for the versions just installed (src/news.js, 1.4.49).
  * On every update set LAST_UPDATED, and keep FEATURES in step with what you added or changed.
  * Keep each item short: one or two plain sentences.
  */
 window.COSMO_ABOUT = {
-  LAST_UPDATED: '2026-11-30',
+  LAST_UPDATED: '2026-12-02',
 
   FEATURES: [
     {
@@ -203,7 +204,8 @@ window.COSMO_ABOUT = {
       items: [
         'CosmoNotes looks for a new version on GitHub when it starts and once a day. Turn it off in Settings → About.',
         'A new version shows a dot on Settings and a line in the tray menu.',
-        'Install saves your notes, updates, and opens CosmoNotes again with your notes where they were.',
+        'Install saves your notes and closes. A small window shows the install, then CosmoNotes opens again.',
+        'After an update, CosmoNotes shows what’s new, with every version you skipped. Settings → About shows it again.',
         'The download is checked before it runs. A wrong or broken file is never started.',
       ],
     },
@@ -215,7 +217,7 @@ window.COSMO_ABOUT = {
         'Add up to 3 pictures: paste, drop or pick them. Big ones are made smaller. GIFs up to 8 MB play.',
         'Only what the form shows is sent. Nothing from your notes.',
         'What you type is kept until it is sent, even if CosmoNotes closes.',
-        'Your reports show under the choices, with where each one is: planned, done, shipped.',
+        'Your reports show under the choices, with where each one is.',
         'Click a report to see what you sent.',
       ],
     },

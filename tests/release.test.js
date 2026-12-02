@@ -2,7 +2,8 @@
 // The version and its paperwork agree (CLAUDE.md, "Every update"): package.json's version is the newest heading of
 // CHANGELOG.md, with the same date as src/about.js's LAST_UPDATED and ai-context/CONTEXT.md's "Last updated" line;
 // CHANGELOG.md keeps the two newest and CHANGELOG-archive.md the rest, every version once, newest first; the app shows
-// no version history itself (1.1.41), only the version, the date and the feature list.
+// no version history itself (1.1.41), only the version, the date and the feature list. 1.4.49: every version from
+// 1.4.49 on has its What's new lines (src/news.js, shown once after an update and on the release page).
 const assert = require('assert');
 const vm = require('vm');
 const src = require('./helpers/sources');
@@ -37,6 +38,20 @@ for (const m of read('CHANGELOG-archive.md').matchAll(/^## 1\.1\.(\d+) – .*$/g
   if (+m[1] >= 13 && +m[1] <= 40) assert.ok(/\(was (part \d of \d of )?1\.1\.\d+\)$/.test(m[0]), `the renumbered heading says what it was: ${m[0]}`);
 }
 assert.ok(/\| 1\.1\.24 – 1\.1\.31 \| 1\.1\.33 – 1\.1\.40/.test(read('CHANGELOG.md')), 'the old → new number table (1.1.41)');
+
+// ---- What's new (1.4.49): one entry per version from 1.4.49 to this one, newest first, and the release page uses it
+const nbox = { window: {} };
+vm.runInNewContext(read('src/news.js'), nbox);
+const N = nbox.window.COSMO_NEWS;
+assert.deepEqual(N.NEWS.map((e) => e.v), Array.from({ length: NOW - 49 + 1 }, (_, i) => `1.4.${NOW - i}`), 'src/news.js: every version from 1.4.49 on, newest first, this one at the top');
+assert.ok(N.NEWS.every((e) => Array.isArray(e.items) && (e.fixes === undefined || Array.isArray(e.fixes))), 'each with its items (and fixes)');
+assert.deepEqual(N.since('1.4.48', version).map((e) => e.v), N.NEWS.map((e) => e.v), 'since 1.4.48: all of them');
+assert.deepEqual(N.since(null, version).map((e) => e.v), [version], 'no from: only this version');
+assert.deepEqual(N.changes('1.4.48', version).items, [...new Set(N.NEWS.flatMap((e) => e.items))], 'after an update: every change since, one list');
+assert.deepEqual(N.changes(version, version), { items: [], fixes: [] }, 'the same version: nothing');
+assert.ok(N.latest(version).items.length >= 1, 'About: the newest changes people can see');
+assert.ok(/<script src="news\.js"><\/script>/.test(read('src/list.html')), 'the list loads src/news.js');
+assert.ok(/src', 'news\.js'/.test(read('build/release-notes.js')) && !/CHANGELOG/.test(read('build/release-notes.js').split('\n').slice(3).join('\n')), 'the release page’s notes are the What’s new lines');
 
 // ---- no version history in the app (1.1.41): the feature list, no VERSIONS, nothing that draws them
 assert.ok(Array.isArray(A.FEATURES) && A.FEATURES.length >= 8, 'about.js has the feature list');

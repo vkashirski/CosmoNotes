@@ -6,8 +6,10 @@
 // - The installer is written as <file>.part in the temp folder, checked (size + sha512) and only then renamed. A file
 //   that doesn't match is deleted and never started.
 // - Install = Quit: every window saves on unload, will-quit finishes recordings and flushes the store, and only then
-//   (finish) the installer starts, silently (/S), and opens CosmoNotes again (--force-run). The notes are in
-//   %APPDATA%\CosmoNotes, which the installer never touches. If Windows won't start the installer, CosmoNotes opens
+//   (finish) the installer starts. 1.4.49: not silently (no /S): its small "Installing, please wait" window with a
+//   progress bar shows while CosmoNotes is closed, so nobody wonders whether it is coming back. --updated tells it this
+//   is an update (it waits for CosmoNotes to close, no question); it opens CosmoNotes again when done (runAfterFinish,
+//   and --force-run). The notes are in %APPDATA%\CosmoNotes, which the installer never touches. If Windows won't start the installer, CosmoNotes opens
 //   again by itself with --update-failed=<version> and says so.
 const crypto = require('crypto');
 const fs = require('fs');
@@ -71,6 +73,7 @@ function set(patch) {
 function status() {
   return {
     state: st.state, current: current(), latest: st.latest, pct: st.pct, failure: st.failure,
+    size: info && st.latest === info.version ? info.size : 0, // 1.4.49: the installer's size in bytes (Downloading… of 95 MB)
     page: st.latest ? `${base}/tag/v${st.latest}` : `${base}/latest`, // the release's page (Open the download page)
   };
 }
@@ -192,7 +195,7 @@ function finish(e) {
     app.exit(0);
   };
   try {
-    const child = spawn(p.file, ['--updated', '/S', '--force-run'], { detached: true, stdio: 'ignore' });
+    const child = spawn(p.file, ['--updated', '--force-run'], { detached: true, stdio: 'ignore' });
     child.once('spawn', () => { child.unref(); leave(true); });
     child.once('error', (err) => { console.error('update: the installer did not start', err); leave(false); });
   } catch (err) {

@@ -209,7 +209,7 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
 - **`main/updater.js`** (the feed, the download, starting the installer) and **`main/ipc-update.js`** (IPC, when to
   check, Install, `showUpdate`). The tray (`updateLine`) and the list (`paintUpdate`) only show `updater.status()`:
   `state` = idle | checking | none | checkfailed | available | downloading | installing | failed (`failure`: 'download'
-  or 'start'), `latest`, `pct`, `page` (the release's page).
+  or 'start'), `latest`, `pct`, `size` (the installer's bytes, for "Downloading… 40% of 95 MB"), `page` (the release's page).
 - **The feed**: `https://github.com/vkashirski/CosmoNotes/releases/latest/download/latest.yml` (electron-builder's,
   published by `.github/workflows/release.yml`; drafts and pre-releases are never "latest"). `parseLatest` reads it
   without a YAML library and refuses anything but `CosmoNotes-Setup-<version>.exe` with a size and a sha512. The
@@ -221,11 +221,25 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   `sttBusy`). Download to `%TEMP%\CosmoNotes-update\<file>.part`, size + sha512, rename; a file already there that
   matches is used again. Then `quitWhenFree` (waits for a recording that started meanwhile) → `S.quitting`, `app.quit()`:
   windows save on unload, will-quit finishes recordings and flushes the store, then `finishUpdate(e)` (last in
-  will-quit) stops the default quit, starts the installer detached with `--updated /S --force-run` and `app.exit(0)`s
-  once Windows says it started. If Windows refuses it (`error`: Smart App Control, antivirus): `app.relaunch` with
+  will-quit) stops the default quit, starts the installer detached with `--updated --force-run` and `app.exit(0)`s
+  once Windows says it started. 1.4.49: **not silent** (no `/S`): electron-builder's one-click window ("Installing,
+  please wait..." with a progress bar) shows while CosmoNotes is closed. With `--updated`, its check for a running
+  CosmoNotes waits and closes it without a question (`_CHECK_APP_RUNNING` in app-builder-lib's
+  `allowOnlyOneInstallerInstance.nsh`; an older electron-builder asked "CosmoNotes is running": check that macro if
+  electron-builder is ever changed). It opens CosmoNotes when done (`runAfterFinish`; `--force-run` too). If Windows refuses it (`error`: Smart App Control, antivirus): `app.relaunch` with
   `--update-failed=<version>`, and that start shows Settings → About ("Couldn't start the update", the page). No answer
   in 15 s: it leaves anyway. Never run the installer before the store is flushed.
 - **At start** `cleanup` deletes `CosmoNotes-Setup-*.exe(.part)` from the temp folder (one still running stays).
+- **What's new** (1.4.49): `src/news.js` (`NEWS`, newest first, each `items` (or `[]`) and `fixes`; `since`, `changes`, `latest`), loaded by the list. main.js calls
+  `markVersion` before the first run is marked done: `newsFrom(settings, version)` is `settings.seenVersion` (or 1.4.48
+  for an install that ran before but has none) when this version is newer, else null (a first install, the same one,
+  an older one); then `seenVersion` = this version is saved. `startUpdates` calls `showNews(from)` 2.5 s later (not
+  after a refused start): the list opens and gets `update:news` `{ from, to }`; list/settings-menus.js `showNews` puts
+  every change of the versions after `from` (`changes`) in a pop-up as one list with no version numbers (1.4.52, the
+  owner's wish), then all their `fixes` under "Bug fixes:" numbered (one: "Fixed a bug", `newsFixes`); nothing to see
+  (`items: []`): no pop-up. About → What's new (`#newsRow`) shows the newest version with something to see (`latest`).
+  The release page's notes are the version's own lines, or "Small changes behind the scenes." (`build/release-notes.js`).
+  How to write them: CLAUDE.md → "What's new".
 - **Network**: like the model download, only main goes online, only to github.com (and the download host it redirects
   to). Nothing about notes or the PC is sent: two plain GETs.
 
@@ -336,7 +350,8 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   on, Electron downloads the dictionary once from Google's CDN. That, the voice-to-text model's download (only
   when you press Download) and the update check (GitHub; Settings → About can turn the daily one off) and Settings →
   Feedback (its Submit, and its "Your reports" status while it shows, at most every 10 minutes; only to `RELAY`) are
-  the only network uses.
+  the only network uses. Dev mode adds one, on the owner's PC only: "All reports" reads `api.github.com` (Feedback →
+  "Dev mode" below).
 
 ## Feedback
 
@@ -378,8 +393,24 @@ Setup and the relay's settings: `feedback-worker/README.md`.
   `PUZZLE_SECRET`); main keeps the 50 newest reports with their tickets (store.js `feedbackSent`). When the Feedback
   section shows (a MutationObserver on its class), the list calls `feedback:check`: main asks `POST /status` (20 tickets per
   call), at most every 10 minutes, and keeps the answers; offline, the last known status stays. The relay answers only
-  for a valid ticket (no ticket, no GitHub call) and works while `OPEN` is no. Status = worker `statusOf` (labels
-  `planned` / `in progress` / `done` (or `fixed`: status `ready`, "Fixed" for a bug, "Done" for a feature) / `rejected` /
-  `duplicate`, closed as completed or not planned, a version milestone). The list
+  for a valid ticket (no ticket, no GitHub call) and works while `OPEN` is no. Status = worker `statusOf`: the issue's GitHub status,
+  passed on as it is (1.4.48: one app state per GitHub status, worker `STATES` = main `STATUSES` without `gone`; the words
+  are list/feedback.js `STATUS`: Received, Planned, Being worked on, Almost done…): matched by its category, In review by `IN_REVIEW`; by open / closed and `state_reason` when GitHub leaves it
+  out; plus a version milestone with In review / Done. Labels never set a status (only bug / enhancement). Main reads the
+  pre-1.4.48 words (kept on disk, or from an older relay) through `OLD` / `stateOf`. The list
   never gets a ticket (`reportsView`). A click opens one as it was sent (`feedback:report`: its words and small pictures, kept by
   `remember` / `thumbOf`).
+- **Dev mode, "All reports"** (`main/feedback-dev.js`, `feedback:dev-list` / `feedback:dev-issue`; in the list, the "Dev"
+  button right of the Feedback title switches to All reports alone and back, shown only while dev mode is on): on only while a
+  `dev-secret.json` with a GitHub token is found: `{ "githubToken": "…", "repo": "owner/name" }` (repo optional, default
+  `vkashirski/CosmoNotesFeedback`), in the data folder (the installed app and `npm start` both use it), or in the app's
+  folder when not packaged. It is in `.gitignore` and not in `build.files`: it never ships, never reaches GitHub. Read
+  on every ask (no restart needed); no file = nothing goes online. Main sends the token only to `api.github.com` and
+  never to a window (only the list window may ask). Read only: every issue (100 a page, up to 10 pages, pull requests
+  left out; asked again after 2 minutes or on Refresh; offline or refused, the last list stays with a line saying
+  why), one issue's words split into the relay's `### ` parts and its `---` details line (`readBody`), its pictures
+  from the repo's contents (only links into the same repo; once per run). Status = the relay's `statusOf`, copied
+  (`feedback.test.js` checks they agree): change one, change both. Tests point it at their own files
+  (`setSecretFiles`; `tests/helpers/app.js` gives it none, so the owner's real file is never read in a test) and server
+  (`setApi`). The list shows it under "Your reports" (Open / All, Refresh); a click opens the same `#fbView`, with
+  `#fbViewParts`, `#fbViewFoot` and "Open in GitHub".

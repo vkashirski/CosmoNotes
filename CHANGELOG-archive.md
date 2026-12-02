@@ -6,6 +6,139 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.4.51 – 2 December 2026
+
+What's new gets the owner's format: as many lines as a version needs (short is per line, not per version), the big
+features first, then the small changes, then the bug fixes, numbered. Nothing new for people who use CosmoNotes until a
+version has fixes (What's new: "Small changes behind the scenes.").
+
+- **`src/news.js`**: an entry has `items` (big first, then small; no limit any more) and `fixes` (optional).
+- **The pop-up** (list/settings-menus.js `showNews`, `newsFixes`): the items as before, then the fixes under
+  "Bug fixes:" as a numbered list; a version with one fix shows "Fixed a bug" and the line. CSS `.mbox .news .nfix`.
+- **The release page** (`build/release-notes.js`): the same, in Markdown ("**Bug fixes:**" and `1.`, or
+  "**Fixed a bug**").
+- **The rules** (CLAUDE.md → "What's new"): no 1–4 limit; the order; a fix line says what works now, without
+  "fixed" (the heading says it). `texts.test.js` checks fixes like items and no longer counts lines.
+- **Tests:** `list-ui-settings.test.js` (several versions, "Bug fixes:" numbered, "Fixed a bug" unnumbered),
+  `texts.test.js`, `release.test.js`.
+
+## 1.4.50 – 2 December 2026
+
+Dev mode for the owner: Settings → Feedback shows "All reports", every issue in the private feedback repo, read straight
+from GitHub, on his PC only. People who use CosmoNotes see nothing new (What's new: "Small changes behind the scenes.").
+
+- **On only with a secret file** (`main/feedback-dev.js`): `dev-secret.json` with `{ "githubToken": "…" }` (and an
+  optional `"repo"`), in the data folder (`%APPDATA%\CosmoNotes`, used by the installed app and `npm start`) or in the
+  app's folder when it runs from source. It is in `.gitignore` and not in `build.files`, so it never ships and never
+  reaches GitHub. Read on every ask: adding or removing it needs no restart. Without it nothing new goes online.
+- **The token stays in main** and goes only to `api.github.com`; only the list window may ask (`feedback:dev-list`,
+  `feedback:dev-issue`). Read only: statuses are still set in GitHub.
+- **The list** (under "Your reports"): Open / All with counts, Refresh, `#12 · Bug · date`, the status in the same words
+  as Your reports (the relay's `statusOf`, copied; `feedback.test.js` checks they agree). Asked again after 2 minutes or
+  on Refresh; a refused token, a missing repo or no network says so in a line and the last list stays.
+- **One issue** opens in the same view as a report of yours: its words in the relay's parts (What happened, What they
+  expected…), its pictures fetched from the repo (only links into the same repo, once per run), the details line
+  (version, email), and Open in GitHub. `list/feedback.js` now builds both lists' lines with one `row` and both views'
+  tops with one `showView`.
+- **Tests:** `feedback.test.js` (dev mode against a local server playing GitHub), `list-ui-settings.test.js` (All
+  reports, one issue, Back, offline, the file gone). `tests/helpers/app.js` gives dev mode no secret files, so a test
+  never reads the owner's real one.
+- **Not confirmed on a real PC:** GitHub's issue list carrying the preview `status` field (without it the status comes
+  from open / closed, as in the relay).
+
+## 1.4.49 – 1 December 2026
+
+Updating is no longer a mystery: the installer shows its progress window, and after an update the app shows what's new
+for every version that came in, skipped ones too. What's new has writing rules of its own (the owner's wish: "ultra good,
+short, concise, user-friendly, human").
+
+- **The install shows itself** (`main/updater.js` `finish`): the installer starts without `/S`, so electron-builder's
+  one-click window ("Installing, please wait..." with a progress bar and the CosmoNotes icon) shows while CosmoNotes is
+  closed. `--updated` stays: in this electron-builder the check for a running CosmoNotes then waits and closes it
+  without asking (`_CHECK_APP_RUNNING`), and `runAfterFinish` opens CosmoNotes again when it is done (`--force-run`
+  stays too). The download line says the size ("Downloading… 40% of 95 MB": `status().size`), Install's question says
+  what happens and how long ("about a minute"), and the line while closing says a window shows the progress.
+- **What's new** (`src/news.js`, new): one entry per version, newest first, in the words people who use the app read.
+  `settings.seenVersion` (new) is the version that ran last; `markVersion` (main/ipc-update.js, called by main.js before
+  the first run is marked done) saves it at every start. A newer version than the one before = just updated (Install,
+  or an installer run by hand): 2.5 s after the notes open, the list shows a pop-up with the lines of every version
+  after the old one (`newsFrom`, `showNews`, `update:news` → list/settings-menus.js `showNews`). A first install shows
+  nothing. A CosmoNotes that ran before 1.4.49 has no `seenVersion`: it counts as 1.4.48. Settings → About → What's new
+  shows this version's lines again. The app still has no version history (1.1.41): only the versions just installed.
+- **The release page** shows the same lines (`build/release-notes.js` reads src/news.js, not CHANGELOG.md).
+- **The rules** are in CLAUDE.md → "What's new" (who it is for, 1–4 lines, one sentence of at most 90 characters, what
+  works now instead of "fixed", words to leave out, a line for a version with nothing to see). `texts.test.js` checks
+  what a test can see (length, one sentence, no "!", emoji, version numbers, code words or the banned words);
+  `release.test.js` checks that every version from 1.4.49 on has its entry.
+- **Not confirmed on a real PC:** the installer's progress window, and CosmoNotes opening again after a non-silent
+  install. The first real try is the update from 1.4.49 to the next version (this one is installed by the old, silent way).
+- **Tests:** `updates.test.js` (not silent, the size, `newsFrom` and `markVersion`, the list told), `list-ui-settings.test.js`
+  (the pop-up, About's row), `texts.test.js`, `release.test.js`.
+
+## 1.4.48 – 1 December 2026
+
+Your reports follow the issue's status in GitHub (the owner's wish: he sets the status there instead of labels), in plain
+words: Backlog = Received, Todo = Planned, In progress = Being worked on, In review = Almost done, Done, Not planned,
+Duplicate = Already reported (the owner's picks).
+
+- **The relay** (`feedback-worker/worker.mjs` `statusOf`) passes the issue's GitHub status on as it is (`STATES`):
+  matched by its category, as GitHub asks; In review by its id (`IN_REVIEW`). Without a status (GitHub leaves it out
+  for someone outside the preview on a personal repo), open / closed and the close reason say it. A version milestone
+  goes along with In review and Done. Labels no longer set anything (only bug / enhancement on a new issue).
+- **The app** has one state per GitHub status (main `STATUSES`, its words in `STATUS` in list/feedback.js, one chip
+  colour each). The version shows beside the chip ("Coming in 1.4.50", "In 1.4.50", "In 1.4.50. Update to get it.").
+  Gone: Working on it, Fixed, Shipped, Rejected (no GitHub status for it: Not planned). "Removed" stays for a deleted
+  issue.
+- **Reports kept before** (and an older relay's answers) are read with the old words turned into the states they meant
+  (main `OLD` / `stateOf`): received = Backlog, planned = Todo, working = In progress, ready = In review, shipped =
+  Done, rejected = Not planned. So the app can go out before the relay, and nothing jumps back.
+- **Deploy order:** release this version, then paste the new `worker.mjs` into Cloudflare. An app older than 1.4.48
+  keeps its last known status for each report until it updates.
+- **Not confirmed live:** GitHub returning `status` to the relay's token (a preview).
+- **Tests:** `feedback.test.js` (every GitHub status and category, the fallback, labels ignored, only the seven states;
+  the old words kept on disk).
+
+## 1.4.47 – 30 November 2026
+
+Six fixes: red text in a note, the way back from Settings in the sidebar, the sidebar's Settings icon, Submit's countdown,
+the reminder panel in a small note, and pinning a note over Teams.
+
+- **Red text out of nowhere:** the note's text colour is a mix (`--ink`, `color-mix(in oklab, …)`). When the editor keeps
+  the old words' colour as you type (after a delete, a join), it writes the computed `oklab(…)` into a `<font color>`,
+  which reads it as a hex code: `#b00003` on Moss, red. Not reproduced step by step here (it needs the editor to keep the
+  colour: likely while the evening colours fade, 19:00–19:30). Fixed at the source of the red: only the colours a note can
+  pick are kept (`COLOR`, now one regex in the panels part, also used by paste). `cleanColors` (was `cleanResetColor`, the
+  "Normal" sentinel too) runs on every input, when a note opens (so the owner's red line goes back to normal) and in
+  `collect`. The cursor stays on its letter.
+- **Settings in the sidebar (the owner's pick of four mockups, A):** "Settings" on top is only a title; "Back to notes",
+  a pill at the bottom of the sidebar, goes back (`#sideBack`; a round arrow in the narrow rail). Esc in Settings goes back
+  too (not while typing in a box other than the search). While a request or a report is open (the form, or one of Your reports) the settings search is hidden; the
+  choices page keeps it (CSS `:has(… #fbPick[hidden])`, no state to keep in step).
+- **The sidebar's Settings icon** was a sun (rays round a circle): it is now the Settings tab's own cog (read from the tab).
+- **Submit's countdown:** Submit got narrower when "Submit (0:59)" turned into "Submit", so Cancel slid under the mouse.
+  Its words are in a `<span>` sharing one cell with a hidden "Submit (00:00)": one width either way.
+- **The reminder panel in a small note:** its scrollbar is wider and darker, and "More" (a small pill, bottom right, over a
+  fade) shows while there is more below; a click scrolls down. It is sticky and takes no room, so the panel's rows never
+  move. In both windows (`src/remind-ui.js`).
+- **Pin over Teams:** Teams writes " | " between its parts ("Chat | Ann Lee | Microsoft Teams"), so every chat was an app
+  of its own. `parseTitle` splits on " | " too: Teams is one app, its chats and pages its parts. A rule saved before (a
+  whole title) becomes that app with that chat in store.js `cleanPinApps`, so it still means the same window.
+- **Not confirmed on a real PC:** Teams' real titles; the scrollbar's look (the test browser hides scrollbars).
+- **Tests:** `note-ui.test.js` (a kept oklab colour comes off as you type, on open, on save; picked red stays),
+  `list-ui-tabs.test.js` (title only, Back to notes below the sections, Esc, the cog, no settings search inside a request or report, only there),
+  `list-ui-settings.test.js` (Cancel stays put), `note-ui-remind.test.js` ("More" in a small note, gone at the end, none
+  in a big one), `app-pins.test.js` (Teams titles, an old Teams rule).
+
+## 1.4.46 – 30 November 2026
+
+The sidebar: a double-click on a group opens or closes it, like a folder (the owner's wish: the arrow is small).
+
+- **How:** a group row's first click opens the group, as before (and so its tree). A second click on the same row within
+  450 ms (`DOUBLE_MS`) opens or closes its tree, going by how it was before the first click (`press`): the row is rebuilt
+  between the clicks, so the browser's own `dblclick` can't be used. A group with nothing inside ignores it. The arrow
+  still works.
+- **Tests:** `list-ui-tabs.test.js` (a double-click closes Home's tree and opens it again; Home stays the place shown).
+
 ## 1.4.45 – 30 November 2026
 
 The Sidebar view, better (the owner's wishes): Settings in the sidebar itself, a resizable sidebar, groups as a tree,

@@ -168,6 +168,7 @@ contextBridge.exposeInMainWorld('sticky', {
     openPage: () => inv('update:open-page'),
     onChanged: (cb) => ipcRenderer.on('update:changed', (e, s) => cb(s)),
     onShow: (cb) => ipcRenderer.on('update:show', () => cb()),
+    onNews: (cb) => ipcRenderer.on('update:news', (e, x) => cb(x)), // 1.4.49: What's new after an update
   },
   // 1.4.34: Settings → Feedback (main/feedback.js): a feature request or a bug report
   feedback: {
@@ -179,5 +180,7 @@ contextBridge.exposeInMainWorld('sticky', {
     reports: () => inv('feedback:reports'), // 1.4.36: "Your reports", as last known
     check: () => inv('feedback:check'), // asks the relay (at most every 10 minutes)
     report: (n) => inv('feedback:report', n), // one sent report, to look back at
+    devList: (force) => inv('feedback:dev-list', force), // dev mode only (dev-secret.json): every issue in the feedback repo
+    devIssue: (n) => inv('feedback:dev-issue', n), // one of them: its words and pictures
   },
 });

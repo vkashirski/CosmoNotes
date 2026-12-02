@@ -395,11 +395,10 @@ body.dark #editSheet { background: transparent; }
 .fbrepmain small, .fbrepstat small { display: block; color: var(--mute); font: 700 12px var(--ui); margin-top: 2px; }
 .fbrepstat { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex: none; }
 .fbstat { padding: 2px 10px; border-radius: 99px; font: 800 12px/18px var(--ui); font-style: normal; background: var(--soft); color: var(--ink); }
-.fbstat.s-planned { background: #DCE6FF; color: #24408E; }
-.fbstat.s-working { background: #FFE9B8; color: #7A4B00; }
-.fbstat.s-ready { background: #D6F2DC; color: #1F6B33; }
-.fbstat.s-shipped { background: #2F9E55; color: #fff; }
-.fbstat.s-rejected { background: transparent; color: var(--danger); box-shadow: inset 0 0 0 1.5px currentColor; }
+.fbstat.s-todo { background: #DCE6FF; color: #24408E; }
+.fbstat.s-inprogress { background: #FFE9B8; color: #7A4B00; }
+.fbstat.s-inreview { background: #D6F2DC; color: #1F6B33; }
+.fbstat.s-done { background: #2F9E55; color: #fff; }
 .fbstat.s-notplanned, .fbstat.s-duplicate, .fbstat.s-gone { background: transparent; color: var(--mute); box-shadow: inset 0 0 0 1.5px var(--soft2); }
 
 .fbrep { cursor: pointer; border-radius: 10px; margin: 0 -8px; padding-left: 8px; padding-right: 8px; }
@@ -414,6 +413,20 @@ body.dark #editSheet { background: transparent; }
 .fbvpart p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 600 13.5px/1.5 var(--ui); color: var(--ink); }
 .fbview .fbpics { padding-top: 10px; border-top: 1px solid var(--soft); }
 .fbview .fbpic img { height: 120px; max-width: 260px; }
+/* dev mode: All reports (list/feedback.js; only with a dev-secret.json) */
+.fbdevhead { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.fbdevhead h4 { flex: 1; margin: 0; display: flex; align-items: center; gap: 8px; }
+.fbdevtag { padding: 1px 8px; border-radius: 99px; background: var(--ink); color: var(--pillfg); font: 800 11px/18px var(--ui); font-style: normal; }
+.fbdevhead .seg button { flex: none; padding: 4px 12px; white-space: nowrap; }
+#fbDevLine:empty { display: none; }
+/* the Dev button right of the title: on = All reports alone (no line above it) */
+.fbdevbtn[hidden] { display: none; }
+.pill.fbdevbtn.on, .pill.fbdevbtn.on:hover { background: var(--ink); color: var(--pillfg); box-shadow: none; }
+.fb.devview .fbdev { margin-top: 0; padding-top: 0; border-top: 0; }
+#fbDevLine { margin: 0 0 6px; }
+.fbfoot { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fbfoot[hidden], #fbViewGhRow[hidden] { display: none; }
+#fbViewGhRow { margin-top: 10px; }
 .row small + small { margin-top: 1px; }
 
 .fbpic.gif::after { content: 'GIF'; position: absolute; left: 5px; bottom: 5px; padding: 0 5px; border-radius: 5px; background: rgba(0,0,0,.6); color: #fff; font: 800 10px/16px var(--ui); }

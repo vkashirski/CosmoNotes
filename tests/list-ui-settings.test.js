@@ -276,6 +276,37 @@ const path = require('path');
   assert.ok(/^Version [\d.]+ · Last updated /.test(line), `About says the version and the date (${line})`);
   assert.equal(await ui.count('#foldVersions'), 0, 'no Version history fold');
   assert.ok(await ui.count('#features .fgroup') >= 8, 'the feature list is there');
+  // ---- 1.4.49: What's new (src/news.js; main's side: updates.test.js). This app is 1.0.0: no lines, no row
+  assert.ok(!(await ui.visible('#newsRow')), 'no lines for this version: no What’s new row');
+  // after an update: every change since, one list, no version numbers; then the fixes ("Bug fixes:" numbered; one:
+  // "Fixed a bug"); a version with nothing to see adds nothing
+  await page.evaluate(() => window.COSMO_NEWS.NEWS.unshift(
+    { v: '9.0.3', items: [] },
+    { v: '9.0.2', items: ['Notes can be pink.'], fixes: ['Pinning works again.'] },
+    { v: '9.0.1', items: ['Reminders can repeat.'], fixes: ['Sizes stay as you set them.'] }));
+  require('../main/ipc-update').showNews('9.0.0', '9.0.3');
+  await ui.settle(100);
+  assert.equal(await ui.modalTitle(), 'What’s new', 'after an update it opens by itself');
+  assert.equal(await ui.text('#mText'), 'CosmoNotes has been updated.');
+  assert.deepEqual(await page.$$eval('#mInputs .news ul li', (xs) => xs.map((x) => x.textContent)), ['Notes can be pink.', 'Reminders can repeat.'], 'skipped versions: one list, newest first');
+  assert.equal(await ui.count('#mInputs .news h5'), 0, 'no version headings');
+  assert.ok(!/\d+\.\d+\.\d+/.test(await ui.text('#mbox')), 'no version numbers');
+  assert.equal(await ui.text('#mInputs .news .nfix h6'), 'Bug fixes:', 'the fixes last');
+  assert.equal(await ui.count('#mInputs .news .nfix ol li'), 2, 'numbered');
+  assert.equal(await ui.visible('#mCancel'), false, 'only Got it');
+  await ui.modalOk();
+  require('../main/ipc-update').showNews('9.0.1', '9.0.2');
+  await ui.settle(100);
+  assert.equal(await ui.text('#mInputs .news .nfix h6'), 'Fixed a bug', 'one fix: no number');
+  assert.equal(await ui.count('#mInputs .news .nfix ol'), 0);
+  await ui.modalOk();
+  require('../main/ipc-update').showNews('9.0.2', '9.0.3');
+  await ui.settle(100);
+  assert.ok(!(await ui.visible('#modal')), 'only a version with nothing to see: no pop-up');
+  await page.evaluate(() => window.COSMO_NEWS.NEWS.splice(0, 3));
+  require('../main/ipc-update').showNews('1.4.47', '1.4.47');
+  await ui.settle(100);
+  assert.ok(!(await ui.visible('#modal')), 'nothing new: no pop-up');
   // ---- 1.4.0: About → updates, against a local server playing GitHub Releases (main's side: updates.test.js)
   const U = require('../main/updater');
   const exe = require('crypto').randomBytes(1100000);
@@ -435,7 +466,7 @@ const path = require('path');
   // ---- 1.4.34: Feedback, with a stand-in relay (bits 0: any nonce solves it). Main sends; this checks the form.
   let relayAnswer = 503;
   let relayDelay = 0;
-  let relayStatus = 'planned';
+  let relayStatus = 'todo';
   const pictures = []; // PUT /picture bodies
   const posts = [];
   const relay = http.createServer(async (req, res) => {
@@ -458,6 +489,8 @@ const path = require('path');
   // first only the two choices; picking one opens its form, with no way to switch inside it
   assert.equal(await ui.count('#fbPick .fbchoice'), 2);
   assert.ok(!(await ui.visible('#fbReports')), 'no reports sent yet: no "Your reports"');
+  assert.ok(!(await ui.visible('#fbDev')), 'no dev-secret.json: no All reports');
+  assert.ok(!(await ui.visible('#fbDevBtn')), 'no dev-secret.json: no Dev button');
   assert.ok(await ui.visible('#fbPick') && !(await ui.visible('#fbForm')), 'first only the two choices, no fields');
   await ui.click('#fbPick [data-kind="feature"]');
   assert.ok(!(await ui.visible('#fbPick')) && await ui.visible('#fbForm'), 'a choice opens its form');
@@ -580,7 +613,7 @@ const path = require('path');
     await page.evaluate(() => { document.querySelector('#fbSend > span').textContent = 'Submit (10:00)'; });
     assert.equal(await cancelX(), was, 'and with a long wait');
   }
-  // ---- 1.4.36: "Your reports": the sent one shows as Received; opening Feedback again asks the relay
+  // ---- 1.4.36: "Your reports": the sent one shows as Received (1.4.48: GitHub's Backlog); opening Feedback again asks the relay
   await ui.click('#fbBack');
   assert.ok(await ui.visible('#fbReports'), '"Your reports" under the choices');
   assert.equal(await ui.count('#fbReportList .fbrep'), 1);
@@ -590,8 +623,8 @@ const path = require('path');
   await ui.section('general');
   await ui.section('feedback');
   await ui.settle(300);
-  assert.equal(await ui.text('#fbReportList .fbstat'), 'Planned', 'opening Feedback asks where each report is');
-  assert.ok(await page.$eval('#fbReportList .fbstat', (e) => e.classList.contains('s-planned')));
+  assert.equal(await ui.text('#fbReportList .fbstat'), 'Planned', 'opening Feedback asks where each report is (GitHub\'s Todo)');
+  assert.ok(await page.$eval('#fbReportList .fbstat', (e) => e.classList.contains('s-todo')));
   await ui.click('#fbPick [data-kind="feature"]');
   assert.ok(!(await ui.visible('#fbReports')), 'not under a form');
   await ui.click('#fbBack');
@@ -609,6 +642,79 @@ const path = require('path');
   await ui.click('#fbReportList .fbrep');
   await ui.click('#setNav [data-sec="feedback"]');
   assert.ok(!(await ui.visible('#fbView')), 'Feedback in the sidebar again returns too');
+  // ---- dev mode (main/feedback-dev.js): with a dev-secret.json, All reports: every issue in the repo, straight from GitHub
+  const devGh = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/repos/me/fb/issues') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(u.searchParams.get('page') !== '1' ? [] : [
+        { number: 12, title: 'Tray icon blurry', state: 'open', labels: [{ name: 'bug' }], created_at: '2026-11-30T10:00:00Z', comments: 2, status: { category: 'started', id: 3 },
+          body: '### What happened\n\nIt is blurry.\n\n![Picture 1](https://github.com/me/fb/blob/main/reports/2026-11/a-1.png?raw=true)\n\n---\nReply to: a@b.co  \nSent from CosmoNotes 1.4.48' },
+        { number: 11, title: 'Dark paper', state: 'closed', state_reason: 'completed', labels: [{ name: 'enhancement' }], created_at: '2026-11-29T10:00:00Z', comments: 0, body: 'Old one' },
+      ]));
+      return;
+    }
+    if (u.pathname.startsWith('/repos/me/fb/contents/')) { res.writeHead(200); res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')); return; }
+    res.writeHead(404); res.end('{}');
+  });
+  await new Promise((ok) => devGh.listen(0, '127.0.0.1', ok));
+  const devMod = require('../main/feedback-dev');
+  const devFile = path.join(require('./helpers/app').DATA, 'dev-ui', devMod.SECRET_FILE);
+  fs.mkdirSync(path.dirname(devFile), { recursive: true });
+  fs.writeFileSync(devFile, JSON.stringify({ githubToken: 'github_pat_' + 'y'.repeat(40), repo: 'me/fb' }));
+  devMod.setSecretFiles([devFile]);
+  devMod.setApi(`http://127.0.0.1:${devGh.address().port}`);
+  await ui.section('general');
+  await ui.section('feedback');
+  await ui.settle(300);
+  assert.ok(await ui.visible('#fbDevBtn') && !(await ui.visible('#fbDev')), 'dev mode works: the Dev button by the title; All reports wait for it');
+  assert.ok(await ui.visible('#fbPick') && await ui.visible('#fbReports'));
+  await ui.click('#fbDevBtn');
+  await ui.settle(100);
+  assert.ok(await ui.visible('#fbDev') && !(await ui.visible('#fbPick')) && !(await ui.visible('#fbReports')), 'Dev: All reports alone');
+  assert.equal(await ui.count('#fbDevBtn.on[aria-pressed="true"]'), 1, 'the button shows it is on');
+  assert.equal(await ui.text('#fbDevShow .on'), 'Open (1)', 'open ones first');
+  assert.equal(await ui.count('#fbDevList .fbrep'), 1);
+  assert.match(await ui.text('#fbDevList .fbrep .fbrepmain small'), /^#12 · Bug · /);
+  assert.equal(await ui.text('#fbDevList .fbstat'), 'Being worked on', 'the same words as Your reports');
+  await ui.click('#fbDevShow [data-v="all"]');
+  assert.equal(await ui.count('#fbDevList .fbrep'), 2, 'All: the closed ones too');
+  assert.equal(await ui.text('#fbDevShow .on'), 'All (2)');
+  await ui.click('#fbDevList .fbrep');
+  await ui.settle(100);
+  assert.ok(await ui.visible('#fbView') && !(await ui.visible('#fbDev')) && !(await ui.visible('#fbPick')), 'one issue, alone');
+  assert.equal(await ui.text('#fbViewTitle'), 'Tray icon blurry');
+  assert.match(await ui.text('#fbViewMeta'), /^#12 · Bug · .+ · 2 comments$/);
+  assert.equal(await ui.text('#fbViewParts .fbvpart h5'), 'What happened');
+  assert.equal(await ui.text('#fbViewParts .fbvpart p'), 'It is blurry.');
+  assert.equal(await ui.count('#fbViewPics img'), 1, 'its picture, from the repo');
+  assert.match(await ui.text('#fbViewFoot'), /Reply to: a@b\.co\nSent from CosmoNotes 1\.4\.48/);
+  assert.ok(!(await ui.visible('#fbViewText')) && !(await ui.visible('#fbViewOld')));
+  await ui.click('#fbViewGh');
+  await ui.settle(50);
+  assert.equal(require('./helpers/app').E.__opened, 'https://github.com/me/fb/issues/12', 'Open in GitHub');
+  await ui.click('#fbBack');
+  assert.ok(await ui.visible('#fbDev') && !(await ui.visible('#fbView')), 'Back: All reports again');
+  assert.ok(await ui.visible('#fbDevBtn'), 'and the Dev button (hidden while one report shows)');
+  await ui.click('#fbDevBtn');
+  assert.ok(!(await ui.visible('#fbDev')) && await ui.visible('#fbPick') && await ui.visible('#fbReports'), 'Dev again: back to what everyone sees');
+  assert.equal(await ui.count('#fbDevBtn.on, #fbDevBtn[aria-pressed="true"]'), 0);
+  await ui.click('#fbReportList .fbrep');
+  assert.equal(await ui.count('#fbViewParts .fbvpart'), 0, 'a report of yours shows none of the issue’s parts');
+  assert.ok(!(await ui.visible('#fbViewGhRow')) && !(await ui.visible('#fbViewFoot')));
+  await ui.click('#fbBack');
+  await ui.click('#fbDevBtn');
+  devMod.setApi('http://127.0.0.1:1');
+  await ui.click('#fbDevRefresh');
+  await ui.settle(300);
+  assert.equal(await ui.text('#fbDevLine'), 'Couldn’t reach GitHub.', 'offline: says so, the list stays');
+  assert.equal(await ui.count('#fbDevList .fbrep'), 2);
+  fs.rmSync(devFile);
+  await ui.click('#fbDevRefresh');
+  await ui.settle(200);
+  assert.ok(!(await ui.visible('#fbDev')) && !(await ui.visible('#fbDevBtn')), 'the file gone: no All reports, no Dev button');
+  assert.ok(await ui.visible('#fbPick'), 'and the choices again');
+  devGh.close();
   relay.close();
   await ui.done();
   console.log('ok');

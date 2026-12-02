@@ -5,10 +5,10 @@
 //   GET  /challenge  → { challenge, bits }        a puzzle for one report (signed, good for 15 minutes)
 //   POST /report     → { ok, number, ticket, uploads } | { error, retryAfter? }   the words, and which pictures will follow
 //   PUT  /picture?path&ts&token   body: one picture's base64 → { ok }   (one per picture, with the report's upload tokens)
-//   POST /status     { tickets: [{ n, t }] } → { reports: [{ n, status, version? }] }   (1.4.36: "Your reports")
+//   POST /status     { tickets: [{ n, t }] } → { reports: [{ n, status, version? }] }   (1.4.36: "Your reports"; status: STATES)
 //
 // Tracking: a ticket is the relay's signature of an issue number, so the app can ask about its own reports and nobody can
-// ask about anyone else's (no ticket, no answer). The status comes from what the owner does in GitHub (statusOf below).
+// ask about anyone else's (no ticket, no answer). The status is the issue's status in GitHub (statusOf below).
 // Changing PUZZLE_SECRET makes every ticket stop working: set it once.
 //
 // Guards, cheapest first: the off switch (OPEN), the body size, the puzzle (the app hashes until it finds a nonce; the relay
@@ -177,27 +177,27 @@ async function picture(request, url, env, now) {
   }
 }
 
-// What the owner does in GitHub → what the user sees. Labels: planned, in progress, done (or fixed: finished, not yet
-// released; the app says "Fixed" for a bug, "Done" for a feature), rejected, not planned, duplicate;
-// closing as "not planned" counts too. A milestone named like a version (1.4.40) is where it ships.
+// The issue's GitHub status, passed on as it is: the app has one state for each (in its own words). Matched by its
+// category as GitHub asks (names can change), "In review" by its id. An issue without a status (or with a category this
+// relay doesn't know yet) counts by its state. A milestone named like a version (1.4.40) goes along with In review and
+// Done. Labels say only what a report is (bug / enhancement), never where it is. (gone / unknown: see status below.)
+// The app's dev mode (main/feedback-dev.js) has a copy of statusOf: change both (feedback.test.js checks they agree).
+export const STATES = ['backlog', 'todo', 'inprogress', 'inreview', 'done', 'notplanned', 'duplicate'];
+export const IN_REVIEW = 8; // GitHub's id of "In review" (the other "started" status is In progress)
+const CATEGORIES = ['backlog', 'planned', 'started', 'completed', 'not_planned', 'duplicate'];
+const categoryOfState = (issue) => (issue.state !== 'closed' ? 'backlog'
+  : issue.state_reason === 'not_planned' || issue.state_reason === 'duplicate' ? issue.state_reason : 'completed');
 export function statusOf(issue) {
-  const labels = (issue.labels || []).map((l) => String(typeof l === 'string' ? l : (l && l.name) || '').trim().toLowerCase());
-  const has = (...names) => names.some((x) => labels.includes(x));
   const m = issue.milestone && String(issue.milestone.title || '').trim();
-  const version = m && /^\d+\.\d+\.\d+$/.test(m) ? m : '';
-  const v = version ? { version } : {};
-  if (has('duplicate')) return { status: 'duplicate' };
-  if (has('rejected')) return { status: 'rejected' };
-  if (issue.state === 'closed') {
-    if (issue.state_reason === 'not_planned' || has('not planned', 'wontfix', "won't do")) return { status: 'notplanned' };
-    if (version || has('shipped')) return { status: 'shipped', ...v };
-    return { status: 'done' };
-  }
-  if (has('not planned', 'wontfix', "won't do")) return { status: 'notplanned' };
-  if (has('done', 'fixed', 'shipped')) return { status: 'ready', ...v };
-  if (has('in progress')) return { status: 'working' };
-  if (has('planned')) return { status: 'planned' };
-  return { status: 'received' };
+  const v = m && /^\d+\.\d+\.\d+$/.test(m) ? { version: m } : {};
+  const s = issue.status && typeof issue.status === 'object' ? issue.status : null;
+  const category = s && CATEGORIES.includes(s.category) ? s.category : categoryOfState(issue);
+  if (category === 'planned') return { status: 'todo' };
+  if (category === 'started') return Number(s && s.id) === IN_REVIEW ? { status: 'inreview', ...v } : { status: 'inprogress' };
+  if (category === 'completed') return { status: 'done', ...v };
+  if (category === 'not_planned') return { status: 'notplanned' };
+  if (category === 'duplicate') return { status: 'duplicate' };
+  return { status: 'backlog' };
 }
 
 async function status(request, env) {

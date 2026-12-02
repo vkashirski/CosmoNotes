@@ -12,7 +12,7 @@ const { buildTray, comeBack, syncLoginItem } = require('./main/tray');
 const { reopenPanicked, stopShortcut, syncShortcut } = require('./main/panic');
 const { startEveningClock } = require('./main/evening');
 const { registerIpc } = require('./main/ipc');
-const { finishUpdate, startUpdates } = require('./main/ipc-update');
+const { finishUpdate, markVersion, startUpdates } = require('./main/ipc-update');
 const { startReminders } = require('./main/reminders');
 const { startBarHover } = require('./main/bar-hover');
 const REMIND = require('./src/reminders');
@@ -61,6 +61,7 @@ function start() {
 
   registerIpc();
 
+  markVersion(); // 1.4.49: the version that ran before, for What's new (before the first run is marked done)
   if (!S.store.settings.firstRunDone) {
     S.store.settings.firstRunDone = true;
     S.store.saveSettings();

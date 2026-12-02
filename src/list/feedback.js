@@ -6,6 +6,10 @@
 // went out, the choices show again. 1.4.36: under the choices, "Your reports": what this PC sent and where each one is
 // (main asks the relay while Feedback shows, at most every 10 minutes); a click opens one as it was sent (Back returns). main/feedback.js makes pictures smaller, keeps the drafts on disk, solves the relay's puzzle and sends it; this part is
 // the form. What is sent is what the form shows. After a report went out, Submit counts down before it works again.
+// Dev mode (main/feedback-dev.js; only with a dev-secret.json on this PC): "All reports" under "Your reports", every issue
+// in the feedback repo from GitHub (Open / All, Refresh); a click opens one in the same view, with "Open in GitHub".
+// 1.4.53: the "Dev" button right of the title (shown only while dev mode works) switches Feedback between what everyone
+// sees (the choices, Your reports) and All reports alone; a press switches back. It is off each time the app starts.
 (() => {
   const K = window.COSMO_LIST_KIT;
   const { S, $, $$, h, toast, modal } = K;
@@ -25,13 +29,21 @@
     feature: { head: 'Request a feature', text: 'Your idea', title: 'A short name for it', body: 'What would help you?' },
     bug: { head: 'Report a bug', text: 'What happened?', title: 'A short name for the bug', body: 'What did you do, and what went wrong?' },
   };
-  const STATUS = { received: 'Received', planned: 'Planned', working: 'Working on it', ready: 'Done', shipped: 'Shipped',
-    done: 'Done', rejected: 'Rejected', notplanned: 'Not planned', duplicate: 'Already reported', gone: 'Removed' };
+  // GitHub's issue states (Backlog, Todo, In progress, In review, Done, Not planned, Duplicate) in plain words
+  const STATUS = { backlog: 'Received', todo: 'Planned', inprogress: 'Being worked on', inreview: 'Almost done', done: 'Done',
+    notplanned: 'Not planned', duplicate: 'Already reported', gone: 'Removed' };
   const ICONS = { feature: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
     bug: '<rect x="8" y="7" width="8" height="13" rx="4"/><path d="M9.5 7.5 8 5M14.5 7.5 16 5M8 11H4M20 11h-4M8 16H5M19 16h-3M12 11v9"/>' };
   let reports = [];
   let kind = null; // null = the two choices show
-  let viewing = null; // a sent report open to look at (its number)
+  let viewing = null; // a report open to look at: { n, dev } (dev: one of All reports)
+  const dev = { on: false, issues: [], show: 'open', error: '', view: false }; // All reports, as main last said; view: the Dev button is on
+  const DEV_LINE = {
+    token: 'GitHub refused the token. Check dev-secret.json.',
+    repo: 'The repo wasn’t found. Check dev-secret.json.',
+    offline: 'Couldn’t reach GitHub.',
+    failed: 'GitHub didn’t answer. Try Refresh.',
+  };
   let drafts = { feature: null, bug: null }; // what main keeps on disk, mirrored
   let pics = []; // { type, data (base64), w, h }: already made smaller by main
   let limits = { images: 3 };
@@ -79,43 +91,115 @@
   }
 
   // ---- "Your reports"
-  function statusText(r) {
-    if (r.status === 'shipped' && r.version) return `Shipped in ${r.version}`;
-    if (r.status === 'ready' && r.kind === 'bug') return 'Fixed'; // the owner's one label "done": Fixed for a bug, Done for a feature
-    return STATUS[r.status] || STATUS.received;
-  }
-  function statusNote(r) {
-    if (r.status === 'ready') return r.version ? `Coming in ${r.version}` : 'Coming in the next update';
-    if (r.update) return 'Update to get it';
+  const statusText = (r) => STATUS[r.status] || STATUS.backlog;
+  function statusNote(r) { // the version milestone, beside In review / Done
+    if (r.update) return `In ${r.version}. Update to get it.`;
+    if (r.version && r.status === 'done') return `In ${r.version}`;
+    if (r.version && r.status === 'inreview') return `Coming in ${r.version}`;
     return '';
+  }
+  // one line of a list: its icon, title, kind and date (+ more), its status
+  function row(r, at, more, open) {
+    const icon = h('span', { class: 'fbrepicon' });
+    icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[r.kind] || ICONS.feature}</svg>`;
+    const when = at ? new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+    const note = statusNote(r);
+    return h('li', { class: 'fbrep', tabindex: '0', role: 'button', title: 'Open', onclick: open,
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } } }, icon,
+      h('span', { class: 'fbrepmain' }, h('b', {}, r.title), h('small', {}, [...more, r.kind === 'bug' ? 'Bug' : 'Feature', when].filter(Boolean).join(' · '))),
+      h('span', { class: 'fbrepstat' }, h('i', { class: `fbstat s-${r.status}` }, statusText(r)), note ? h('small', {}, note) : null));
+  }
+  // which parts show: the choices and Your reports, or (the Dev button on) All reports alone; a form or a report alone
+  const devView = () => dev.on && dev.view;
+  function paintParts() {
+    const list = !kind && !viewing; // not in a form, not looking at one report
+    $('#fbPick').hidden = !list || devView();
+    $('#fbReports').hidden = !list || devView() || !reports.length;
+    $('#fbDev').hidden = !list || !devView();
+    if (devView()) $('#fbDone').hidden = true;
+    $('#fbPanel').classList.toggle('devview', devView());
+    const b = $('#fbDevBtn');
+    b.hidden = !dev.on || !list;
+    b.classList.toggle('on', devView());
+    b.setAttribute('aria-pressed', String(devView()));
+    b.title = devView() ? 'Back to Feedback' : 'All reports';
   }
   function paintReports() {
     const list = $('#fbReportList');
     list.innerHTML = '';
-    for (const r of reports) {
-      const icon = h('span', { class: 'fbrepicon' });
-      icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[r.kind] || ICONS.feature}</svg>`;
-      const when = r.sentAt ? new Date(r.sentAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
-      const note = statusNote(r);
-      list.append(h('li', { class: 'fbrep', tabindex: '0', role: 'button', title: 'Open', onclick: () => openReport(r.n),
-        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openReport(r.n); } } }, icon,
-        h('span', { class: 'fbrepmain' }, h('b', {}, r.title), h('small', {}, [r.kind === 'bug' ? 'Bug' : 'Feature', when].filter(Boolean).join(' · '))),
-        h('span', { class: 'fbrepstat' }, h('i', { class: `fbstat s-${r.status}` }, statusText(r)), note ? h('small', {}, note) : null)));
-    }
-    $('#fbReports').hidden = !!kind || !!viewing || !reports.length;
+    for (const r of reports) list.append(row(r, r.sentAt, [], () => openReport(r.n)));
+    paintParts();
+  }
+  // ---- All reports (dev mode)
+  function paintDev() {
+    const open = dev.issues.filter((r) => r.open);
+    const shown = dev.show === 'all' ? dev.issues : open;
+    $$('#fbDevShow button').forEach((b) => {
+      b.classList.toggle('on', b.dataset.v === dev.show);
+      b.textContent = `${b.dataset.v === 'all' ? 'All' : 'Open'} (${b.dataset.v === 'all' ? dev.issues.length : open.length})`;
+    });
+    const list = $('#fbDevList');
+    list.innerHTML = '';
+    for (const r of shown) list.append(row(r, r.createdAt, [`#${r.n}`], () => openDev(r.n)));
+    $('#fbDevLine').textContent = DEV_LINE[dev.error] || (shown.length ? '' : dev.show === 'all' ? 'No reports yet.' : 'No open reports.');
+    $('#fbDevLine').classList.toggle('err', !!DEV_LINE[dev.error]);
+    paintParts();
+  }
+  async function loadDev(force) {
+    const b = $('#fbDevRefresh');
+    b.disabled = true;
+    try {
+      const r = (await S.feedback.devList(force)) || { on: false };
+      dev.on = !!r.on;
+      dev.issues = r.issues || [];
+      dev.error = r.error || '';
+    } catch { /* keep what shows */ }
+    b.disabled = false;
+    paintDev();
   }
   const chip = (r) => [h('i', { class: `fbstat s-${r.status}` }, statusText(r)), statusNote(r) ? h('small', {}, statusNote(r)) : null];
-  // one sent report, as it was sent, and where it is now
-  async function openReport(n) {
-    const r = await S.feedback.report(n);
-    if (!r) return;
-    viewing = n;
+  const longDate = (t) => (t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+  // the view's top (title, status, meta line) and its pictures; the rest is filled by openReport / openDev
+  function showView(r, meta) {
     $('#fbViewTitle').textContent = r.title;
     const stat = $('#fbViewStat');
     stat.innerHTML = '';
     stat.append(...chip(r).filter(Boolean));
-    const when = r.sentAt ? new Date(r.sentAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-    $('#fbViewMeta').textContent = [r.kind === 'bug' ? 'Bug' : 'Feature', when && `sent ${when}`].filter(Boolean).join(' · ');
+    $('#fbViewMeta').textContent = meta.filter(Boolean).join(' · ');
+    const box = $('#fbViewPics');
+    box.innerHTML = '';
+    for (const [i, p] of (r.pics || []).entries()) box.append(h('span', { class: 'fbpic' }, h('img', { src: `data:image/${p.type};base64,${p.data}`, alt: `Picture ${i + 1}` })));
+    box.hidden = !(r.pics || []).length;
+  }
+  // one of All reports (dev mode): its words in the parts the relay wrote, its pictures, its details line
+  async function openDev(n) {
+    const r = await S.feedback.devIssue(n);
+    if (!r) return;
+    viewing = { n, dev: true };
+    showView(r, [`#${r.n}`, r.kind === 'bug' ? 'Bug' : 'Feature', longDate(r.createdAt), r.open ? '' : 'closed',
+      r.comments ? `${r.comments} comment${r.comments === 1 ? '' : 's'}` : '']);
+    $('#fbViewText').hidden = true;
+    $('#fbViewExpect').hidden = true;
+    $('#fbViewOld').hidden = true;
+    const parts = $('#fbViewParts');
+    parts.innerHTML = '';
+    for (const p of r.parts || []) parts.append(h('div', { class: 'fbvpart' }, p.head ? h('h5', {}, p.head) : null, h('p', {}, p.text)));
+    $('#fbViewFoot').textContent = r.foot || '';
+    $('#fbViewFoot').hidden = !r.foot;
+    $('#fbViewGh').onclick = () => S.openExternal(r.url);
+    $('#fbViewGhRow').hidden = false;
+    paintKind();
+    top();
+  }
+  // one sent report, as it was sent, and where it is now
+  async function openReport(n) {
+    const r = await S.feedback.report(n);
+    if (!r) return;
+    viewing = { n, dev: false };
+    showView(r, [r.kind === 'bug' ? 'Bug' : 'Feature', r.sentAt && `sent ${longDate(r.sentAt)}`]);
+    $('#fbViewParts').innerHTML = '';
+    $('#fbViewFoot').hidden = true;
+    $('#fbViewGhRow').hidden = true;
     const part = (id, head, text) => {
       const el = $(id);
       el.hidden = !text;
@@ -124,10 +208,6 @@
     };
     part('#fbViewText', NAMES[r.kind === 'bug' ? 'bug' : 'feature'].text, r.text);
     part('#fbViewExpect', '', r.expected);
-    const box = $('#fbViewPics');
-    box.innerHTML = '';
-    for (const [i, p] of (r.pics || []).entries()) box.append(h('span', { class: 'fbpic' }, h('img', { src: `data:image/${p.type};base64,${p.data}`, alt: `Picture ${i + 1}` })));
-    box.hidden = !(r.pics || []).length;
     $('#fbViewOld').hidden = !!r.kept;
     paintKind();
     top();
@@ -138,8 +218,7 @@
   }
 
   function paintKind() {
-    $('#fbReports').hidden = !!kind || !!viewing || !reports.length;
-    $('#fbPick').hidden = !!kind || !!viewing;
+    paintParts();
     $('#fbView').hidden = !viewing;
     $('#fbForm').hidden = !kind;
     $('#fbBack').hidden = !kind && !viewing;
@@ -304,7 +383,7 @@
   let wasOn = false;
   new MutationObserver(() => {
     const on = sec.classList.contains('on');
-    if (on && !wasOn) loadReports(true);
+    if (on && !wasOn) { loadReports(true); loadDev(false); }
     wasOn = on;
   }).observe(sec, { attributes: true, attributeFilter: ['class'] });
   const nav = $('#setNav [data-sec="feedback"]');
@@ -313,6 +392,9 @@
   $('#fbWithDetails').addEventListener('change', saveSoon);
   $('#fbAddPic').addEventListener('click', async () => addFiles(((await S.feedback.pick()) || []).map((x) => new Blob([x.bytes], { type: x.type }))));
   $('#fbSend').addEventListener('click', send);
+  $('#fbDevRefresh').addEventListener('click', () => loadDev(true));
+  $('#fbDevBtn').addEventListener('click', () => { dev.view = !dev.view; paintParts(); top(); if (dev.view) loadDev(false); });
+  $$('#fbDevShow button').forEach((b) => b.addEventListener('click', () => { dev.show = b.dataset.v; paintDev(); }));
   // pictures pasted anywhere while Feedback shows, or dropped on its panel
   const shown = () => !!kind && !!$('.setsec[data-sec="feedback"].on') && !$('#viewSettings').hidden;
   document.addEventListener('paste', (e) => {

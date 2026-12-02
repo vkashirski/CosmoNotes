@@ -1,6 +1,6 @@
 # CosmoNotes – context for AI assistants and developers
 
-**Last updated: 30 November 2026 · App version 1.4.47**
+**Last updated: 2 December 2026 · App version 1.4.53**
 
 `CLAUDE.md` comes first (rules, commands, the areas' rules, which topic file to open, the release checklist). This file
 is the map: what the app is and where each piece of code lives. Keep the "Last updated" line above current on every
@@ -58,10 +58,12 @@ main/              (grep a function name here; files only require() files below 
   bar-hover        the mouse over a note's top bar (a drag area the page can't see): polled, sent as note:bar-hover
   feedback         Settings → Feedback (1.4.34): feedback:* for the list only, pictures made smaller, the drafts, the puzzle, Send
                    to the relay (RELAY); 1.4.36 "Your reports" (the sent ones with their tickets, their status from the relay)
+  feedback-dev     dev mode only (a dev-secret.json with a GitHub token): "All reports", every issue in the feedback repo,
+                   read from api.github.com (feedback:dev-*)
   ipc + ipc-*      registerIpc calls ipc-common (senderNote, applyPatch) · ipc-notes · ipc-ink · ipc-files (+ rec:*) ·
                    ipc-groups (list:get, groups:*) · ipc-list-actions (list locks, open/close/trash/edit/apply, Bin) ·
                    ipc-settings (settings:set, backups) · ipc-crypt · ipc-stt · ipc-update · ipc-tags (tags:*: every
-                   tag from any note, 1.4.30), feedback's registerFeedbackIpc, and reminders' registerRemindIpc
+                   tag from any note, 1.4.30), feedback's registerFeedbackIpc (+ feedback-dev's), and reminders' registerRemindIpc
 store.js           All disk storage (notes, groups, settings, attachments, backups). No Electron imports.
 preload.js         Safe bridge: exposes window.sticky.* to both windows (contextIsolation + sandbox)
 
@@ -114,6 +116,7 @@ src/tags.js        tags: the rules (clean, the search box's #tags, All / Any) an
 src/tab-icons.js   the 40 icons of the list's tabs (window.COSMO_TAB_ICONS; store.js checks a group's icon with it)
 src/fx/            note effects + mouse followers (window.COSMO_FX): 8 files loaded in order (effects.md)
 src/about.js       the in-app feature list (FEATURES) + LAST_UPDATED
+src/news.js        What's new: the changes people read after an update, merged into one list (and on the release page), one entry per version
 
 src/engine/        voice to text: the engine page (engine.mjs, engine-core.mjs: the live session, pauses, text clean-up),
                    its preload, lib/ (Transformers.js + ONNX Runtime, vendored: never open; its README.md says what is

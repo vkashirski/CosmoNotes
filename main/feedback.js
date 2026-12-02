@@ -35,7 +35,11 @@ const picFile = (p) => path.join(picDir(), `${p.id}.${EXT[p.type]}`);
 const isId = (id) => typeof id === 'string' && /^[a-f0-9]{16}$/.test(id);
 const KEEP = 50; // reports kept in "Your reports"
 const CHECK_EVERY = 10 * 60e3;
-const STATUSES = ['received', 'planned', 'working', 'ready', 'shipped', 'done', 'rejected', 'notplanned', 'duplicate', 'gone'];
+// GitHub's issue states, as the relay passes them on (worker STATES), plus gone (the issue was deleted)
+const STATUSES = ['backlog', 'todo', 'inprogress', 'inreview', 'done', 'notplanned', 'duplicate', 'gone'];
+// the words reports were kept with before 1.4.48 (and an older relay still sends) → the state they meant
+const OLD = { received: 'backlog', planned: 'todo', working: 'inprogress', ready: 'inreview', shipped: 'done', rejected: 'notplanned' };
+const stateOf = (s) => (STATUSES.includes(s) ? s : OLD[s] || '');
 
 let relay = RELAY; // a test points this at its own server
 let restUntil = 0;
@@ -247,14 +251,14 @@ function remember(report, body, images = []) {
   if (!Number.isInteger(n) || n <= 0 || typeof body.ticket !== 'string') return;
   const list = S.store.feedbackSent().filter((x) => x.n !== n);
   list.unshift({ n, ticket: body.ticket, kind: report.kind, title: report.title, text: report.text, expected: report.expected,
-    pics: images.map((p) => p.thumb).filter(Boolean), sentAt: Date.now(), status: 'received' });
+    pics: images.map((p) => p.thumb).filter(Boolean), sentAt: Date.now(), status: 'backlog' });
   S.store.saveFeedbackSent(list.slice(0, KEEP));
 }
 // what the list shows: no tickets; `update` when it shipped in a version newer than this one
 const reportsView = () => S.store.feedbackSent().map((x) => ({
   n: x.n, kind: x.kind === 'bug' ? 'bug' : 'feature', title: String(x.title || ''), sentAt: Number(x.sentAt) || 0,
-  status: STATUSES.includes(x.status) ? x.status : 'received', version: x.version || '',
-  update: x.status === 'shipped' && !!x.version && newer(x.version, app.getVersion()),
+  status: stateOf(x.status) || 'backlog', version: x.version || '',
+  update: stateOf(x.status) === 'done' && !!x.version && newer(x.version, app.getVersion()),
 }));
 // asks the relay about every kept report (TRACK.perAsk at a time), keeps what it says; quiet when offline
 async function check(force) {
@@ -268,7 +272,7 @@ async function check(force) {
         const r = await call(`${relay}/status`, { method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ tickets: list.slice(i, i + 20).map((x) => ({ n: x.n, t: x.ticket })) }) }, 15000);
         if (r.status !== 200 || !Array.isArray(r.body.reports)) throw new Error(`status ${r.status}`);
-        for (const x of r.body.reports) if (STATUSES.includes(x.status)) got.set(Number(x.n), x);
+        for (const x of r.body.reports) if (stateOf(x.status)) got.set(Number(x.n), { ...x, status: stateOf(x.status) });
       }
       checkedAt = Date.now();
       const now = S.store.feedbackSent(); // sent meanwhile: kept
@@ -323,4 +327,4 @@ function registerFeedbackIpc() {
   });
 }
 
-module.exports = { registerFeedbackIpc, setRelay: (u) => { relay = String(u).replace(/\/+$/, ''); restUntil = 0; checkedAt = 0; }, shrink, wordsOf, LIMITS, RELAY, WAIT };
+module.exports = { registerFeedbackIpc, fromList, setRelay: (u) => { relay = String(u).replace(/\/+$/, ''); restUntil = 0; checkedAt = 0; }, shrink, wordsOf, LIMITS, RELAY, WAIT };
