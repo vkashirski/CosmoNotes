@@ -215,17 +215,92 @@ const assert = require('assert');
     assert.ok(!(await ui.menuLabels()).includes('Reminders…'), 'not on a locked card');
     await ui.down('.searchrow');
   }
+  // ---- 1.4.55: reminders of their own (no note; main's side: reminders.test.js). The clock by New note opens the same
+  // panel without the note's rows, with Lock; set, it is a small tile (1.4.56: not a note card) in its own part on top of
+  // the Reminders view, under a line; right-click on the empty
+  // space: New note / New reminder; a card's menu: Done (it goes under Past 30 days), Lock (its card hides the message;
+  // opening it asks for the PIN), Delete
+  {
+    const solos = async () => (await ui.get()).solos;
+    assert.ok(await ui.visible('#btnNewRem'), 'a clock by New note');
+    await ui.click('#btnNewRem');
+    assert.ok(await ui.visible('#remSheet'), 'it opens the reminder panel');
+    assert.equal(await ui.text('#remSheet .rm-hd b'), 'New reminder', 'a new one, no note’s name');
+    assert.ok(await ui.visible('#remSheet .rm-lock') && !(await ui.visible('#remSheet .rm-hide')) && !(await ui.visible('#remSheet .rm-unlock')), 'Lock, and no note rows');
+    assert.equal(await page.evaluate(() => document.querySelector('#remSheet .rbox').style.getPropertyValue('--rm-h')), '490px', 'its height: the Lock row too');
+    await ui.click('#remSheet .rm-mode [data-mode="in"]');
+    await page.fill('#remSheet .rm-frame input[data-k="inH"]', '00');
+    await page.fill('#remSheet .rm-frame input[data-k="inM"]', '45');
+    await page.fill('#remSheet textarea', 'Water the plants');
+    await ui.click('#remSheet .rm-save');
+    assert.ok(!(await ui.visible('#remSheet')), 'Set closes it');
+    let all = await solos();
+    assert.equal(all.length, 1);
+    assert.equal(all[0].msg, 'Water the plants');
+    const sid = all[0].id;
+    const sk = `.stile[data-solo="${sid}"]`;
+    assert.equal(await ui.count(sk), 0, 'not among the notes');
+    await ui.click('#btnRem');
+    assert.deepEqual(await page.$$eval('#cards > .cardsec', (xs) => xs.map((x) => x.textContent)), ['Reminders', 'Notes with reminders'], 'the Reminders view: its own part, then the notes, each under a line');
+    assert.ok(await page.$eval('#cards > :first-child', (c) => c.classList.contains('cardsec') && c.nextElementSibling.classList.contains('stiles')), 'on top');
+    assert.equal(await page.$eval(sk, (t) => !!t.closest('.card') || t.classList.contains('card')), false, 'a tile, not a note card');
+    assert.match(await cardText(sk), /Water the plants/);
+    assert.match(await cardText(sk), /^(Today|Tomorrow) \d\d:\d\d/, 'its time first');
+    // right-click on the empty space
+    await ui.rclick('#cards');
+    assert.deepEqual(await ui.menuLabels(), ['New note', 'New reminder'], 'the empty space: a new note or a new reminder');
+    await ui.menu('#cards', 'New reminder');
+    assert.ok(await ui.visible('#remSheet') && (await ui.text('#remSheet .rm-hd b')) === 'New reminder');
+    await ui.key('Escape');
+    // a click changes it: lock it there
+    await ui.click(sk);
+    assert.equal(await ui.text('#remSheet .rm-hd b'), 'Edit reminder');
+    assert.equal(await page.inputValue('#remSheet textarea'), 'Water the plants', 'with its message');
+    await ui.click('#remSheet .rm-lock');
+    await ui.click('#remSheet .rm-save');
+    all = await solos();
+    assert.ok(all[0].locked && all[0].sealed && all[0].msg === '', 'locked: the list gets no message');
+    assert.match(await cardText(sk), /Locked reminder/);
+    assert.doesNotMatch(await cardText(sk), /Water/);
+    await ui.click(sk);
+    assert.equal(await ui.modalTitle(), 'Open reminder?', 'opening it asks for the PIN');
+    await ui.modalOk(['pw1234']);
+    assert.equal(await page.inputValue('#remSheet textarea'), 'Water the plants', 'the right password: its message');
+    await ui.key('Escape');
+    // Done: under Past 30 days, faded; a click sets it again
+    await ui.menu(sk, 'Done now');
+    assert.deepEqual(await page.$$eval('#cards > .cardsec', (xs) => xs.map((x) => x.textContent)), ['Notes with reminders', 'Past 30 days'], 'a line: Past 30 days');
+    assert.ok(await page.$eval(sk, (c) => c.classList.contains('past') && c.parentElement.previousElementSibling.textContent === 'Past 30 days'), 'the tile under it, faded');
+    // Delete (locked: the password)
+    await ui.menu(sk, 'Delete…');
+    await ui.modalOk(['pw1234']);
+    assert.deepEqual(await solos(), [], 'deleted');
+    assert.equal(await ui.count(sk), 0);
+    await ui.click('#btnRem');
+    assert.ok(await page.$('#sideNewRem'), 'the Sidebar view has it under New note');
+  }
   // 1.4.5: pinned over some apps only (main/app-pin.js): the card says over which (the apps on hover)
   {
     await ui.H['list:open-note']({}, A);
     const wA = ui.E.__all.find((x) => x.noteId === A && !x.destroyed);
     await ui.H['note:update']({ sender: wA.webContents }, { pinApps: [{ app: 'Excel', part: null }, { app: 'Visual Studio Code', part: 'ShopWebsite' }] });
     await ui.settle();
-    assert.equal(await ui.text(`${ui.noteKey(A)} .over`), 'Over Excel +1', 'the card says “Over …”');
-    assert.match(await page.getAttribute(`${ui.noteKey(A)} .over`, 'title'), /Excel\nVisual Studio Code: ShopWebsite/);
+    // open: one chip, "open Excel +1" (1.4.54: was "open" and a second "Over Excel +1")
+    assert.equal(await ui.text(`${ui.noteKey(A)} .badge`), 'open Excel +1', 'the open chip names the apps');
+    assert.equal(await ui.count(`${ui.noteKey(A)} .over`), 0, 'no second chip while open');
+    assert.match(await page.getAttribute(`${ui.noteKey(A)} .badge`, 'title'), /^Open on your desktop\nOn top only over:\nExcel\nVisual Studio Code: ShopWebsite/);
     assert.equal(await page.getAttribute(`${ui.noteKey(A)} .pin`, 'title'), 'Pinned over some apps');
-    await ui.H['note:update']({ sender: wA.webContents }, { pinned: false });
+    await ui.H['list:close-note']({}, A);
     await ui.settle();
+    assert.equal(await ui.text(`${ui.noteKey(A)} .over`), 'Over Excel +1', 'closed: the card says “Over …”');
+    assert.equal(await ui.count(`${ui.noteKey(A)} .badge`), 0, 'closed: no open chip');
+    assert.match(await page.getAttribute(`${ui.noteKey(A)} .over`, 'title'), /Excel\nVisual Studio Code: ShopWebsite/);
+    await ui.H['list:open-note']({}, A);
+    await ui.settle();
+    const wA2 = ui.E.__all.find((x) => x.noteId === A && !x.destroyed);
+    await ui.H['note:update']({ sender: wA2.webContents }, { pinned: false });
+    await ui.settle();
+    assert.equal(await ui.text(`${ui.noteKey(A)} .badge`), 'open', 'unpinned: just “open”');
     assert.equal(await ui.count(`${ui.noteKey(A)} .over`), 0, 'unpinned: gone');
   }
   // 1.4.16: a note that changes keeps its card (a new card swapped in made it blink), and only its new letters write

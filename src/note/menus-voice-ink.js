@@ -4,7 +4,7 @@
 (() => {
   const K = window.COSMO_NOTE_KIT;
   const { V, api, $, $$, editor, body, esc, fmt, changed, saveNow, saveSel, insertNodes, closePops, openLinkForm, picLink,
-    unlinkPic, openDesc, tableOp, copyPhoto, openPhoto, domStep, domRecord } = K;
+    unlinkPic, openDesc, tableOp, copyPhoto, openPhoto, domStep, domRecord, isGif, toggleGif } = K;
   // defined in a later part:
   const zoomNow = K.later('zoomNow'), hasInk = K.later('hasInk'), needsResizeWarning = K.later('needsResizeWarning'),
     resizeWarning = K.later('resizeWarning'), toast = K.later('toast'), textWidth = K.later('textWidth'),
@@ -179,6 +179,8 @@
         ? [{ label: 'Edit sketch', run: () => openDraw(img) }, desc, '-', keep]
         : [
           { label: 'Copy image', run: () => copyPhoto(img) }, // 1.1.22 (sixth round)
+          // 1.4.54: a GIF stops on its first frame and moves again (content.js toggleGif)
+          ...(isGif(img) ? [{ label: img.classList.contains('gif-stop') ? 'Play GIF' : 'Pause GIF', run: () => toggleGif(img) }] : []),
           { label: 'Open in photo viewer', run: () => openPhoto(img) }, // was "Open full size"
           desc,
           '-',

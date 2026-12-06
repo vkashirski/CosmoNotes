@@ -24,6 +24,8 @@
     <span>CosmoNotes</span>
   </div>
   <button class="newbtn" id="btnNew" title="New note"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span id="newLabel">New note</span></button>
+  <!-- 1.4.55 (the owner's wish): a reminder of its own, no note (list/actions-locks.js openSoloSheet) -->
+  <button class="newrem" id="btnNewRem" title="New reminder"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3 2 6M19 3l3 3"/></svg></button>
   <span class="drag-space"></span>
 </header>
 
@@ -49,6 +51,7 @@
     <span>CosmoNotes</span>
   </div>
   <button class="snew" id="sideNew" type="button" title="New note"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New note</span></button>
+  <button class="snewrem" id="sideNewRem" type="button" title="New reminder"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3 2 6M19 3l3 3"/></svg><span>New reminder</span></button>
   <!-- 1.4.45: in Settings the sidebar turns into its sections (#setNav moves in here: list/events.js paintSide).
        1.4.47 (the owner's pick): "Settings" above them is only a title; "Back to notes" at the bottom goes back (Esc too) -->
   <div class="sback" id="sideTitle">Settings</div>
@@ -66,7 +69,7 @@
       <input id="q" placeholder="Search your notes" autocomplete="off">
       <button type="button" class="qclear" id="qClear" title="Clear search" hidden><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     </label>
-    <button class="iconbtn" id="btnRem" title="Only notes with reminders" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3 2 6M19 3l3 3"/></svg></button>
+    <button class="iconbtn" id="btnRem" title="Your reminders" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3 2 6M19 3l3 3"/></svg></button>
     <button class="iconbtn" id="btnSort" title="Sort"><svg viewBox="0 0 24 24"><path d="M3 6h13M3 12h9M3 18h5"/><path d="M18 8v12M15 17l3 3 3-3"/></svg></button>
     <button class="iconbtn" id="btnSize" title="Card size"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5" opacity=".55"/><rect x="3" y="14" width="5" height="5" rx="1.2" opacity=".55"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg></button>
     <button class="iconbtn" id="btnFront" title="Bring all open notes to the front (and unroll rolled-up ones)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16V5a2 2 0 0 1 2-2h11"/></svg></button>
@@ -228,7 +231,7 @@
         </div>
       </div>
       <label class="row toggle">
-        <span><b>Never the same colour twice in a row</b><small>Only when you pick more than one colour.</small></span>
+        <span><b>Never pick the same colour twice in a row</b><small>Only when you pick more than one colour.</small></span>
         <input type="checkbox" id="sNoRepeat"><i></i>
       </label>
     </div>
@@ -261,7 +264,7 @@
       <h3>Click-through</h3>
       <p class="muted">Read a note over a video or a game, and click what’s under it.</p>
       <label class="row toggle">
-        <span><b>Click-through</b><small>Right-click a note’s pin to turn it on. The note stays on top, and clicks go through it. A button in its top bar turns it off.</small></span>
+        <span><b>Allow click-through</b><small>Adds it to a pin’s right-click menu. Clicks then go through the note. A button in its top bar turns it off.</small></span>
         <input type="checkbox" id="sClickThrough"><i></i>
       </label>
     </div>
@@ -274,7 +277,7 @@
       <h3>Evening colours</h3>
       <p class="muted">Light notes turn a softer shade in the evening, so they don’t glare. Dark notes stay as they are.</p>
       <label class="row toggle">
-        <span><b>Softer colours in the evening</b><small>Each note can change this in its ⋯ menu.</small></span>
+        <span><b>Soften colours in the evening</b><small>Each note can change this in its ⋯ menu.</small></span>
         <input type="checkbox" id="sEve"><i></i>
       </label>
       <div class="row evetimes">
@@ -324,7 +327,7 @@
       <h3>Checklists</h3>
       <p class="muted">For all notes. Each note can change these in its ⋯ menu.</p>
       <label class="row toggle">
-        <span><b>Reorder by dragging the box</b><small>Drag a checkbox to move its item. A click still ticks it.</small></span>
+        <span><b>Allow reordering by dragging the box</b><small>Drag a checkbox to move its item. A click still ticks it.</small></span>
         <input type="checkbox" id="sCheckDrag"><i></i>
       </label>
       <div class="reapply" data-o="checkDrag" hidden></div>
@@ -415,7 +418,7 @@
       <h3>Panic button</h3>
       <p class="muted">One click closes your notes, locks them again and hides CosmoNotes in the tray. Open CosmoNotes again to bring the notes back.</p>
       <label class="row toggle">
-        <span><b>Panic button</b><small>In each note’s top bar and in the tray menu.</small></span>
+        <span><b>Show the panic button</b><small>In each note’s top bar and in the tray menu.</small></span>
         <input type="checkbox" id="sPanic"><i></i>
       </label>
       <div class="row col" id="sPanicKeyRow">
@@ -555,11 +558,6 @@
         <span><b>Check for updates</b><small>When CosmoNotes starts, and once a day.</small></span>
         <input type="checkbox" id="sUpdateCheck"><i></i>
       </label>
-      <!-- 1.4.49: this version's lines of src/news.js (list/settings-menus.js showNews); after an update it opens by itself -->
-      <div class="row" id="newsRow">
-        <span><b>What’s new</b><small>The changes in this version.</small></span>
-        <div class="pickbtns"><button type="button" class="pill small ghost" id="btnNews">Show</button></div>
-      </div>
       <details class="fold" id="foldFeatures">
         <summary>Everything CosmoNotes can do</summary>
         <div id="features"></div>

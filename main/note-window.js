@@ -12,6 +12,7 @@ const { applyState, raised, setRolled, titleOf } = require('./note-state');
 const { groupOpenInList, openForNow } = require('./list-visibility');
 const { closedChanged, noteClosed, takeClosed } = require('./closed-notes');
 const appPin = require('./app-pin');
+const ring = require('./ring-window');
 const { S, wins } = require('./state');
 
 function openNoteWindow(n, { focus = false } = {}) {
@@ -284,6 +285,7 @@ function enforcePinned() {
   }
   up.sort((a, b) => (a.raisedAt || 0) - (b.raisedAt || 0));
   for (const win of up) win.setAlwaysOnTop(true, 'screen-saver');
+  ring.lift(); // 1.4.55: the reminders' pop-up stays above them all
 }
 
 function refitAll() {

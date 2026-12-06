@@ -371,7 +371,12 @@
         '-',
         { label: `Move to Bin (${every.items.length})`, icon: ICON.trash, danger: true, run: () => bulkTrash(false), disabled: $('#bBin').disabled },
         { label: 'Clear selection', icon: ICON.x, run: clearSel },
-      ]);
+      ], (ev) => {
+        // 1.4.54: a click away closes the menu and forgets the picks (it only closed the menu); one on a picked card,
+        // with Ctrl or Shift, or on the bar at the bottom keeps them
+        const card = ev.target.closest('.card');
+        if (ev.button === 0 && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.target.closest('#bulk') && !(card && sel.has(card.dataset.key)) && sel.size) clearSel();
+      });
       return true;
     }
     if (sel.size && !sel.has(key)) clearSel();

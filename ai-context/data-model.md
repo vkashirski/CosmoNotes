@@ -8,7 +8,8 @@ attachments/<name>     photos (png/jpg/gif/webp/bmp), drawings (png), voice (web
                        with CNSEAL2, or CNSEAL1, the first format, still read)
 attachments/<name>.part + <stem>.rec.json   a voice recording being made (pieces appended every 250 ms) and whose it is
                        ({ noteId, file, startedAt, endedAt }); see "Voice recordings" below
-backups/YYYY-MM-DD[_HH-MM-SS]/   <uuid>.json…, groups.json, meta.json {created,count} (copies of locked notes sealed)
+backups/YYYY-MM-DD[_HH-MM-SS]/   <uuid>.json…, groups.json, reminders.json (1.4.55), meta.json {created,count} (copies of
+                       locked notes and locked reminders sealed)
 models/<id>/           the downloaded voice-to-text model (whisper-small-en, the only one): its files as in
                        main/stt-models.js, then ready.json { run: 'gpu'|'cpu', at } written last (no ready.json = not
                        complete). Not in backups; the uninstaller leaves it. A .part left by a quit mid-download is
@@ -18,6 +19,12 @@ groups.json            { groups: [{ id, name, createdAt, parentId, style, color,
                        (default hand). icon (1.4.33): one of src/tab-icons.js's 40 ids, or null (none: its tab shows only
                        its name); on its tab and its bar in the list, not on its card
 settings.json          see below
+reminders.json         (1.4.55) reminders of their own, with no note: { items: [...] } (+ .bak / .tmp like a note). Each one
+                       is a reminder (the fields of note.reminders below, without hide / unlock / target) plus msg (≤ 500;
+                       '' while sealed), locked, enc (the sealed message, { v: 2, k, n, t, c }: a locked one while
+                       encryption is on; a sealed one is always locked), createdAt, doneAt (null, or when Done made a one-off
+                       past: shown under Past 30 days, gone 30 days later, the owner's pick). Schema: src/reminders.js
+                       cleanSolo / cleanSolos. The times stay plain (main's clock needs them before the PIN). At most 500.
 feedback-pics/         (1.4.36) the pictures in Feedback's drafts, one file each (<id>.png / .jpg / .gif), from the moment
                        one is added until it is sent, removed from its draft or discarded; leftovers go the first time
                        the list opens Feedback (`sweepPictures`). A draft's `images` = [{ id, type, w, h, thumb }].
@@ -195,7 +202,8 @@ notes that differ come back as extra closed notes marked `restoredFrom`, all of 
 group "Restored Notes from Thursday, 22 Oct 2026" (`backupDayName`). The list shows their own dates, not "Restored".
 Settings shows only the newest backup; days are picked in a pop-up (`pickBackup`). Attachments are only deleted when no
 note *and no backup* references them, and only once they're over 2 days old (`sweepAttachments`). Files with a
-`<stem>.rec.json` next to them are never deleted.
+`<stem>.rec.json` next to them are never deleted. 1.4.55: a backup's `reminders.json` is restored by `restoreSolos`: the
+reminders of their own that aren't here any more come back as past (Done now), so none goes off; the list says how many.
 
 ## Voice recordings
 

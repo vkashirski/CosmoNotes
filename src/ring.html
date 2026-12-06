@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+<title>Reminder</title>
+<link rel="stylesheet" href="../node_modules/@fontsource/nunito/600.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/nunito/700.css">
+<link rel="stylesheet" href="../node_modules/@fontsource/nunito/800.css">
+<link rel="stylesheet" href="ring.css">
+</head>
+<body>
+<!-- 1.4.55 (the owner's wish): the pop-up of the reminders of their own (main/ring-window.js). One card per reminder that
+     rings, with Snooze / Done; src/ring.js paints them -->
+<div id="stack" role="alert" aria-live="assertive"></div>
+<script src="reminders.js"></script>
+<script src="remind-ui.js"></script>
+<script src="ring.js"></script>
+</body>
+</html>

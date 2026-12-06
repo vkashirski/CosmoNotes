@@ -6,6 +6,183 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.4.58 – 6 December 2026
+
+Settings' switches say what turning them on does (the owner's wish): a switch's name starts with a verb.
+
+- `src/list.html`: "Click-through" → "Allow click-through" (its hint now says it adds the item to the pin's right-click
+  menu), "Panic button" → "Show the panic button", "Softer colours in the evening" → "Soften colours in the evening",
+  "Never the same colour twice in a row" → "Never pick the same colour twice in a row", "Reorder by dragging the box" →
+  "Allow reordering by dragging the box". The note's ⋯ menu (`src/note.html`) uses the same two checklist / evening names.
+  "Mouse can interact with the background" stays (the owner's wording).
+- `ai-context/ui-gotchas.md` → "Settings switches": the rule.
+- Tests: texts.test.js (every switch in Settings starts with a verb).
+
+## 1.4.57 – 6 December 2026
+
+What's new shows only the big features (the owner's wish); smaller changes and the fixes wait in two folds, closed at
+first, below them.
+
+- `src/news.js`: each version has `items` (big new features only, at most three; most versions `[]`), and optional
+  `other` (every smaller change people notice) and `fixes`. `join` / `changes` / `latest` give all three; `lines(e)`
+  counts them. The older entries were sorted again by the new rule: only "a reminder can stand on its own" stays in
+  `items` (1.4.55); the rest moved to `other`.
+- The pop-up (list/settings-menus.js `showNews`, `newsFold`): the features as a list, then `<details class="fold">`
+  "Other updates" (`.nother`; "Small updates" when there is no big feature, the owner's pick) and "Bug fixes" (`.nfix`, numbered; one: "Fixed a bug"), both closed. Nothing in any of
+  the three: no pop-up. CSS in `list-groups-menus.css` (`.mbox .news .fold`).
+- The release page (`build/release-notes.js`): the features, then the same two folds as GitHub `<details>`.
+- CLAUDE.md → "What's new": the rules for what goes in `items`, `other` and `fixes`.
+- Tests: texts.test.js (`other` lines follow the rules; at most three features), release.test.js (the three parts),
+  list-ui-settings.test.js (the folds, closed).
+
+## 1.4.56 – 6 December 2026
+
+Reminders of their own look like reminders, not notes (the owner's wish): small tiles in a part of their own in the
+Reminders view, each part under a line with its name.
+
+- `src/list/cards.js` `soloTile` (was `soloCard`): a tile (`.stile`, `data-solo`, focusable: Enter / Space open it) with a
+  round clock (a lock when sealed; red while it rings), its time and repeat on one line, its message on one line (lines
+  joined with ·). The tiles sit in one grid row of their own across the cards' grid (`.stiles`, 230 px and up). The
+  Reminders view: "Reminders" + their tiles, "Notes with reminders" + those cards (the line only when there are tiles or
+  past ones), "Past 30 days" + the past tiles (faded). CSS in `list-cards.css` (`.stiles`, `.stile`, `.cardsec`); the
+  empty-space menu skips the tiles (events.js).
+- Tests: list-ui-cards.test.js (the lines, a tile and not a card, its time first, past under its line).
+
+## 1.4.55 – 6 December 2026
+
+Reminders of their own, with no note (the owner's wish): made from the list (a clock by New note, under it in the Sidebar
+view, and a right-click on the list's empty space), they go off in a small pop-up of their own, live in the Reminders view
+(and Past 30 days after Done), can be a surprise or locked (the message encrypted like a locked note's). And Reminder is
+the first tile of + Add (so the text's right-click Add ▸ starts with it too).
+
+- **Data** (store.js, `src/reminders.js`): `<data>/reminders.json` = `{ items }`, written atomically like a note (`.tmp`,
+  `.bak`; a damaged file is repaired from them), one line per reminder: a reminder's fields (no `hide` / `unlock` /
+  `target`) plus `msg`, `locked`, `enc`, `createdAt`, `doneAt`. `REMIND.cleanSolo` / `cleanSolos` are the schema (past
+  ones older than `PAST_DAYS` = 30 go when read, the owner's pick; at most `SOLO_MAX` = 500); `soloDue`, `soloDone`
+  (Done: a repeat waits, a one-off is past), `soloSeen` (what a window gets: never `enc`, never a locked message unless
+  open). Store: `loadSolos`, `saveSolos` (through `soloSealer`; a first sealed save writes the `.bak` sealed too),
+  `solo`, `putSolo`, `removeSolo`, `pruneSolos`. Every backup gets `reminders.json` (`backupNow`); `restoreSolos(name)`
+  brings back the ones not here any more, as past (so none goes off); `backups:restore` answers `{ notes, reminders }`
+  and the list says both. The backup's other files (`NOT_NOTES`) are skipped as notes.
+- **Locked** (main/crypt.js): `soloSealer` seals the message alone (`SOLO_AAD`, `{ v: 2, k, n, t, c }`) while encryption
+  is on; one still sealed from disk is written back as read (with new times, Snooze, Done). `openAll` opens them too;
+  `syncSeals` rewrites the file when one should be sealed and isn't (or the other way round) and seals its copies in the
+  backups (`sealSoloBackups`, also in the full pass); turning encryption off writes them plain. The times stay plain.
+- **Main** (main/reminders.js): the one clock rings them too (`arm` / `check` with `soloDue`; `pruneSolos` there) and
+  shows them in the pop-up (`showRing`). List IPC `solo:get` (a locked one: Unlock all, or the PIN: `{ error: 'pin' }`;
+  the PIN opens it for one change, `listMay`), `solo:set` (the panel's; same time and repeat keep the state, a new time
+  starts again, a past one becomes a reminder again; a surprise is never answered back), `solo:act` (Snooze / Done; Done
+  on one that waits: a repeat skips this time, a one-off is past), `solo:remove` and `solo:lock` (a locked one with the
+  PIN). `list:get` has `solos` (never a surprise; `REMIND.soloSeen`). Start-up shows ones still ringing, quietly.
+- **The pop-up** (main/ring-window.js, `src/ring.html` / `ring.js` / `ring.css`): one window, top-right of the monitor with
+  the mouse, `showInactive`, on top (`screen-saver`; `enforcePinned` lifts it after the pinned notes; `win:touch` on a
+  press), its taskbar button flashing, as tall as its cards (`ring:size`). One card per ringing one: "Reminder" / "Missed
+  …", its time and repeat, its message, Snooze 10 min, ▾ (5 / 30 min, 1 hour, Tomorrow 09:00), Done. A locked one: a PIN
+  box (`ring:unlock`; `win.revealed` until it closes); Snooze / Done never need it. The page plays the sound of the
+  first one that just went off (`ring:get` / `ring:list` hand the ids over once) and wobbles them. Closing it by hand
+  while one rings is refused (quitting is fine).
+- **The list**: `#btnNewRem` (a clock by New note), `#sideNewRem` (under New note in the Sidebar view; a small round one
+  in the rail), right-click on `#viewNotes`' empty space → `spaceMenu` (New note / New reminder). `openSoloSheet`
+  (actions-locks.js): the same panel with `opts.solo` (src/remind-ui.js: no hide / Unlock to dismiss rows, a Lock row:
+  `ensurePin` first; `locked` on each one saved; a past one opens as "Set again"; height +42 px). The Reminders view
+  (cards.js `renderNotes`, `soloCard`): their blue cards first (ringing ones red), then the notes with reminders, then a
+  line "Past 30 days" (`.cardsec`) and the past ones, faded. Card menu `soloMenu`: Change / Set again, Snooze, Done, Lock /
+  Remove lock…, Delete (asks; a locked one asks for the PIN: `deleteSolo`). The sidebar's Reminders count has them too.
+  `#modal` comes above the sheets (choosing a PIN from inside the panel).
+- **Reminder first** (note.html `#insert`): the Reminder tile moved to the front; the right-click Add ▸ follows the panel.
+- Tests: reminders.test.js (rules, saving, the pop-up, Snooze / Done / past / set again, surprise, locked + sealed on
+  disk and in a backup, the pop-up's PIN), store.test.js (`reminders.json`, repair, backups, restore as past, pruning),
+  note-ui-remind.test.js (the pop-up page), list-ui-cards.test.js (the clock, the panel's rows, cards, empty-space menu,
+  lock, Done → Past 30 days, delete), code-structure.test.js (ring.html's scripts), note-ui-bar.test.js (Add's order).
+- Not checked on a real PC: the pop-up's on-top layer over other apps and its taskbar flash; the sound in that window.
+
+## 1.4.54 – 6 December 2026
+
+Six of the owner's tweaks: Pause GIF, a copied GIF pastes as the GIF, New note in the taskbar button's menu, cut / paste
+of checklist lines done by the note itself, one "open Excel" tag on a card, and a click away from the picked cards' menu
+unpicks them.
+
+- **Pause GIF** (note `content.js` "photos": `isGif`, `toggleGif`, `paintStills`, `stillOf`; `menus-voice-ink.js` the
+  picture menu): right-click a GIF → Pause GIF / Play GIF, one Undo step (`domStep`). A paused GIF has the class
+  `gif-stop` (saved with the note: it stays paused) and shows its first frame, made from its bytes (`picBytes`: main's
+  `att:image` for a saved or web picture, a data: picture decoded in the page; `fetch()` of data: fails in a file://
+  page) and shown by CSS: `<style id="gifStills">` holds `#editor img.gif-stop[src="…"] { content: url(blob:…) }`, so only
+  the class is in the note's text. A MutationObserver (img class / src, added pictures) makes them on open, paste,
+  Undo / Redo. Cards still move (not asked for).
+- **Copy image on a GIF** (`copyPhoto`, main/ipc-files.js `clip:image` / `clip:gif`, preload `copyImage(png, gif)`,
+  `clipGif`): Electron 39's clipboard takes a picture only as a still image (the file itself needs Electron 44's
+  `ClipboardItem` `text/uri-list`), so other apps get the first frame as before. Main keeps the GIF with a mark of the
+  still it wrote (`markOf`: size + sha1 of its pixels, a see-through pixel counted as see-through, as Windows may give
+  pre-multiplied colours back). A paste of one PNG with no HTML asks `clip:gif`; while the clipboard holds the same
+  picture the note gets the GIF (`insertImageFiles`), else the PNG. None for a hidden window.
+- **Taskbar New note** (main/tray.js `setJumpList`, `NEW_NOTE`; main.js): `app.setUserTasks` adds "New note" to the
+  taskbar button's right-click menu (Windows' jump list). It starts CosmoNotes with `--new-note`: a running one gets it as
+  `second-instance` (argv) and only makes a note (`createNote`, no list, nothing brought up); a closed one makes the note
+  as it starts instead of showing the list. Icon: `resources\icon.ico` (a file outside app.asar; the exe is Electron's).
+- **Cut whole lines** (note `content.js` `wholeLines` / `cutLines`): a cut whose selection covers whole list lines (no
+  words before or after it in them, their nested lines picked too, no words outside a list) removes those lines, boxes and
+  all, as one Undo step; the caret goes to the next line. Before, the editor's delete left their empty boxes, and a
+  triple-clicked line (picked up to the next line's start) took the next line's tick off (wrapped it in a span). Part of a
+  line, a line's words without its nested lines, or words outside a list: the editor's delete as before.
+- **Paste lines into a list line** (note `content.js` `linesOf` / `pasteLines`, replaces `asListLines`): copied lines
+  (CLIP, kept whole: ticks, nested lines) and another app's lines (flat, 1.4.4) go in by the note itself, as one Undo step:
+  after the words before the caret, before the words after it (the line splits, both keep its tick), instead of an empty
+  line, right under a line with nested lines (those then under the last pasted line). The editor's own `insertHTML` of a
+  list into a list line put the lines above the line when the caret was on a line break inside it (Shift+Enter; the
+  owner's GIF) and made a list inside the line (a box in a box) when the line held a block (`<div>`). One line still
+  goes into the line itself.
+- **A nested checklist line copies as a checklist line** (`copiedHtml`, `boxed`): its own list is a plain `<ul>` (the box
+  comes from the outer `ul.checklist`), so it pasted as a bullet.
+- **One tag on a card** (list `cards.js` `openTag`, replaces `overTag`; CSS `.badge .apps`): an open note pinned over
+  some apps shows "open Excel" / "open Excel +2" in its green chip (the apps on hover) instead of "open" and a second
+  "Over Excel"; closed, it still says "Over Excel".
+- **A click away from the picked cards' menu unpicks them** (list `settings-menus.js` `showCtx(e, items, away)`,
+  `ctxAway`; `picking.js` `bulkMenu`): a click outside the menu that closes it runs `away`; the bulk menu's clears the
+  picks, except on a picked card, with Ctrl / Shift, or on the bar. Before, only a click on empty space between the cards
+  did (the tab bar, the search row and the rest only closed the menu). Esc still closes just the menu.
+- **Tests:** `note-ui-lists.test.js` (cut and paste of whole lines), `note-ui.test.js` (Cut removes a whole line; one
+  Undo by key), new `note-ui-pictures.test.js` (Pause / Play GIF, its still frame, saved, Undo; Copy image on a GIF and its
+  paste), `safety.test.js` / `locks.test.js` (`clip:gif`), `windows.test.js` (`--new-note` as a second start),
+  `list-ui-cards.test.js` (one open tag), `list-ui-picking.test.js` (a click away). Unconfirmed until a Windows PC: the
+  jump list, and a GIF copied with Copy image coming back as the GIF (Windows' clipboard).
+
+## 1.4.53 – 2 December 2026
+
+Dev mode gets its own switch (the owner's wish): a "Dev" button right of the Feedback title, shown only while dev mode
+works, switches Feedback to "All reports" alone and back. Nothing new for people who use CosmoNotes (no
+`dev-secret.json`, no button; its own entry is empty).
+
+- **The button** (`#fbDevBtn` in list.html, list/feedback.js `paintParts` / `devView`, `dev.view`): off = what everyone
+  sees (the choices, Your reports), and All reports no longer shows under them; on = All reports alone (`.fb.devview`:
+  no line above it), the button filled (`.on`, `aria-pressed`). Hidden while a form or one report is open (Back shows
+  there); Back from an issue returns to All reports. Off at every start. If `dev-secret.json` goes, the button and All
+  reports go and the choices show.
+- **One place decides what shows** (`paintParts`): `paintKind`, `paintReports` and `paintDev` each set the parts' `hidden`
+  before; now they all call it.
+- **Tests:** `list-ui-settings.test.js` (no file: no button; the button shows All reports alone and back; hidden while an
+  issue is open; the file gone: no button, the choices again).
+
+## 1.4.52 – 2 December 2026
+
+What's new reads as one short list (the owner's wish): after an update, every change since the version you had, one
+dot per change, no version numbers; the fixes stay last under "Bug fixes:". Nothing new for people who use CosmoNotes
+(its own entry is empty).
+
+- **One list** (`src/news.js` `changes` / `latest`, list/settings-menus.js `showNews`): the pop-up merges the items of
+  every version after the one before, newest first, then all their fixes (`newsFixes`, as in 1.4.51), with no version
+  headings ("CosmoNotes has been updated."). About → What's new shows the newest version with something to see.
+- **Nothing to see = `items: []`** (1.4.50 – 1.4.52): no pop-up; the release page says "Small changes behind the
+  scenes." (`build/release-notes.js`).
+- **1.4.49 rewritten** as its two changes (the install screen; What's new itself) instead of four lines.
+- **The rules** (CLAUDE.md → "What's new"): one dot = one change with all its details, a sentence or two of at most
+  150 characters, the biggest first; fixes one sentence of at most 90; each dot stands alone. `texts.test.js` checks it.
+  Then gone over with the humanizer skill: a second sentence must add a fact, never repeat the first; no contrast with
+  something nobody said ("not just X"), no lists of three for rhythm, no dashes; is / has / can instead of "features",
+  "offers", "serves as"; more hype words left out (seamless, effortless, streamlined, intuitive, finally, experience…).
+  `texts.test.js` checks the dashes, "not just" and the words.
+- **Tests:** `list-ui-settings.test.js` (merged list, no versions, fixes numbered / "Fixed a bug", an empty version
+  shows nothing), `texts.test.js`, `release.test.js`.
+
 ## 1.4.51 – 2 December 2026
 
 What's new gets the owner's format: as many lines as a version needs (short is per line, not per version), the big

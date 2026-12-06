@@ -66,12 +66,12 @@ full rules where the last column points.
 |---|---|---|
 | Voice recordings (`main/recordings.js`, `rec:*`) | A recording is on disk while it is made (`<name>.part` + `<stem>.rec.json`). Anything that ends it (close, lock, quit, crash) keeps it as a 🎤 chip; only the X throws it away. The sweep keeps files with a `.rec.json`; code never deletes one by hand. | `data-model.md` → "Voice recordings"; `architecture.md` → "Recording while a note gets locked" |
 | Voice to text (`main/stt-*.js`, `main/ipc-stt.js`, `src/engine/`, `src/note/speech.js`) | A job never outlives its note window, and nothing goes to a hidden one (`mayShow`); main never writes text into a note. The engine's session blocks every non-`cosmomodel:` request; `cosmomodel://` serves only `route`'s fixed list. A new library file = `LIB_FILES` + `IMPORT_MAP`; a model change = `main/stt-models.js` only (with its sha256). The `.stt-pending` marker is never saved (`collect`). | `architecture.md` → "Voice to text" |
-| Reminders (`main/reminders.js`, `src/reminders.js`, `src/remind-ui.js`, `src/note/remind.js`) | `src/reminders.js` is the one rules file (both windows, main, store.js); main keeps the one clock, no timer in a window. `remindMsg` is a secret field. A hidden note gets only Snooze / Done, and only when its reminder's `unlock` is off. A surprise reminder never leaves main until it goes off: whatever sends reminders to a window sends `REMIND.shown(…)`, and `setReminders` keeps the surprises. The panel has one fixed size: a new row needs a new height. | `architecture.md` → "Reminders"; `ui-gotchas.md` → "The reminders panel never moves" |
+| Reminders (`main/reminders.js`, `main/ring-window.js`, `src/reminders.js`, `src/remind-ui.js`, `src/note/remind.js`, `src/ring.*`) | `src/reminders.js` is the one rules file (both windows, main, store.js); main keeps the one clock, no timer in a window. `remindMsg` is a secret field. A hidden note gets only Snooze / Done, and only when its reminder's `unlock` is off. A surprise reminder never leaves main until it goes off: whatever sends reminders to a window sends `REMIND.shown(…)`, and `setReminders` keeps the surprises. The panel has one fixed size: a new row needs a new height. Reminders of their own (`S.store.solos`, no note) reach a window only through `REMIND.soloSeen` (never `enc`; a locked one's message only once opened), never a surprise; changing, deleting or unlocking a locked one needs the PIN, Snooze / Done never do. | `architecture.md` → "Reminders"; `ui-gotchas.md` → "The reminders panel never moves" |
 | Tags (`src/tags.js`, `list:tags`, `note:tags`, `main/ipc-tags.js`) | A secret field: `[]` on the card and to a hidden window. Changed only by add / remove, never in a note's save (not in `EDITABLE`). A group's tags count for everything inside it (list `tagsOfNote`). Renaming / deleting a tag everywhere reaches a hidden note or shut group only with the PIN (`pinCheck`). | `data-model.md` (note fields, groups); `architecture.md` → "Locks and hidden notes" |
 | App pins (`main/app-pin.js`, `note.pinApps`, `src/note/pin-apps.js`) | Code that shows note windows or sets on-top leaves `appHidden` / `appBehind` windows as they are (`enforcePinned` skips them, `onTop(n, win)`) or shows them as a peek (`appPin.peek`). While its apps are away a note is minimised, not hidden (1.4.28: it stays in the taskbar); anything that restores it shows it until the focus leaves (`restored`). A window list that can't be read shows every note. The watch rests while one of our windows has the focus (`focusMoved`): checks run only while another app is in front. | `architecture.md` → "App pins" |
 | Window order (`win:touch`, `barOut`, `main/ink-geometry.js`) | The window touched last is on top, pinned notes above the rest: every page sends `touch` on a press (main `touchNote` / `liftBars`). A new window outside a note is made with `barOut` and has its kind in `BAR_FRAMES` / `BAR_KINDS`. A note window's menus are its own `showMenu` (kind `'more'`; the text's lines come from main by id: `note:ctx`), never a native `Menu`. | `architecture.md` → "Which window is on top" |
 | Feedback (`main/feedback.js`, `main/feedback-dev.js`, `feedback:*`, `src/list/feedback.js`, `feedback-worker/`) | Only what the form shows is sent, never anything from a note. Only main goes online, only on Send, only to `RELAY`. Pictures are made smaller, never refused. `LIMITS` in main/feedback.js = the relay's `LIMITS`, and both build the puzzle's words with `wordsOf`. The relay's GitHub token lives only in Cloudflare. Dev mode ("All reports") is the one exception: only with a `dev-secret.json` (in `.gitignore`, never packed), main reads `api.github.com` with the owner's token, which never goes to a window; its `statusOf` = the relay's. "Your reports": the list never gets a ticket, and the relay answers only for a valid one. | `architecture.md` → "Feedback"; `feedback-worker/README.md` |
-| Updates (`main/updater.js`, `main/ipc-update.js`, `src/news.js`) | Install = Quit: notes on disk first, then the installer starts with its own progress window (no `/S`) and opens CosmoNotes again. `settings.seenVersion` decides What's new: every change after it, as one list with no version numbers. Its lines follow "What's new" below. | `architecture.md` → "Updates" |
+| Updates (`main/updater.js`, `main/ipc-update.js`, `src/news.js`) | Install = Quit: notes on disk first, then the installer starts with its own progress window (no `/S`) and opens CosmoNotes again. `settings.seenVersion` decides What's new: every change after it, with no version numbers. Its lines follow "What's new" below. | `architecture.md` → "Updates" |
 | Top bar (`src/note/top-bar.js`) | A new button gets its place in `ORDER` and a line in `ITEMS`, or it never moves into » and a small note's bar runs over. Buttons leave the bar only through `ORDER`, never by a width rule in CSS. | `ui-gotchas.md` → "Sizes and bars" |
 | List cards (`src/list/cards.js`) | A changed note keeps its card (`refreshCard`): a handler on the card element reads the note live (`noteById`), never the `n` it was built from. | `ui-gotchas.md` → "List cards stay" |
 | Editor formatting (`src/note/content.js` `ALLOWED` / `RICH`) | A new tag or look also goes into store.js `CARD_TAGS` / `cardLook` and `src/list/cards.js` `runCss` (`store.test.js` fails until it does). | `feature-map.md` → "A card's words" |
@@ -119,7 +119,7 @@ the topic file the task needs:
 ## Every update (checklist)
 Done = every step, in order. `release.test.js` fails until steps 1–4 agree.
 1. Raise the version in `package.json` (third digit).
-2. `src/news.js`: this version's entry at the top (its changes, or `[]`), by the rules below. `src/about.js`: set `LAST_UPDATED`,
+2. `src/news.js`: this version's entry at the top (`items`, `other`, `fixes`; often only `items: []`), by the rules below. `src/about.js`: set `LAST_UPDATED`,
    and keep the in-app feature list (`FEATURES`) in step with any feature you add or change: one or two short sentences
    per item. The app shows no version history (only What's new for the versions just installed): it is in the changelog.
 3. `CHANGELOG.md`: the new entry at the top (a one-line summary, then the details). It keeps only the two newest
@@ -132,19 +132,25 @@ Done = every step, in order. `release.test.js` fails until steps 1–4 agree.
    (`build-and-release.md` → "Build errors").
 
 ## What's new (what people read after an update)
-`src/news.js` is for the people who use CosmoNotes. After an update the app shows one list: every change since the
-version they had, newest first, with no version numbers, then the fixes under "Bug fixes:". The GitHub release page
-shows the version's own lines. `CHANGELOG.md` stays the technical record. Write the lines last, and read them as someone
-who has never seen the code. `texts.test.js` catches what a test can; the rest is on you.
-- **One dot per change people will notice.** All of a change's details go in its dot: a new install screen is one dot,
-  not four ("shows a window", "opens again", "shows the size"). Three new things are three dots, biggest first.
-- **A sentence or two, at most 150 characters.** Say what changed. Add a second sentence only for a fact the first one
-  lacks, such as what it means for them, never one that repeats it in other words ("Your notes, your way."). Small
-  details and side effects stay in the changelog.
-- **Fixes go in `fixes`**, one sentence each, at most 90 characters, saying what works now: "Pinning a note over Teams
-  works again." The app numbers them under "Bug fixes:" (one fix: "Fixed a bug"), so write neither a heading nor "Fixed".
-- **Nothing to see** (tests, docs, tidy-ups, things only the owner sees): `items: []`. The pop-up skips the version and
-  the release page says "Small changes behind the scenes."
+`src/news.js` is for the people who use CosmoNotes. After an update the app shows every change since the version they
+had, newest first, with no version numbers, in three parts: the big new features as a list, then two folds that start
+closed, "Other updates" (called "Small updates" when there are no big features) and "Bug fixes". The GitHub release page shows the version's own lines the same way.
+`CHANGELOG.md` stays the technical record. Write the lines last, and read them as someone who has never seen the code.
+`texts.test.js` catches what a test can; the rest is on you.
+- **`items` is only for big new features** (the owner's wish): something people would go looking for or tell a friend
+  about, a new kind of thing the app can do. Reminders with no note is one. Most versions have none: `items: []`. At most
+  three, biggest first. When in doubt, it goes in `other`.
+- **`other` is every smaller change people will notice:** a new right-click, a new button, a menu in a new order, a new
+  detail of a big feature ("Done reminders wait under Past 30 days"). Pausing a GIF from its right-click is `other`.
+- **`fixes` is what works now that didn't**, one sentence each, at most 90 characters: "Pinning a note over Teams works
+  again." The fold is called "Bug fixes" (one fix: "Fixed a bug"), so write neither a heading nor "Fixed".
+- **One dot per change.** All of a change's details go in its dot: a new install screen is one dot, not four ("shows a
+  window", "opens again", "shows the size"). A big feature gets one dot in `items`; its smaller parts go in `other`.
+- **A sentence or two, at most 150 characters** (`items` and `other`). Say what changed. Add a second sentence only for a
+  fact the first one lacks, such as where to find it, never one that repeats it in other words ("Your notes, your way.").
+  Small details and side effects stay in the changelog.
+- **Nothing to see** (tests, docs, tidy-ups, things only the owner sees): `items: []` and no `other` or `fixes`. The
+  pop-up skips the version and the release page says "Small changes behind the scenes."
 - **Describe what they see**, in the app's own names: "Reminders can repeat every weekday." "You" is fine. Never say how
   it was done.
 - **State it plainly.** Use is, has and can, not "features", "offers" or "serves as". Contrast only with what they had
@@ -153,8 +159,10 @@ who has never seen the code. `texts.test.js` catches what a test can; the rest i
 - **Leave out these words:** version numbers; bug, fix, issue, crash, error, improved, enhanced, various, minor, tweaks,
   performance, under the hood, etc., and more, users; seamless, effortless, streamlined, intuitive, powerful, awesome,
   finally, experience; file, code and setting names.
-- **Each dot stands alone.** Skipped versions are merged into one list, so no "also", "too" or "this version".
-- **Good:** "Installing an update now shows its progress, instead of CosmoNotes just closing. It opens again when done."
+- **Each dot stands alone.** Skipped versions are merged into one list per part, so no "also", "too" or "this version".
+- **Good:** `items`: "A reminder can stand on its own, with no note. Click the clock by New note." `other`: "Right-click
+  a GIF in a note to pause it."
+  **Not:** "Right-click a GIF in a note to pause it." in `items`. It is handy, but nobody updates for it.
   **Not:** "Installing an update shows a small window with its progress." + "CosmoNotes opens again by itself and shows
   what's new." + "Downloading an update shows its size." That is one change in three dots, and the last one is fluff.
   **Not:** "Updating is now seamless: a smoother, faster experience!" It is hype with no fact in it.

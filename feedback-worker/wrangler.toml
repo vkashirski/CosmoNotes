@@ -6,7 +6,7 @@ compatibility_date = "2026-11-01"
 [vars]
 REPO = "vkashirski/CosmoNotesFeedback"
 OPEN = "yes"
-PER_IP_DAY = "5"
+PER_IP_HOUR = "10"
 PER_DAY = "50"
 BITS = "18"
 

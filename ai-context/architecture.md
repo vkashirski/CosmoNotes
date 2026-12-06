@@ -24,7 +24,8 @@ no loose `store` / `listWin` / `quitting` / `listUnlockedAll` is left.
   Quit; also "Panic: hide all notes" while the panic button is on, "Reopen notes" while the panic closed some,
   "Update to X…" while a newer version is known, "Downloading / Installing the update…" while it runs.
   Closing every window keeps the app running in the tray. Single instance: launching again brings the
-  notes up (without unrolling) and shows the list. Clicking the tray icon and launching again also reopen what the
+  notes up (without unrolling) and shows the list; launching with `--new-note` (1.4.54: the taskbar button's right-click
+  menu → New note, `setJumpList` in main/tray.js) only makes a new note, also as a first start (instead of the list). Clicking the tray icon and launching again also reopen what the
   panic button closed (`comeBack`, main/tray.js).
 - **IPC** (see `preload.js` for the renderer side):
   - note window: `note:get`, `note:update`, `note:update-sync` (used on unload), `note:dates`,
@@ -44,7 +45,8 @@ no loose `store` / `listWin` / `quitting` / `listUnlockedAll` is left.
     `backups:list`, `backups:now`, `backups:restore`, `backups:open-folder`, `data:open-folder`, `app:locale` (both windows: the PC's region format for a typed reminder date), `stt:status`, `stt:use`,
     `stt:download`, `stt:download-cancel`, `stt:remove`, `stt:test` (Settings → Voice to text), `update:status`,
     `update:check`, `update:install`, `update:cancel`, `update:open-page` (Settings → About, below),
-    `list:remind-get`, `list:remind-set` (a note's reminders, below)
+    `list:remind-get`, `list:remind-set` (a note's reminders, below), `solo:get`, `solo:set`, `solo:act`, `solo:remove`,
+    `solo:lock` (1.4.55: reminders of their own)
   - main → windows: `notes:changed` (list reloads), `settings:changed` (`{spellCheck, hasPassword, lockKind,
     lockLen}`), `note:look` (a note's colour/font/lock/rolled changed from outside), `note:lock-now` (note became
     locked from the list: the window saves, then calls `note:relock` and hides), `note:win-state` (`{maximized}`), `list:nav` (mouse back/forward
@@ -53,6 +55,8 @@ no loose `store` / `listWin` / `quitting` / `listUnlockedAll` is left.
     update's status, to the list), `update:show` (go to Settings → About's updates: the tray's line), `remind:ring` (reminders
     that just went off, to their note window: it plays the sound)
   - the voice-to-text engine window talks only `engine:msg`, both ways (`src/engine/preload.js`)
+  - the reminders' pop-up (1.4.55, src/ring.html): `ring:get`, `ring:act`, `ring:unlock`, `ring:size` (send); main → it:
+    `ring:list`
   - `note:ctx` (main → note: the text's right-click lines, by id) / `note:ctx-act` (the one picked), `win:touch`
     (any window: pressed, comes up)
   - **No native message boxes.** The list window asks every question with its own app-styled `modal()`
@@ -230,16 +234,18 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   `--update-failed=<version>`, and that start shows Settings → About ("Couldn't start the update", the page). No answer
   in 15 s: it leaves anyway. Never run the installer before the store is flushed.
 - **At start** `cleanup` deletes `CosmoNotes-Setup-*.exe(.part)` from the temp folder (one still running stays).
-- **What's new** (1.4.49): `src/news.js` (`NEWS`, newest first, each `items` (or `[]`) and `fixes`; `since`, `changes`, `latest`), loaded by the list. main.js calls
+- **What's new** (1.4.49): `src/news.js` (`NEWS`, newest first, each `items` (the big features only, often `[]`), and
+  optional `other` and `fixes`; `since`, `changes`, `lines`), loaded by the list. main.js calls
   `markVersion` before the first run is marked done: `newsFrom(settings, version)` is `settings.seenVersion` (or 1.4.48
   for an install that ran before but has none) when this version is newer, else null (a first install, the same one,
   an older one); then `seenVersion` = this version is saved. `startUpdates` calls `showNews(from)` 2.5 s later (not
   after a refused start): the list opens and gets `update:news` `{ from, to }`; list/settings-menus.js `showNews` puts
-  every change of the versions after `from` (`changes`) in a pop-up as one list with no version numbers (1.4.52, the
-  owner's wish), then all their `fixes` under "Bug fixes:" numbered (one: "Fixed a bug", `newsFixes`); nothing to see
-  (`items: []`): no pop-up. About → What's new (`#newsRow`) shows the newest version with something to see (`latest`).
-  The release page's notes are the version's own lines, or "Small changes behind the scenes." (`build/release-notes.js`).
-  How to write them: CLAUDE.md → "What's new".
+  every change of the versions after `from` (`changes`) in a pop-up with no version numbers (1.4.52, the owner's wish):
+  the `items` as a list, then two `<details class="fold">` that start closed (1.4.57, the owner's wish): "Other updates"
+  (`.nother`; "Small updates" when there is no big feature) and "Bug fixes" numbered (`.nfix`; one: "Fixed a bug"; `newsFold`). Nothing in any of the three: no pop-up.
+  It only shows up by itself: About has no What's new row (1.4.59, the owner's wish). The release page's notes
+  are the version's own lines in the same three parts (GitHub `<details>`), or "Small changes behind the scenes."
+  (`build/release-notes.js`). How to write them: CLAUDE.md → "What's new".
 - **Network**: like the model download, only main goes online, only to github.com (and the download host it redirects
   to). Nothing about notes or the PC is sent: two plain GETs.
 
@@ -273,6 +279,21 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
 - **Secrets**: `note.remindMsg` is in `SECRET` and crypt.js `SECRET_FIELDS` (one `blank()` for the store's writes and the
   backups): sealed with a locked note, `{}` while sealed, `null` in a hidden window, never in `list:get` (only `list:remind-get`,
   which refuses a note `hiddenInList`). `note.reminders` stays plain: main needs the times before the PIN.
+- **Reminders of their own** (1.4.55, the owner's wish: no note). `S.store.solos` (reminders.json, data-model.md). The same
+  clock (`arm` / `check`: `REMIND.soloDue`; `pruneSolos` drops past ones after 30 days) rings them in **the pop-up**
+  (main/ring-window.js, `showRing`): one window for all that ring, top-right of the monitor with the mouse, `showInactive`,
+  `screen-saver` on-top (`enforcePinned` calls `ring.lift()` after the pinned notes; `win:touch` lifts it too), its taskbar
+  button flashing, as tall as its cards (`ring:size`). Only Snooze / Done end it (closing it by hand while one rings is
+  refused; quitting isn't). Its sounds go once (`take`). Done: `REMIND.soloDone` (a repeat waits; a one-off is past).
+  - What a window sees is `REMIND.soloSeen(r, open)`: never `enc`; a locked one's message only when `open`. The list:
+    `list:get` `solos` (never a surprise; `open` = Unlock all). `solo:get` gives one to change: a locked one needs Unlock
+    all or the PIN (`{ error: 'pin' }`), which allows one change (`listMay`). Changing, deleting or unlocking a locked one
+    needs it (`mayChange`); Snooze / Done never do. The pop-up: `open` = the PIN typed in it (`ring:unlock`, `win.revealed`).
+  - A surprise never leaves main until it goes off: not in `list:get`, not in what `solo:set` answers, refused by
+    `solo:get` / `solo:remove` / `solo:lock`, untouched by `solo:set`.
+  - Locked: crypt.js `soloSealer` seals the message alone (`SOLO_AAD`) while encryption is on; `openAll`, `syncSeals`
+    (file and backups: `sealSoloBackups`) and turning encryption off cover them like notes. Lock needs a PIN set
+    (`hasPin`; the list's panel asks for one first: `ensurePin`).
 
 ## Which window is on top
 
@@ -377,8 +398,8 @@ Setup and the relay's settings: `feedback-worker/README.md`.
   the free plan has 10 ms of CPU per request. In main each picture is a file in `feedback-pics/` (`addPicture`); drafts
   hold its id and a small copy (`thumb`), so drafts stay small and nothing big crosses IPC while typing. A GIF up to
   8 MB stays as it is (plays); the list makes its small first frame (`preview`), since main can't read GIFs.
-- **The relay's other guards:** `OPEN` (off switch: the app says "closed for now"), body and field limits, 5 a day per
-  IP (kept as a hash) and 50 a day in all (KV), `@names` / `#numbers` tamed. A report GitHub refused isn't counted. Its
+- **The relay's other guards:** `OPEN` (off switch: the app says "closed for now"), body and field limits, 10 an hour
+  per IP (`PER_IP_HOUR`, by the clock hour in UTC; kept as a hash) and 50 a day in all (KV), `@names` / `#numbers` tamed. A report GitHub refused isn't counted. Its
   GitHub token is a Cloudflare secret; it never is in the app.
 - **Choose first:** the section opens on two choices; picking one opens its form, with no switching inside it (the
   owner's wish). ← Back by the title, or Feedback in the sidebar again (a capture listener: it runs before

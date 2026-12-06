@@ -277,28 +277,36 @@ const path = require('path');
   assert.equal(await ui.count('#foldVersions'), 0, 'no Version history fold');
   assert.ok(await ui.count('#features .fgroup') >= 8, 'the feature list is there');
   // ---- 1.4.49: What's new (src/news.js; main's side: updates.test.js). This app is 1.0.0: no lines, no row
-  assert.ok(!(await ui.visible('#newsRow')), 'no lines for this version: no What’s new row');
-  // after an update: every change since, one list, no version numbers; then the fixes ("Bug fixes:" numbered; one:
-  // "Fixed a bug"); a version with nothing to see adds nothing
+  assert.equal(await ui.count('#newsRow, #btnNews'), 0, 'About has no What’s new row: it only shows up by itself (1.4.59)');
+  // after an update: every change since, no version numbers: the big features as a list, then two closed folds,
+  // "Other updates" and "Bug fixes" (numbered; one: "Fixed a bug"); a version with nothing to see adds nothing
   await page.evaluate(() => window.COSMO_NEWS.NEWS.unshift(
     { v: '9.0.3', items: [] },
     { v: '9.0.2', items: ['Notes can be pink.'], fixes: ['Pinning works again.'] },
-    { v: '9.0.1', items: ['Reminders can repeat.'], fixes: ['Sizes stay as you set them.'] }));
+    { v: '9.0.1', items: ['Reminders can repeat.'], other: ['Cards are rounder.'], fixes: ['Sizes stay as you set them.'] }));
   require('../main/ipc-update').showNews('9.0.0', '9.0.3');
   await ui.settle(100);
   assert.equal(await ui.modalTitle(), 'What’s new', 'after an update it opens by itself');
   assert.equal(await ui.text('#mText'), 'CosmoNotes has been updated.');
-  assert.deepEqual(await page.$$eval('#mInputs .news ul li', (xs) => xs.map((x) => x.textContent)), ['Notes can be pink.', 'Reminders can repeat.'], 'skipped versions: one list, newest first');
+  assert.deepEqual(await page.$$eval('#mInputs .news > .fgroup li', (xs) => xs.map((x) => x.textContent)), ['Notes can be pink.', 'Reminders can repeat.'], 'skipped versions: one list, newest first');
   assert.equal(await ui.count('#mInputs .news h5'), 0, 'no version headings');
   assert.ok(!/\d+\.\d+\.\d+/.test(await ui.text('#mbox')), 'no version numbers');
-  assert.equal(await ui.text('#mInputs .news .nfix h6'), 'Bug fixes:', 'the fixes last');
+  assert.deepEqual(await page.$$eval('#mInputs .news details', (xs) => xs.map((x) => [x.className, x.querySelector('summary').textContent, x.open])),
+    [['fold nother', 'Other updates', false], ['fold nfix', 'Bug fixes', false]], 'then Other updates and Bug fixes, folded');
   assert.equal(await ui.count('#mInputs .news .nfix ol li'), 2, 'numbered');
   assert.equal(await ui.visible('#mCancel'), false, 'only Got it');
   await ui.modalOk();
   require('../main/ipc-update').showNews('9.0.1', '9.0.2');
   await ui.settle(100);
-  assert.equal(await ui.text('#mInputs .news .nfix h6'), 'Fixed a bug', 'one fix: no number');
+  assert.equal(await ui.text('#mInputs .news .nfix summary'), 'Fixed a bug', 'one fix: no number');
+  assert.equal(await ui.count('#mInputs .news .nother'), 0, 'no other changes: no Other updates fold');
   assert.equal(await ui.count('#mInputs .news .nfix ol'), 0);
+  await ui.modalOk();
+  await page.evaluate(() => window.COSMO_NEWS.NEWS.unshift({ v: '9.0.4', items: [], other: ['Cards are rounder.'] }));
+  require('../main/ipc-update').showNews('9.0.3', '9.0.4');
+  await ui.settle(100);
+  assert.equal(await ui.text('#mInputs .news .nother summary'), 'Small updates', 'no big feature: Small updates');
+  await page.evaluate(() => window.COSMO_NEWS.NEWS.shift());
   await ui.modalOk();
   require('../main/ipc-update').showNews('9.0.2', '9.0.3');
   await ui.settle(100);

@@ -400,6 +400,70 @@
     $('#remSheet').hidden = false;
   }
   function closeRemindSheet() { $('#remSheet').hidden = true; $('#remHere').innerHTML = ''; }
+
+  // 1.4.55 (the owner's wish): a reminder of its own (no note), in the same pop-up: new (the clock by New note, right-click
+  // on the list) or one of them (its card). The panel without the note's rows, with Lock; a locked one opens only with the
+  // PIN (or after Unlock all). Main saves it (main/reminders.js solo:*)
+  async function openSoloSheet(r) {
+    const UI = window.COSMO_REMIND_UI;
+    if (!UI) return;
+    let item = null;
+    if (r) {
+      let res = await S.solo.get(r.id);
+      if (res && res.error === 'pin') {
+        res = null;
+        const ok = await askPassword('Open reminder?', 'Type your password to see and change this locked reminder.', 'Open', async (pw) => {
+          const x = await S.solo.get(r.id, pw);
+          if (x && x.item) res = x;
+          return { ok: !!res };
+        });
+        if (!ok) return;
+      }
+      if (!res || !res.item) { toast('That reminder is gone'); return; }
+      item = res.item;
+    }
+    const ed = UI.editor({
+      reminders: item ? [item] : [],
+      msgs: item && item.msg ? { [item.id]: item.msg } : {},
+      solo: true, // no hiding, no Unlock to dismiss; Lock instead; one at a time
+      settings: V.state.settings,
+      start: item ? 'mine' : 'new',
+      ensurePin: () => ensurePassword(), // Lock ticked with no PIN yet: choose one first
+      close: closeRemindSheet,
+      done: (text) => toast(text),
+      save: async (list, msgs) => {
+        if (item && !list.some((x) => x.id === item.id)) { // the panel's Delete
+          const ok = await S.solo.remove(item.id);
+          return ok === true ? { reminders: [], msgs: {} } : null;
+        }
+        const res = await S.solo.set(list.map((x) => ({ id: x.id, start: x.start, repeat: x.repeat, sound: x.sound, surprise: !!x.surprise, locked: !!x.locked, msg: msgs[x.id] || '' })));
+        if (!res) return null;
+        return { reminders: res.items, msgs: Object.fromEntries(res.items.filter((x) => x.msg).map((x) => [x.id, x.msg])) };
+      },
+    });
+    $('#remSheet .rbox').style.setProperty('--rm-h', `${ed.height}px`);
+    $('#remHere').replaceChildren(ed.el);
+    $('#remSheet').hidden = false;
+  }
+  // its card's menu: Delete (a locked one asks for the PIN), Lock / Remove lock
+  async function deleteSolo(r, skipAsk) {
+    if (!r.locked || V.state.settings.unlockedAll) {
+      if (!skipAsk && !(await modal({ title: 'Delete this reminder?', text: 'It can’t be brought back, except from a backup.', okLabel: 'Delete', danger: true, icon: ICON.trash }))) return;
+      const ok = await S.solo.remove(r.id);
+      if (ok === true) { toast('Reminder deleted'); return; }
+    }
+    const done = await askPassword('Delete this reminder?', 'Type your password to delete this locked reminder.', 'Delete', async (pw) => ({ ok: (await S.solo.remove(r.id, pw)) === true }));
+    if (done) toast('Reminder deleted');
+  }
+  async function lockSolo(r) {
+    if (!(await ensurePassword())) return;
+    const ok = await S.solo.lock(r.id, true);
+    if (ok === true) toast('Reminder locked 🔒');
+  }
+  async function unlockSolo(r) {
+    const done = await askPassword('Remove the lock?', 'Type your password to remove the lock from this reminder.', 'Remove lock', async (pw) => ({ ok: (await S.solo.lock(r.id, false, pw)) === true }));
+    if (done) toast('Lock removed');
+  }
   $('#remSheet').addEventListener('mousedown', (e) => { if (e.target.id === 'remSheet') closeRemindSheet(); });
 
   // 1.4.10: the tags of a note, a group, or several (right-click → Tags…, the selection bar): the src/tags.js editor. Each
@@ -564,5 +628,6 @@
   Object.assign(K, { showSection, trashNote, destroyNote, emptyBin, dissolveGroup, trashGroup, NEW_INPUTS, checkNew, savedLock,
     ensurePassword, paintLockBar, lockNote, unlockNote, lockGroup, unlockGroup, unlockNoteNow, relockNote, unlockGroupNow,
     relockGroup, openGroupView, openPanel, closePanel,
-    paintPanel, showKeyIfNeeded, paintCrypt, clearSettingsSearch, openRemindSheet, closeRemindSheet, openTagSheet, closeTagSheet });
+    paintPanel, showKeyIfNeeded, paintCrypt, clearSettingsSearch, openRemindSheet, closeRemindSheet, openTagSheet, closeTagSheet,
+    openSoloSheet, deleteSolo, lockSolo, unlockSolo });
 })();

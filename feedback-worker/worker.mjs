@@ -12,9 +12,10 @@
 // Changing PUZZLE_SECRET makes every ticket stop working: set it once.
 //
 // Guards, cheapest first: the off switch (OPEN), the body size, the puzzle (the app hashes until it finds a nonce; the relay
-// checks it with one hash), the fields' limits, one use per challenge, then a count per IP and a count for the whole day.
+// checks it with one hash), the fields' limits, one use per challenge, then a count per IP for the hour and a count for the
+// whole day.
 // Settings (Worker → Settings → Variables): GITHUB_TOKEN and PUZZLE_SECRET (secrets), REPO ("owner/name"), OPEN ("yes" /
-// "no"), PER_IP_DAY (5), PER_DAY (50), BITS (18); the KV namespace bound as LIMITS.
+// "no"), PER_IP_HOUR (10), PER_DAY (50), BITS (18); the KV namespace bound as LIMITS.
 //
 // Free plan: 10 ms of CPU per request. So each picture comes in its own request, as plain base64 text (no JSON to parse),
 // and goes on to GitHub as it came: never decoded, only checked (its kind's first bytes, its size, no quote or backslash).
@@ -41,6 +42,8 @@ const json = (o, status = 200) => new Response(JSON.stringify(o), { status, head
 const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 const today = (now) => new Date(now).toISOString().slice(0, 10);
 const untilMidnight = (now) => Math.ceil((Date.parse(today(now) + 'T00:00:00Z') + 864e5 - now) / 1000);
+const thisHour = (now) => new Date(now).toISOString().slice(0, 13); // 2026-12-07T13 (UTC)
+const untilNextHour = (now) => Math.ceil((3600e3 - (now % 3600e3)) / 1000);
 
 // The words the puzzle is tied to: every text field, in this order. The app builds the same string (main/feedback.js).
 export const wordsOf = (r) => JSON.stringify([r.kind, r.title, r.text, r.expected, r.email, r.details, r.version]);
@@ -134,9 +137,9 @@ async function report(request, env, now) {
   await env.LIMITS.put(used, '1', { expirationTtl: 3600 });
   const day = today(now);
   const ip = hex(await sha256(`${env.PUZZLE_SECRET}:${request.headers.get('cf-connecting-ip') || '?'}`)).slice(0, 24);
-  const ipKey = `ip:${day}:${ip}`, dayKey = `day:${day}`;
+  const ipKey = `ip:${thisHour(now)}:${ip}`, dayKey = `day:${day}`;
   const [ipN, dayN] = (await Promise.all([env.LIMITS.get(ipKey), env.LIMITS.get(dayKey)])).map((v) => Number(v) || 0);
-  if (ipN >= num(env.PER_IP_DAY, 5)) return json({ error: 'limit', retryAfter: untilMidnight(now) }, 429);
+  if (ipN >= num(env.PER_IP_HOUR, 10)) return json({ error: 'limit', retryAfter: untilNextHour(now) }, 429);
   if (dayN >= num(env.PER_DAY, 50)) return json({ error: 'busy', retryAfter: untilMidnight(now) }, 429);
   // GitHub: the issue, already showing where its pictures will be; the app sends them next (PUT /picture)
   const id = `${day}-${rand.slice(0, 6).replace(/[^A-Za-z0-9]/g, 'x')}`;
@@ -145,7 +148,7 @@ async function report(request, env, now) {
     const links = paths.map((path) => `https://github.com/${env.REPO}/blob/main/${path}?raw=true`);
     const issue = await github(env, 'POST', '/issues', { title: tame(r.title), body: issueBody(r, links), labels: [KINDS[r.kind]] });
     await Promise.all([
-      env.LIMITS.put(ipKey, String(ipN + 1), { expirationTtl: 172800 }),
+      env.LIMITS.put(ipKey, String(ipN + 1), { expirationTtl: 7200 }),
       env.LIMITS.put(dayKey, String(dayN + 1), { expirationTtl: 172800 }),
     ]);
     const uploads = await Promise.all(paths.map(async (path) => ({ path, ts: now, token: await sign(env.PUZZLE_SECRET, `pic:${path}:${now}`) })));

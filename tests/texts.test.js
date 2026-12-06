@@ -33,6 +33,12 @@ assert.ok(listHtml.includes('Also with the sparkle button, or the CosmoNotes ico
 for (const [f, html] of [['note.html', noteHtml], ['list.html', listHtml]]) {
   assert.ok(html.includes('Mouse can interact with the background') && !html.includes('Mouse plays with the background'), `${f}: the switch’s name`);
 }
+// a switch's name says what turning it on does, so it starts with a verb ("Allow click-through", not "Click-through");
+// "Mouse can interact with the background" is the owner's wording
+for (const m of listHtml.matchAll(/<label class="row toggle"[^>]*>\s*<span><b>([^<]+)<\/b>/g)) {
+  if (m[1] === 'Mouse can interact with the background') continue;
+  assert.ok(/^(Add|Allow|Check|Jump|Keep|Let|Move|Never|Pause|Show|Soften|Start|Turn|Use)\b/.test(m[1]), `a switch in Settings starts with a verb: "${m[1]}"`);
+}
 assert.ok(listHtml.indexOf('<b>Let reminders hide notes</b>') > 0 && listHtml.indexOf('<b>Let reminders hide notes</b>') < listHtml.indexOf('<b>Show hidden notes</b>'), 'Reminders: Let reminders hide notes, then Show hidden notes');
 
 // ---- What's new: what people who use the app read after an update (CLAUDE.md → "What's new")
@@ -43,7 +49,8 @@ const CODE = /`|\w\.(js|css|html|json|md)\b|\(\)|=>|_|\b(ipc|api|renderer|main p
 const CAMEL = /\b[a-z]+[A-Z]\w*/; // seenVersion, showNews…
 for (const e of nbox.window.COSMO_NEWS.NEWS) {
   const fixes = e.fixes || [];
-  const lines = [...e.items, ...fixes]; // one per change; nothing to see: items [] (the pop-up skips it)
+  const lines = [...e.items, ...(e.other || []), ...fixes]; // one per change; nothing to see: all empty (the pop-up skips it)
+  assert.ok(e.items.length <= 3, `What's new ${e.v}: at most three big features (the rest go in other)`);
   assert.equal(new Set(lines).size, lines.length, `What's new ${e.v}: no line twice`);
   for (const it of lines) {
     const say = `What's new ${e.v}: "${it}"`;
@@ -52,7 +59,7 @@ for (const e of nbox.window.COSMO_NEWS.NEWS) {
     assert.ok(/^[A-Z]/.test(it) && /[^.]\.$/.test(it), `${say}: a capital letter first, a full stop at the end`);
     assert.ok((it.match(/[.?]\s/g) || []).length <= (fix ? 0 : 1), `${say} is ${fix ? 'one sentence' : 'a sentence or two'}`);
     assert.ok(!/^(also|too)\b|\b(also|too|this version)[.,]?$/i.test(it), `${say} stands alone (versions are merged into one list)`);
-    assert.ok(!/behind the scenes/i.test(it), `${say}: nothing to see is items: [] (the pop-up skips it)`);
+    assert.ok(!/behind the scenes/i.test(it), `${say}: nothing to see is no lines (the pop-up skips it)`);
     assert.ok(!/!/.test(it), `${say} has no "!"`);
     assert.ok(!/[\u2013\u2014]| -- /.test(it), `${say} has no dash`);
     assert.ok(!/\bnot (just|only|merely)\b/i.test(it), `${say}: no contrast with something nobody said ("not just X")`);

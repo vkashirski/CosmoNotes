@@ -18,15 +18,22 @@
 // - A locked note its lock hides: nothing of it changes (1.3.28), except Snooze and Done on a reminder that doesn't ask for
 //   the PIN (`unlock` off: the owner's pick). Its messages are secret (constants.js SECRET): its window gets them only
 //   once unlocked, the list only through list:remind-get, and never for a note hidden in the list.
+// - 1.4.55 (the owner's wish): reminders of their own, with no note (S.store.solos, reminders.json). The same clock rings
+//   them; they go off in one small pop-up (main/ring-window.js) with Snooze / Done, and live in the list's Reminders view.
+//   Done makes a one-off past (Past 30 days in the list, then it goes: src/reminders.js soloDone). A surprise never leaves
+//   main until it goes off. A locked one keeps its message behind the PIN (sealed on disk by crypt.js): the list gets it
+//   after Unlock all, or once for one change after the PIN (solo:get); the pop-up after the PIN is typed in it. Snooze and
+//   Done never need the PIN; changing, deleting or unlocking one does.
 const { ipcMain, powerMonitor, screen } = require('electron');
 const REMIND = require('../src/reminders');
 const { DEFAULT_H, DEFAULT_W } = require('./constants');
-const { isLocked, viewOf } = require('./locks');
+const { checkPassword, isLocked, viewOf } = require('./locks');
 const { notifyList } = require('./list-notify');
 const { applyState, raised } = require('./note-state');
 const { senderNote } = require('./ipc-common');
 const { hiddenInList, pushLook } = require('./list-visibility');
 const { closeNoteWindow, openNoteWindow, unrollWin } = require('./note-window');
+const ring = require('./ring-window');
 const { S, wins } = require('./state');
 
 let timer = null;
@@ -39,6 +46,7 @@ function arm() {
   timer = null;
   let next = Infinity;
   for (const n of live()) for (const r of n.reminders) next = Math.min(next, REMIND.dueAt(r));
+  for (const r of S.store.solos) next = Math.min(next, REMIND.soloDue(r)); // 1.4.55
   if (!Number.isFinite(next)) return;
   timer = setTimeout(() => check(), Math.min(60e3, Math.max(50, next - Date.now())));
 }
@@ -55,6 +63,16 @@ function check(now = Date.now()) {
     S.store.update(n.id, { reminders: list });
     popUp(S.store.get(n.id), rang);
   }
+  // 1.4.55: reminders of their own go off in the pop-up; past ones older than 30 days go
+  const rang = [];
+  S.store.solos = S.store.solos.map((r) => {
+    if (REMIND.soloDue(r) > now) return r;
+    rang.push(r.id);
+    return REMIND.ring(r, now);
+  });
+  if (rang.length) S.store.saveSolos();
+  S.store.pruneSolos(now);
+  if (rang.length) showRing(rang);
   notifyList();
   arm();
 }
@@ -146,6 +164,64 @@ function act(n, id, what, mins) {
   return true;
 }
 
+// ------------------------------------------------------------------ 1.4.55: reminders of their own
+// what the pop-up shows: every one that rings, the soonest first (a locked one's message once the PIN was typed in it)
+function showRing(ids = []) {
+  const w = ring.ringWin();
+  const open = !!(w && w.revealed);
+  const items = S.store.solos.filter((r) => r.firing).sort((a, b) => (a.firedAt || 0) - (b.firedAt || 0)).map((r) => REMIND.soloSeen(r, open));
+  const st = S.store.settings;
+  ring.show({ items, settings: { remindSound: st.remindSound, remindVolume: st.remindVolume, lockKind: st.lockKind || 'pin' } }, ids);
+}
+// after any change: the clock, the pop-up, the list
+function solosChanged() {
+  arm();
+  showRing();
+  notifyList();
+}
+// ones the list may change once (after the PIN, solo:get): a locked one isn't changed, deleted or unlocked without it
+const listMay = new Set();
+const mayChange = (r) => !r.locked || (!r.enc && (S.listUnlockedAll || listMay.has(r.id)));
+const hasPin = () => !!S.store.settings.lock;
+// what the list's panel sends: [{ id, start, repeat, sound, surprise, locked, msg }]. One whose time and repeat are as
+// they were keeps its state (ringing, how often it went off); a new time starts again (and a past one is a reminder again)
+function setSolos(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list.slice(0, 50) : []) {
+    if (!x || typeof x !== 'object') continue;
+    const was = S.store.solo(String(x.id));
+    if (was && (was.surprise || !mayChange(was))) continue; // a surprise never came out of main; a locked one needs the PIN
+    const c = REMIND.cleanSolo({ id: was ? was.id : REMIND.newId(), start: x.start, at: x.start, repeat: x.repeat, sound: x.sound, surprise: x.surprise,
+      msg: x.msg, locked: !!x.locked && hasPin(), createdAt: was ? was.createdAt : Date.now() });
+    if (!c) continue;
+    let r;
+    if (was && !was.doneAt && was.start === c.start && JSON.stringify(was.repeat) === JSON.stringify(c.repeat)) {
+      r = { ...was, sound: c.sound, surprise: c.surprise && !was.firing, msg: c.msg, locked: c.locked };
+    } else r = { ...c, at: REMIND.firstAt(c) };
+    const saved = S.store.putSolo(r);
+    if (saved) out.push(saved);
+    if (was) listMay.delete(was.id);
+  }
+  solosChanged();
+  check(); // one picked for a time that has passed goes off now
+  return out;
+}
+// Snooze (mins) or Done on one that rings (the pop-up, the list); Done on one that waits (the list): a repeat skips this
+// time, a one-off becomes past
+function actSolo(id, what, mins) {
+  const r = S.store.solo(String(id));
+  if (!r || r.doneAt || r.surprise) return false;
+  const now = Date.now();
+  let next = null;
+  if (what === 'snooze' && r.firing) next = REMIND.snooze(r, mins, now);
+  else if (what === 'done') next = r.firing ? REMIND.soloDone(r, now) : r.repeat && r.at !== null ? { ...REMIND.ring(r, now), firing: false, firedAt: null, late: false } : REMIND.soloDone(r, now);
+  if (!next) return false;
+  S.store.putSolo(next);
+  solosChanged();
+  return true;
+}
+const seen = (r) => REMIND.soloSeen(r, S.listUnlockedAll || listMay.has(r.id));
+
 function registerRemindIpc() {
   // the note's own window: a note its lock hides can't be changed from it
   ipcMain.handle('remind:set', (e, list, msgs) => {
@@ -176,6 +252,69 @@ function registerRemindIpc() {
     const shown = REMIND.shown(cur.reminders);
     return { reminders: shown, msgs: REMIND.cleanMsgs(cur.remindMsg, shown), locked: isLocked(cur) };
   });
+
+  // ---- 1.4.55: reminders of their own, from the list (its panel, a card's menu). Never a surprise.
+  // one, to change it: a locked one only after Unlock all, or with the PIN ({ error: 'pin' } asks for it); that opens it
+  // for one change
+  ipcMain.handle('solo:get', async (e, id, pw) => {
+    const r = S.store.solo(String(id));
+    if (!r || r.surprise) return null;
+    if (r.locked && !(S.listUnlockedAll && !r.enc)) {
+      if (typeof pw !== 'string' || !pw) return { error: 'pin' };
+      if (!(await checkPassword(pw))) return { error: 'pin', wrong: true };
+      const cur = S.store.solo(r.id); // (the PIN opened it: crypt.js openAll)
+      if (!cur || cur.enc) return { error: 'pin', wrong: true };
+      listMay.add(cur.id);
+      notifyList();
+    }
+    return { item: seen(S.store.solo(r.id)) };
+  });
+  ipcMain.handle('solo:set', (e, list) => ({ items: setSolos(list).filter((r) => !r.surprise).map(seen) })); // (a surprise stays here)
+  ipcMain.handle('solo:act', (e, id, what, mins) => actSolo(id, what, mins));
+  // delete one: a locked one with the PIN (or after Unlock all / solo:get)
+  ipcMain.handle('solo:remove', async (e, id, pw) => {
+    const r = S.store.solo(String(id));
+    if (!r || r.surprise) return false;
+    if (!mayChange(r) && !(typeof pw === 'string' && pw && (await checkPassword(pw)))) return { error: 'pin' };
+    listMay.delete(r.id);
+    S.store.removeSolo(r.id);
+    solosChanged();
+    return true;
+  });
+  // lock one (a PIN must be set first: the list asks for one), or remove its lock (with the PIN)
+  ipcMain.handle('solo:lock', async (e, id, on, pw) => {
+    const r = S.store.solo(String(id));
+    if (!r || r.surprise) return false;
+    if (on) {
+      if (!hasPin()) return { error: 'nopin' };
+      S.store.putSolo({ ...r, locked: true });
+    } else {
+      if (!r.locked) return true;
+      if (!(typeof pw === 'string' && pw && (await checkPassword(pw))) && !mayChange(r)) return { error: 'pin' };
+      const cur = S.store.solo(r.id);
+      if (cur.enc) return { error: 'pin' }; // still sealed: never written open without its message
+      S.store.putSolo({ ...cur, locked: false });
+      listMay.delete(r.id);
+    }
+    solosChanged();
+    return true;
+  });
+  // ---- the pop-up (main/ring-window.js)
+  ipcMain.handle('ring:get', () => ring.take());
+  ipcMain.handle('ring:act', (e, id, what, mins) => {
+    const r = S.store.solo(String(id));
+    return !!r && r.firing && actSolo(r.id, what, mins);
+  });
+  // the PIN typed in the pop-up: its locked ones show their messages (while it is open)
+  ipcMain.handle('ring:unlock', async (e, pw) => {
+    const w = ring.ringWin();
+    if (!w || typeof pw !== 'string' || !pw || !(await checkPassword(pw))) return false;
+    w.revealed = true;
+    showRing();
+    notifyList(); // (the PIN opened what was sealed)
+    return true;
+  });
+  ipcMain.on('ring:size', (e, h) => ring.fit(h));
 }
 
 // at start: what went off while CosmoNotes was closed rings now; what was still ringing when it quit comes back quietly
@@ -184,10 +323,11 @@ function startReminders() {
   // now, as missed (store.js restore is the one way back, so no caller can forget it)
   S.store.onRestored = () => arm();
   for (const n of live()) if (REMIND.ringing(n.reminders).length) popUp(n, [], { quiet: true });
+  if (S.store.solos.some((r) => r.firing)) showRing(); // 1.4.55: still ringing when it quit: the pop-up, quietly
   check();
   if (powerMonitor && typeof powerMonitor.on === 'function') {
     powerMonitor.on('resume', () => check());
     powerMonitor.on('unlock-screen', () => check());
   }
 }
-module.exports = { arm, check, popUp, registerRemindIpc, setReminders, startReminders };
+module.exports = { actSolo, arm, check, popUp, registerRemindIpc, setReminders, setSolos, startReminders };

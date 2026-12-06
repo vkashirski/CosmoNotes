@@ -1,5 +1,6 @@
 'use strict';
 const { BrowserWindow, clipboard, ipcMain, nativeImage, net, shell, dialog } = require('electron');
+const crypto = require('crypto');
 const fs = require('fs');
 const { ATT_EXT } = require('./constants');
 const { attachmentBytes, mimeOf, openableCopy } = require('./crypt');
@@ -79,14 +80,35 @@ function registerFileIpc() {
       return buf.length && buf.length <= PIC_MAX ? buf : null;
     } catch { return null; }
   });
-  ipcMain.handle('clip:image', (e, png) => {
+  ipcMain.handle('clip:image', (e, png, gif) => {
     if (!(png instanceof Uint8Array) || !png.length || png.length > PIC_MAX) return false;
     const img = nativeImage.createFromBuffer(Buffer.from(png));
     if (img.isEmpty()) return false;
     clipboard.writeImage(img);
+    clipGif = isGif(gif) ? { bytes: Buffer.from(gif), mark: markOf(img) } : null;
     return true;
+  });
+  // 1.4.54: Copy image on a GIF. The clipboard holds pictures only as still images (Electron 39 can't put the file itself
+  // there), so other apps get its first frame; main keeps the GIF, and a note it is pasted into gets that (the note asks
+  // when the clipboard holds just one PNG) while the clipboard still holds the same picture.
+  ipcMain.handle('clip:gif', (e) => {
+    const { win, note } = senderNote(e);
+    if (!clipGif || !note || (isLocked(note) && !win.revealed)) return null;
+    const now = clipboard.readImage();
+    if (!now || now.isEmpty() || markOf(now) !== clipGif.mark) { clipGif = null; return null; } // something else copied since
+    return clipGif.bytes;
   });
 }
 const PIC_MAX = 200 * 1024 * 1024;
+let clipGif = null; // the GIF of the picture main last put on the clipboard: { bytes, mark }
+const isGif = (b) => b instanceof Uint8Array && b.length > 4 && b.length <= PIC_MAX && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38;
+// a picture's size and pixels, to know it again. Read back from the clipboard, a see-through pixel's colour may differ
+// (Windows keeps pre-multiplied colours): see-through counts as see-through (a GIF's pixels are fully see-through or not)
+function markOf(img) {
+  const { width, height } = img.getSize();
+  const px = Buffer.from(img.toBitmap());
+  for (let i = 0; i + 3 < px.length; i += 4) { if (px[i + 3] < 128) px.writeUInt32LE(0, i); else px[i + 3] = 255; }
+  return `${width}x${height}:${crypto.createHash('sha1').update(px).digest('hex')}`;
+}
 
 module.exports = { registerFileIpc };

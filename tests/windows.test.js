@@ -1,7 +1,8 @@
 'use strict';
 // Note windows, in the main process: the welcome note of a first start, what a window shows (see-through, solid while
 // the mouse is over it, pinned on top, paper colour, rolled up), where a new note opens and that a moved note is
-// remembered, click-through (1.3.34), minimise / maximise, the window title, "Bring notes to front" and a second start,
+// remembered, click-through (1.3.34), minimise / maximise, the window title, "Bring notes to front" and a second start
+// (1.4.54: with --new-note, the taskbar's New note: just a new note),
 // the mouse's back button in the list, closing (X) vs quitting (notes reopen where they were), reopening a closed note (1.3.30),
 // quick clicks on + while slow windows load (1.4.6), the text's right-click Add ▸ (1.4.11), and the window touched last is
 // on top (1.4.18: win:touch, a note's windows outside it in order; pinned notes; the list; the » menu's window on a rolled-up note).
@@ -300,6 +301,18 @@ const app = require('./helpers/app');
     await at(-30, 10); assert.equal(told().length, n0 + 2, 'beside the note, level with its bar: not on it');
     await at(40, 10); await at(40, -20); assert.deepEqual(told().slice(n0), [true, false, true, false], 'above the note: off the bar');
     delete E.__cursor;
+  }
+
+  // ---- 1.4.54: the taskbar button's New note starts CosmoNotes again with --new-note: a new open note, nothing else
+  {
+    const before = app.noteWins().length;
+    const listBefore = !!app.listWin();
+    E.app.emit('second-instance', {}, ['CosmoNotes.exe', '--new-note']);
+    await tick(20);
+    assert.equal(app.noteWins().length, before + 1, 'the taskbar\'s New note: a new note window');
+    assert.equal(!!app.listWin(), listBefore, 'and not the list');
+    const fresh = app.noteWins()[app.noteWins().length - 1];
+    await H['note:close'](ev(fresh));
   }
 
   // ---- the last save when a window goes away, then quitting: open notes stay open for next time

@@ -3,6 +3,10 @@
 // or the selected lines (a nested line: its top-level line, with what is nested in it), never a whole list; Tab / Shift+Tab
 // / Backspace move the same line one level (its tick stays); each is one Undo step, with Redo, and Undo gives the ticks
 // back. Enter at a ticked line's start gives an unticked new line. A drawing cleared and Done goes as one Undo step.
+// Cut and paste of whole lines (1.4.54, src/note/content.js): Cut takes whole lines away with their boxes (a triple-clicked
+// line leaves the next line's tick alone; part of a line, or a line's words without its nested lines: the words only);
+// pasted lines go below a line break inside a line (they went above it), never inside a line (a box in a box), split a
+// line in the middle, replace an empty line; one Undo step each. A nested checklist line copies as a checklist line.
 // (The owner lost 45 ticks to the old Bullets → Checklist: the whole list, ticks off, no Undo.)
 const assert = require('assert');
 
@@ -125,6 +129,89 @@ const assert = require('assert');
     assert.equal(await n(), 1, 'Undo brings it back');
     await pg.keyboard.press('Control+y'); await pg.waitForTimeout(100);
     assert.equal(await n(), 0, 'Redo takes it out again');
+    await pg.close();
+  }
+  // ---- Cut and paste of whole lines (1.4.54, src/note/content.js wholeLines / cutLines / pasteLines)
+  {
+    const clean = (h) => h.replace(/ style="[^"]*"| class=""/g, '');
+    const html = (pg) => pg.evaluate(() => document.getElementById('editor').innerHTML).then(clean);
+    // in the page: P(q, i, o) = [text node, offset] in the i-th q (o: a letter, 'end'); or [element, child index] with e:true
+    const PAGE = () => {
+      window.P = (q, i, o, e) => {
+        const el = document.querySelectorAll('#editor ' + q)[i];
+        if (e) return [el, o];
+        const t = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+        return [t, o === 'end' ? t.length : o];
+      };
+      window.pick = (a, b = a) => { const ed = document.getElementById('editor'); ed.focus(); const r = document.createRange(); r.setStart(...a); r.setEnd(...b); getSelection().removeAllRanges(); getSelection().addRange(r); };
+      window.fire = (type, dt) => { document.getElementById('editor').dispatchEvent(new ClipboardEvent(type, { clipboardData: dt, bubbles: true, cancelable: true })); return dt; };
+    };
+    const open = async (h) => { const pg = await nu.open({ html: h }); await pg.evaluate(PAGE); return pg; };
+    const key = async (pg, k) => { await pg.keyboard.press(k); await pg.waitForTimeout(60); return html(pg); };
+    const L3 = '<ul class="checklist"><li class="done">alpha one</li><li>beta two</li><li class="done">gamma three</li></ul><p>after</p>';
+
+    // the words of a whole line cut: the line goes, box and all; Undo brings it back ticked, Redo takes it again
+    let pg = await open(L3);
+    await pg.evaluate(() => { pick(P('li', 0, 0), P('li', 0, 'end')); fire('cut', new DataTransfer()); });
+    assert.equal(await html(pg), '<ul class="checklist"><li>beta two</li><li class="done">gamma three</li></ul><p>after</p>', 'a whole line cut: no empty box left');
+    assert.equal(await key(pg, 'Control+z'), clean(L3), 'Undo brings the line back, ticked');
+    assert.equal(await key(pg, 'Control+y'), '<ul class="checklist"><li>beta two</li><li class="done">gamma three</li></ul><p>after</p>', 'Redo');
+    // a triple-clicked line (up to the start of the next one): the next line keeps its tick (it lost it)
+    pg = await open(L3);
+    await pg.evaluate(() => { pick(P('li', 1, 0), P('li', 2, 0, true)); fire('cut', new DataTransfer()); });
+    assert.equal(await html(pg), '<ul class="checklist"><li class="done">alpha one</li><li class="done">gamma three</li></ul><p>after</p>', 'triple-click cut: the next line as it was');
+    // two whole lines; the last line of a list takes its list along
+    pg = await open('<p>x</p><ul class="checklist"><li>a</li><li class="done">b</li></ul><p>y</p>');
+    await pg.evaluate(() => { pick(P('li', 0, 0), P('li', 1, 'end')); fire('cut', new DataTransfer()); });
+    assert.equal(await html(pg), '<p>x</p><p>y</p>', 'both lines and their empty list go');
+    // part of a line: just those words; a line's words without the lines nested in it: the line stays for them
+    pg = await open(L3);
+    await pg.evaluate(() => { pick(P('li', 1, 0), P('li', 1, 5)); fire('cut', new DataTransfer()); });
+    assert.equal(await html(pg), '<ul class="checklist"><li class="done">alpha one</li><li>two</li><li class="done">gamma three</li></ul><p>after</p>', 'part of a line: the words');
+    pg = await open('<ul class="checklist"><li>top<ul><li class="done">child</li></ul></li></ul>');
+    await pg.evaluate(() => { pick(P('li', 0, 0), P('li', 0, 'end')); fire('cut', new DataTransfer()); });
+    assert.equal(await html(pg), '<ul class="checklist"><li><br><ul><li class="done">child</li></ul></li></ul>', 'a nested line isn\'t cut with its parent\'s words');
+    // a line nested in a checklist copies as a checklist line (it came out as a bullet)
+    pg = await open('<ul class="checklist"><li>top<ul><li>child</li></ul></li></ul>');
+    assert.match(await pg.evaluate(() => { pick(P('li', 1, 0), P('li', 1, 'end')); return fire('copy', new DataTransfer()).getData('application/x-cosmonotes'); }), /<ul class=\\"checklist\\"><li>child<\/li><\/ul>/);
+
+    // a copied line pasted on a line break inside a line (Shift+Enter): below the line, not above it, and the empty line
+    // break goes; one Undo takes it back
+    pg = await open('<ul class="checklist"><li class="done">first</li><li>second</li></ul>');
+    await pg.evaluate(() => { pick(P('li', 0, 0), P('li', 0, 'end')); window.dt = fire('copy', new DataTransfer()); pick(P('li', 1, 'end')); });
+    await pg.keyboard.press('Shift+Enter');
+    await pg.evaluate(() => fire('paste', window.dt));
+    assert.equal(await html(pg), '<ul class="checklist"><li class="done">first</li><li>second</li><li class="done">first</li></ul>', 'pasted below the line');
+    await pg.keyboard.type('!');
+    assert.equal(await html(pg), '<ul class="checklist"><li class="done">first</li><li>second</li><li class="done">first!</li></ul>', 'the caret at the end of the pasted line');
+    await key(pg, 'Control+z');
+    assert.equal(await key(pg, 'Control+z'), '<ul class="checklist"><li class="done">first</li><li>second<br><br></li></ul>', 'one Undo takes the paste back');
+    // the same from another app (two paragraphs)
+    pg = await open('<ul class="checklist"><li>Daily</li></ul><p><br></p>');
+    await pg.evaluate(() => pick(P('li', 0, 'end')));
+    await pg.keyboard.press('Shift+Enter');
+    await pg.evaluate(() => { const dt = new DataTransfer(); dt.setData('text/html', '<p>Mark a <b>template</b>.</p><p>Weekly plans.</p>'); dt.setData('text/plain', 'x'); fire('paste', dt); });
+    assert.equal(await html(pg), '<ul class="checklist"><li>Daily</li><li>Mark a <b>template</b>.</li><li>Weekly plans.</li></ul><p><br></p>', 'another app\'s lines below the line');
+    // a line holding a block: one box per line (the pasted list went inside the line: a box in a box)
+    pg = await open('<ul class="checklist"><li>Daily<div><br></div></li></ul>');
+    await pg.evaluate(() => { pick(P('li', 0, 0), P('li', 0, 'end')); const dt = fire('copy', new DataTransfer()); pick(P('li div', 0, 0, true)); fire('paste', dt); });
+    assert.equal(await html(pg), '<ul class="checklist"><li>Daily</li><li>Daily</li></ul>', 'no box inside a box');
+    // into the middle of a line: it splits, both halves keep its tick; into an empty line: instead of it; at a line's
+    // start: above it
+    const PASTE = (at) => pg.evaluate((at) => { pick(P('li', 0, 0), P('li', 0, 'end')); const dt = fire('copy', new DataTransfer()); pick(P(...at)); fire('paste', dt); }, at);
+    pg = await open('<ul class="checklist"><li>new</li><li class="done">beta two</li><li><br></li></ul>');
+    await PASTE(['li', 1, 4]);
+    assert.equal(await html(pg), '<ul class="checklist"><li>new</li><li class="done">beta</li><li>new</li><li class="done"> two</li><li><br></li></ul>', 'the middle: the line splits');
+    pg = await open('<ul class="checklist"><li>new</li><li class="done">beta two</li><li><br></li></ul>');
+    await PASTE(['li', 2, 0, true]);
+    assert.equal(await html(pg), '<ul class="checklist"><li>new</li><li class="done">beta two</li><li>new</li></ul>', 'an empty line: instead of it');
+    pg = await open('<ul class="checklist"><li>new</li><li class="done">beta two</li></ul>');
+    await PASTE(['li', 1, 0]);
+    assert.equal(await html(pg), '<ul class="checklist"><li>new</li><li>new</li><li class="done">beta two</li></ul>', 'a line\'s start: above it');
+    // at the end of a line with lines nested in it: right under its words, the nested lines then under the pasted one
+    pg = await open('<ul class="checklist"><li>new</li><li>top<ul><li class="done">child</li></ul></li></ul>');
+    await PASTE(['li', 1, 'end']);
+    assert.equal(await html(pg), '<ul class="checklist"><li>new</li><li>top</li><li>new<ul><li class="done">child</li></ul></li></ul>', 'under a line with nested lines');
     await pg.close();
   }
   await nu.done(); // (fails on any error in a page)

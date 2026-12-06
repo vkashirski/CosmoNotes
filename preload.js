@@ -61,13 +61,22 @@ contextBridge.exposeInMainWorld('sticky', {
   pickImages: () => inv('att:pick-images'),
   openAttachment: (url) => inv('att:open', url),
   photoBytes: (url) => inv('att:image', url), // 1.4.3: Copy image (main/ipc-files.js)
-  copyImage: (png) => inv('clip:image', png),
+  copyImage: (png, gif) => inv('clip:image', png, gif), // 1.4.54: a GIF goes along (main keeps it for a paste in a note)
+  clipGif: () => inv('clip:gif'),
   openExternal: (url) => inv('open-external', url),
   showList: () => inv('list:show'),
   // 1.4.1: reminders (main/reminders.js): save this note's, Snooze / Done one that rings, and hear when one goes off
   remindSet: (list, msgs) => inv('remind:set', list, msgs),
   remindAct: (id, what, mins) => inv('remind:act', id, what, mins),
   onRemindRing: (cb) => ipcRenderer.on('remind:ring', (e, ids) => cb(ids)),
+  // 1.4.55: the reminders' pop-up (src/ring.html, main/ring-window.js): what rings, Snooze / Done, the PIN, its height
+  ring: {
+    get: () => inv('ring:get'),
+    act: (id, what, mins) => inv('ring:act', id, what, mins),
+    unlock: (pw) => inv('ring:unlock', pw),
+    size: (h) => ipcRenderer.send('ring:size', h),
+    onList: (cb) => ipcRenderer.on('ring:list', (e, d) => cb(d)),
+  },
   // 1.1.15: the drawing toolbar in its own little window, outside the note
   ink: {
     show: (s) => ipcRenderer.send('ink:show', s),
@@ -105,6 +114,15 @@ contextBridge.exposeInMainWorld('sticky', {
     relock: (id) => inv('list:relock', id), // ... and Lock again
     remindGet: (id) => inv('list:remind-get', id), // 1.4.1: a note's reminders, with their messages
     remindSet: (id, list, msgs) => inv('list:remind-set', id, list, msgs),
+  },
+  // 1.4.55: reminders of their own (main/reminders.js), from the list: one to change (a locked one with the PIN), save
+  // the panel's, Snooze / Done, delete, lock or unlock
+  solo: {
+    get: (id, pw) => inv('solo:get', id, pw),
+    set: (list) => inv('solo:set', list),
+    act: (id, what, mins) => inv('solo:act', id, what, mins),
+    remove: (id, pw) => inv('solo:remove', id, pw),
+    lock: (id, on, pw) => inv('solo:lock', id, !!on, pw),
   },
   groups: {
     make: (dragId, targetId) => inv('groups:make', dragId, targetId),

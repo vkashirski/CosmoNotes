@@ -12,6 +12,9 @@
  *
  * Once a day every note is copied into <data>/backups/<date>. The last 30
  * backups are kept.
+ *
+ * 1.4.55: reminders of their own (not on a note) are one file, <data>/reminders.json, written the same atomic way and
+ * copied into every backup.
  */
 const fs = require('fs');
 const path = require('path');
@@ -267,6 +270,9 @@ function resetPatch(n, s, keys) {
 
 const KEEP_BACKUPS = 30;
 const ATT_PREFIX = 'stickyfile://att/';
+// 1.4.55: reminders of their own, one file (in the data folder and in each backup); a backup's files that aren't notes
+const SOLO_FILE = 'reminders.json';
+const NOT_NOTES = ['meta.json', 'groups.json', SOLO_FILE];
 const ATT_NAME = /^[A-Za-z0-9_-]+\.(png|jpe?g|gif|webp|bmp|webm|ogg|mp3|m4a|wav)$/i;
 const ATT_REF = /stickyfile:\/\/att\/([A-Za-z0-9_.-]+)/g;
 
@@ -684,6 +690,7 @@ class Store {
     this.backupDir = path.join(root, 'backups');
     this.settingsFile = path.join(root, 'settings.json');
     this.groupsFile = path.join(root, 'groups.json');
+    this.soloFile = path.join(root, 'reminders.json'); // 1.4.55: reminders of their own
     for (const d of [root, this.notesDir, this.attDir, this.backupDir]) fs.mkdirSync(d, { recursive: true });
     this.notes = new Map();
     this.timers = new Map();
@@ -694,6 +701,10 @@ class Store {
     this.sealer = null;
     this.opener = null;
     this.sealedOnDisk = new Set(); // ids whose file on disk is sealed
+    // 1.4.55: reminders of their own ({ items } in reminders.json; src/reminders.js cleanSolo is the schema). soloSealer(r) =
+    // what is written for one (main/crypt.js: a locked one sealed); solosSealed = the ids sealed in the file on disk
+    this.soloSealer = null;
+    this.solosSealed = new Set();
     this.settings = { ...DEFAULT_SETTINGS, ...(readJson(this.settingsFile) || readJson(this.settingsFile + '.bak') || {}) };
     this.settings.listSort = { ...DEFAULT_SETTINGS.listSort, ...(this.settings.listSort || {}) };
     // 1.1.15: one colour for new notes became a list to pick from. "random" meant the 7 original pastels.
@@ -730,6 +741,7 @@ class Store {
     this.settings.sideOpen = cleanSideOpen(this.settings.sideOpen, (id) => this.groups.has(id));
     this.settings.sideWidth = cleanSideWidth(this.settings.sideWidth);
     this.load();
+    this.loadSolos();
   }
 
   // ---------- loading ----------
@@ -924,6 +936,57 @@ class Store {
     for (const f of [file, file + '.bak']) { try { fs.unlinkSync(f); } catch { /* not there */ } }
   }
 
+  // ---------- reminders of their own (1.4.55) ----------
+  // One file for all of them. Past ones older than src/reminders.js PAST_DAYS go when it is read (the owner's pick).
+  loadSolos() {
+    const main = readJson(this.soloFile);
+    const raw = main || readJson(this.soloFile + '.tmp') || readJson(this.soloFile + '.bak') || {};
+    const items = Array.isArray(raw.items) ? raw.items : [];
+    this.solos = REMIND.cleanSolos(items);
+    this.solosSealed = new Set(items.filter((x) => x && x.enc && typeof x.id === 'string').map((x) => x.id));
+    if (!main && items.length) { try { this.saveSolos(); } catch { /* ignore */ } } // a damaged file is repaired at once
+  }
+  soloDisk(r) {
+    return this.soloSealer ? this.soloSealer(r) : r;
+  }
+  saveSolos() {
+    const out = this.solos.map((r) => this.soloDisk(r));
+    const text = JSON.stringify({ items: out }, null, 1);
+    writeFileSafe(this.soloFile, text);
+    // a reminder sealed for the first time would leave its plain message in reminders.json.bak: that copy gets this version too
+    const sealed = new Set(out.filter((r) => r.enc).map((r) => r.id));
+    if ([...sealed].some((id) => !this.solosSealed.has(id))) { try { fs.writeFileSync(this.soloFile + '.bak', text); } catch { /* ignore */ } }
+    this.solosSealed = sealed;
+  }
+  solo(id) {
+    return this.solos.find((r) => r.id === id) || null;
+  }
+  // a new one or a changed one (cleaned), saved at once; null = it isn't fine, or there are too many
+  putSolo(x) {
+    const r = REMIND.cleanSolos([x])[0]; // (a past one older than PAST_DAYS isn't kept either)
+    if (!r) return null;
+    const i = this.solos.findIndex((o) => o.id === r.id);
+    if (i >= 0) this.solos[i] = r;
+    else if (this.solos.length >= REMIND.SOLO_MAX) return null;
+    else this.solos.push(r);
+    this.saveSolos();
+    return r;
+  }
+  removeSolo(id) {
+    const before = this.solos.length;
+    this.solos = this.solos.filter((r) => r.id !== id);
+    if (this.solos.length !== before) this.saveSolos();
+    return this.solos.length !== before;
+  }
+  // past ones older than PAST_DAYS go (main's clock asks now and then)
+  pruneSolos(now = Date.now()) {
+    const kept = REMIND.cleanSolos(this.solos, now);
+    if (kept.length === this.solos.length) return false;
+    this.solos = kept;
+    this.saveSolos();
+    return true;
+  }
+
   // ---------- groups (a folder tree: a note has groupId, a group has parentId) ----------
   saveGroups() {
     writeFileSafe(this.groupsFile, JSON.stringify({ groups: [...this.groups.values()] }, null, 1));
@@ -1090,7 +1153,7 @@ class Store {
     for (const b of this.listBackups()) {
       const dir = path.join(this.backupDir, b.name);
       for (const f of fs.readdirSync(dir)) {
-        if (f.endsWith('.json') && f !== 'meta.json' && f !== 'groups.json') scan(readJson(path.join(dir, f)));
+        if (f.endsWith('.json') && !NOT_NOTES.includes(f)) scan(readJson(path.join(dir, f)));
       }
     }
     return used;
@@ -1140,6 +1203,7 @@ class Store {
       count++;
     }
     fs.writeFileSync(path.join(tmpDir, 'groups.json'), JSON.stringify({ groups: [...this.groups.values()] }));
+    fs.writeFileSync(path.join(tmpDir, SOLO_FILE), JSON.stringify({ items: this.solos.map((r) => this.soloDisk(r)) })); // 1.4.55
     fs.writeFileSync(path.join(tmpDir, 'meta.json'), JSON.stringify({ created: Date.now(), count }));
     fs.renameSync(tmpDir, path.join(this.backupDir, dirName));
     this.pruneBackups();
@@ -1177,7 +1241,7 @@ class Store {
     let restored = 0;
     const ids = [];
     for (const f of fs.readdirSync(dir)) {
-      if (!f.endsWith('.json') || f === 'meta.json' || f === 'groups.json') continue;
+      if (!f.endsWith('.json') || NOT_NOTES.includes(f)) continue;
       const raw = readJson(path.join(dir, f));
       if (!raw || !raw.id) continue;
       // 1.1.30: a sealed (locked) note is opened if the PIN was typed; otherwise it comes back sealed
@@ -1204,6 +1268,19 @@ class Store {
       this.cleanupGroups();
     }
     return restored;
+  }
+  // 1.4.55: the reminders of their own of one backup that aren't here any more (deleted, or gone after Past 30 days) come
+  // back as past (Done now), so none goes off: the list's Past 30 days shows them, ready to be set again. A sealed one
+  // stays sealed (it opens with the PIN). Returns how many came back.
+  restoreSolos(name) {
+    const file = path.join(this.backupDir, path.basename(name), SOLO_FILE);
+    const back = REMIND.cleanSolos((readJson(file) || {}).items, -Infinity).filter((r) => !this.solo(r.id));
+    const room = Math.max(0, REMIND.SOLO_MAX - this.solos.length);
+    if (!back.length || !room) return 0;
+    const now = Date.now();
+    for (const r of back.slice(0, room)) this.solos.push(REMIND.cleanSolo({ ...r, doneAt: now }));
+    this.saveSolos();
+    return Math.min(room, back.length);
   }
 }
 

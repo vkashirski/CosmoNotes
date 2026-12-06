@@ -59,6 +59,11 @@ for (const f of ['note.js', 'list.js', 'fx.js', 'note.css', 'list.css']) assert.
   const C = require('../main/constants');
   assert.ok(fs.existsSync(C.ASSETS) && fs.existsSync(C.PRELOAD) && fs.existsSync(C.WIN_ICON), 'assets, preload.js and the window icon are found');
   for (const f of ['note.html', 'list.html']) assert.ok(read('main/note-window.js').includes(`'src', '${f}'`) || read('main/list-window.js').includes(`'src', '${f}'`), `${f} is loaded from src/`);
+  // 1.4.55: the reminders' pop-up: src/ring.html loads the shared rules and sounds, then its own script (strict, LF)
+  assert.ok(read('main/ring-window.js').includes("'src', 'ring.html'"), 'ring.html is loaded from src/');
+  assert.deepEqual(tagsIn('ring'), ['reminders.js', 'remind-ui.js', 'ring.js'], 'ring.html: the rules, the sounds, then its own code');
+  const ringJs = read('src/ring.js');
+  assert.ok(ringJs.startsWith("'use strict';") && isLF(ringJs) && isLF(read('src/ring.css')) && isLF(read('src/ring.html')), 'src/ring.*: strict, LF');
 }
 
 // ---- src/note/ and src/list/: the parts and the shared kit K
@@ -136,7 +141,7 @@ const base = { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, cle
     { ...base, document: doc(), window: { sticky: fake('sticky'), COSMO_FX: fake('COSMO_FX'), COSMO_ABOUT: { FEATURES: [] }, addEventListener() {}, matchMedia: () => ({ matches: true }) }, innerWidth: 1000, innerHeight: 700 },
     ['state', 'tab', 'openGroup', 'query', 'drag']);
   assert.equal(K.V.tab, 'notes', 'the shared variables start as before');
-  assert.deepEqual(K.V.state, { notes: [], groups: [], settings: {} });
+  assert.deepEqual(K.V.state, { notes: [], groups: [], solos: [], settings: {} }); // (1.4.55: solos)
 }
 
 // ---- src/fx/: the same parts in both windows, before their own code; each only adds the shared kit

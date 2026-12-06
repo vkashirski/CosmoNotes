@@ -37,6 +37,8 @@ const app = require('./helpers/app');
   assert.equal(n.hidden, true); assert.equal(n.html, ''); assert.equal(n.text, ''); assert.equal(n.ink, null, 'no drawing');
   // nor read its pictures (Copy image, 1.4.3)
   assert.equal(await H['att:image'](ev(w), await H['att:save'](ev(w), new Uint8Array([1, 2]), 'png')), null, 'no picture to a hidden window');
+  await H['clip:image'](ev(w), new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10]), new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]));
+  assert.equal(await H['clip:gif'](ev(w)), null, '1.4.54: no copied GIF to a hidden window');
   // a hidden window can't wipe the note (an empty save from it is dropped)
   await H['note:update'](ev(w), { html: '', text: '', ink: null });
   L['note:update-sync'](ev(w), { html: '', text: '', ink: null });

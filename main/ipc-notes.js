@@ -10,6 +10,7 @@ const { applyPatch, senderNote } = require('./ipc-common');
 const { hiddenInList, unlockedForNow } = require('./list-visibility');
 const { openApps } = require('./app-pin');
 const { runCtx } = require('./web');
+const ring = require('./ring-window');
 const TAGS = require('../src/tags');
 const { S } = require('./state');
 
@@ -165,6 +166,7 @@ function registerNoteIpc() {
     const win = BrowserWindow.fromWebContents(e.sender);
     if (!win || win.isDestroyed()) return;
     if (win === S.listWin) { if (win.isVisible() && !win.isMinimized()) win.moveTop(); return; }
+    if (win.ring) { ring.lift(); return; } // 1.4.55: the reminders' pop-up
     if (win.noteId) touchNote(win, typeof part === 'string' ? part : null);
   });
 }

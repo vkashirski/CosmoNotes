@@ -9,7 +9,7 @@
     pickBackup, modal, toast, hideCtx, closeFxSheet, closeEdit, emptyBin, NEW_INPUTS, checkNew, savedLock, closePanel,
     showKeyIfNeeded, clearSettingsSearch, showSection, closeRemindSheet, closeTagSheet, h, isShut, notesInTree,
     chainOf, showCtx, tabsNow, pinnedTab, tabKey, openGroupView, live, childGroups, knownTags, setTagPick, toggleTag,
-    tagStyle, groupMenu } = K;
+    tagStyle, groupMenu, openSoloSheet, spaceMenu } = K;
   // ================================================================ events
   // Settings is a toggle: clicking it while it's open goes back to the tab that was open before. v is a tabKey():
   // 'g:<id>' is a group's tab (it opens at the group itself; a locked one asks for the password first)
@@ -496,12 +496,12 @@
     const inNotes = V.tab === 'notes' && !V.remOnly;
     const lockTab = tabsNow().find((t) => t.id === 'locks');
     const locksHidden = !!(lockTab && lockTab.hidden);
-    const remCount = live().filter((n) => n.reminders && n.reminders.length).length;
+    const remCount = live().filter((n) => n.reminders && n.reminders.length).length + (V.state.solos || []).filter((r) => !r.doneAt).length; // (1.4.55: and their own)
     const PLACE = {
       notes: { icon: SIDE_ICON.notes, label: 'All notes', count: $('#cNotes').textContent, on: inNotes && !V.openGroup, run: () => sideGo('notes'),
         drop: { can: () => canMove(V.drag, null), run: (d) => moveInto(d, null), label: () => 'Move to the top' } },
       favs: { icon: ICON.star, label: 'Favourites', count: $('#cFavs').textContent, on: V.tab === 'favs', title: 'Your starred notes and groups', run: () => sideGo('favs') },
-      rem: { icon: ICON.clock, label: 'Reminders', count: remCount, on: V.tab === 'notes' && V.remOnly, title: 'Notes with reminders', run: () => sideGo('notes', true) },
+      rem: { icon: ICON.clock, label: 'Reminders', count: remCount, on: V.tab === 'notes' && V.remOnly, title: 'Your reminders', run: () => sideGo('notes', true) },
       locks: { icon: ICON.lock, label: 'Locked', count: $('#cLocks').textContent, on: V.tab === 'locks', title: 'Your locked notes and groups', run: () => sideGo('locks') },
     };
     const hideLocks = (hidden) => saveTabs(tabsNow().map((x) => (x.id === 'locks' ? { ...x, hidden } : x))); // shared with the tab bar
@@ -697,6 +697,14 @@
     S.list.newNote(V.tab === 'notes' ? V.openGroup || null : null).finally(() => { if (--coming === 0) $$('#btnNew, #sideNew').forEach((b) => b.classList.remove('busy')); });
   };
   $('#btnNew').addEventListener('click', newNote);
+  // 1.4.55 (the owner's wish): a reminder of its own: the clock by New note (in the Sidebar view: under it), and a
+  // right-click on the list's empty space (New note / New reminder)
+  $$('#btnNewRem, #sideNewRem').forEach((b) => b.addEventListener('click', () => openSoloSheet(null)));
+  $('#viewNotes').addEventListener('contextmenu', (e) => {
+    if (e.target.closest('.card, .stile, button, a, input, select, textarea, label, .searchrow, .lockbar, .sortpop, #groupHead') || !cardsTabNow()) return;
+    e.preventDefault();
+    spaceMenu(e);
+  });
   $('#btnFront').addEventListener('click', () => S.list.bringToFront());
   // 1.4.18: the window touched last is on top: a press in the list brings it up, also when it has the focus already and a
   // note came up over it (main/ipc-notes.js win:touch)

@@ -1,7 +1,7 @@
 'use strict';
 // Picking several cards in the notes list, in a real browser (tests/helpers/list-ui.js): Ctrl+click, Shift+click, Ctrl+A, Escape,
 // clicking empty space; the bar at the bottom (favourite, Edit design, group, lock, close / open, Bin) and the same actions
-// in the right-click menu; the Delete key; dragging several picked cards at once; locked ones are never binned.
+// in the right-click menu (a click away from it forgets the picks, 1.4.54); the Delete key; dragging several picked cards at once; locked ones are never binned.
 const assert = require('assert');
 
 (async () => {
@@ -86,6 +86,19 @@ const assert = require('assert');
   const labels = await ui.menuLabels();
   assert.ok(labels.includes('Put together in a new group') && labels.includes('Move to Bin (2)') && labels.includes('Clear selection'), 'the menu for the picked cards');
   await ui.key('Escape');
+  assert.ok(!(await ui.visible('#ctx')) && (await picked()).length === 2, 'Escape closes the menu, the picks stay');
+  // a click away closes the menu and forgets the picks (1.4.54: it only closed the menu); a picked card, the bar keep them
+  await ui.rclick(N(A)); await ui.down(N(B));
+  assert.ok(!(await ui.visible('#ctx')) && (await picked()).length === 2, 'a press on a picked card: the picks stay');
+  await ui.rclick(N(A)); await ui.down('#bulkCount');
+  assert.ok(!(await ui.visible('#ctx')) && (await picked()).length === 2, 'a press on the bar: the picks stay');
+  await ui.rclick(N(A)); await ui.down('#tabs');
+  assert.ok(!(await ui.visible('#ctx')), 'a click away closes the menu');
+  assert.deepEqual(await picked(), [], 'and forgets the picks');
+  await ui.click(N(A), { ctrlKey: true }); await ui.click(N(B), { ctrlKey: true });
+  await ui.rclick(N(A)); await ui.down('#viewNotes');
+  assert.deepEqual(await picked(), [], 'a click on empty space too');
+  await ui.click(N(A), { ctrlKey: true }); await ui.click(N(B), { ctrlKey: true });
 
   // ---- Group: the picked ones go into a new group
   await ui.click('#bGroup');

@@ -19,7 +19,7 @@
     empty: 'Add a title, and a few words or a picture.',
     email: 'Check the email.',
     closed: 'Feedback is closed for now.',
-    limit: 'That’s all for today. Try again tomorrow.',
+    limit: 'That’s 10 reports this hour. Try again later.',
     busy: 'Lots of reports today. Try again tomorrow.',
     offline: 'Couldn’t send. Your text is kept. Try again later.',
     failed: 'Couldn’t send. Your text is kept. Try again later.',

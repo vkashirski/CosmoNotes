@@ -1,6 +1,6 @@
 'use strict';
 // What a window may and may not do (main process): saving attachments (images only) and reading them back through
-// stickyfile:// (no path tricks) and for Copy image, opening links (web pages only), permissions (the microphone only), and which extra
+// stickyfile:// (no path tricks) and for Copy image (1.4.54: a GIF kept for a paste in a note), opening links (web pages only), permissions (the microphone only), and which extra
 // windows a note may open (its toolbars and pop-ups; the list none).
 const assert = require('assert');
 const app = require('./helpers/app');
@@ -31,6 +31,18 @@ const app = require('./helpers/app');
   assert.equal(await H['clip:image'](ev(w), png), true); assert.deepEqual(E.__clip.bytes, [...png], 'the PNG is on the clipboard');
   assert.equal(await H['clip:image'](ev(w), new Uint8Array([1, 2, 3, 4, 5])), false, 'not a picture: nothing copied');
   assert.equal(await H['clip:image'](ev(w), 'x'), false);
+  // 1.4.54: a GIF goes along: main keeps it for a paste in a note while its picture is still on the clipboard
+  const gif = new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0]);
+  assert.equal(await H['clip:gif'](ev(w)), null, 'no GIF copied: nothing');
+  assert.equal(await H['clip:image'](ev(w), png, gif), true);
+  assert.deepEqual(E.__clip.bytes, [...png], 'the clipboard holds its still picture');
+  assert.deepEqual([...await H['clip:gif'](ev(w))], [...gif], 'a note pasting it gets the GIF');
+  assert.equal(await H['clip:gif']({ sender: {} }), null, 'only a note window');
+  await H['clip:image'](ev(w), png, new Uint8Array([1, 2, 3, 4, 5, 6]));
+  assert.equal(await H['clip:gif'](ev(w)), null, 'not a GIF: not kept');
+  await H['clip:image'](ev(w), png, gif);
+  E.__clip = E.nativeImage.createFromBuffer(Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 99]));
+  assert.equal(await H['clip:gif'](ev(w)), null, 'another picture copied since: not the GIF');
 
   // ---- links
   await H['open-external'](ev(w), 'javascript:alert(1)'); assert.equal(E.__opened, undefined, 'no javascript: links');

@@ -13,7 +13,8 @@
     relockGroup = K.later('relockGroup'),
     openGroupView = K.later('openGroupView'), openPanel = K.later('openPanel'), paintCrypt = K.later('paintCrypt'),
     openRemindSheet = K.later('openRemindSheet'), openTagSheet = K.later('openTagSheet'), pinTab = K.later('pinTab'),
-    unpinTab = K.later('unpinTab'), openGroupIcon = K.later('openGroupIcon');
+    unpinTab = K.later('unpinTab'), openGroupIcon = K.later('openGroupIcon'), openSoloSheet = K.later('openSoloSheet'),
+    deleteSolo = K.later('deleteSolo'), lockSolo = K.later('lockSolo'), unlockSolo = K.later('unlockSolo'), newNote = K.later('newNote');
   // ---- Settings → For new notes → Colour (1.1.15): pick one or more colours; each new note gets one of them at random
   const newColors = () => {
     const s = V.state.settings || {};
@@ -325,7 +326,6 @@
     const A = window.COSMO_ABOUT;
     if (!A) return;
     $('#aboutLine').textContent = `${version ? `Version ${version} · ` : ''}Last updated ${niceDate(A.LAST_UPDATED)}`;
-    $('#newsRow').hidden = !(window.COSMO_NEWS && (({ items, fixes }) => items.length + fixes.length)(window.COSMO_NEWS.latest(version))); // 1.4.49
     if (aboutDone) return;
     aboutDone = true;
     $('#features').append(...A.FEATURES.map((f) => h('div', { class: 'fgroup' },
@@ -377,31 +377,30 @@
   S.updates.onChanged(paintUpdate);
   (async () => paintUpdate(await S.updates.status()))(); // the dot, as soon as the list opens
 
-  // ---- 1.4.49: What's new (src/news.js). After an update main sends { from, to }: every change of the versions after
-  // `from` up to `to` (skipped ones too) as one list, no version numbers (the owner's wish); then the fixes, numbered
-  // under "Bug fixes:" (one: "Fixed a bug"). About → What's new: the newest changes. Nothing to see: no pop-up.
-  function showNews({ from = null, to } = {}) {
+  // ---- What's new (src/news.js, 1.4.49; three parts 1.4.56). After an update main sends { from, to }: every change of
+  // the versions after `from` up to `to` (skipped ones too), no version numbers (the owner's wish). The big features as
+  // a list; then two folds, closed at first: "Other updates" ("Small updates" when there is no big feature) and "Bug
+  // fixes" ("Fixed a bug" for one). Nothing to see: no pop-up. It only shows up by itself: About has no What's new
+  // row (1.4.59, the owner's wish).
+  function showNews({ from, to } = {}) {
     const N = window.COSMO_NEWS;
-    const got = !N ? { items: [], fixes: [] } : from ? N.changes(from, to) : N.latest(to);
-    if (!got.items.length && !got.fixes.length) return;
+    const got = N && from ? N.changes(from, to) : { items: [], other: [], fixes: [] };
+    if (!got.items.length && !got.other.length && !got.fixes.length) return;
     modal({
       title: 'What’s new',
-      text: from ? 'CosmoNotes has been updated.' : '',
+      text: 'CosmoNotes has been updated.',
       icon: ICON.gift,
-      content: h('div', { class: 'news' }, h('div', { class: 'fgroup' },
-        got.items.length ? h('ul', {}, got.items.map((it) => h('li', {}, it))) : null,
-        newsFixes(got.fixes))),
+      content: h('div', { class: 'news' },
+        got.items.length ? h('div', { class: 'fgroup' }, h('ul', {}, got.items.map((it) => h('li', {}, it)))) : null,
+        newsFold('nother', got.items.length ? 'Other updates' : 'Small updates', got.other.length ? h('ul', {}, got.other.map((it) => h('li', {}, it))) : null),
+        newsFold('nfix', got.fixes.length === 1 ? 'Fixed a bug' : 'Bug fixes',
+          got.fixes.length === 1 ? h('p', {}, got.fixes[0]) : got.fixes.length ? h('ol', {}, got.fixes.map((f) => h('li', {}, f))) : null)),
       okLabel: 'Got it',
       noCancel: true,
     });
   }
-  function newsFixes(fixes) {
-    if (!fixes.length) return null;
-    if (fixes.length === 1) return h('div', { class: 'nfix' }, h('h6', {}, 'Fixed a bug'), h('p', {}, fixes[0]));
-    return h('div', { class: 'nfix' }, h('h6', {}, 'Bug fixes:'), h('ol', {}, fixes.map((f) => h('li', {}, f))));
-  }
+  const newsFold = (cls, title, body) => body && h('details', { class: `fold ${cls}` }, h('summary', {}, title), body);
   S.updates.onNews(showNews);
-  $('#btnNews').addEventListener('click', () => showNews({ to: V.state.settings.version }));
 
   // Backups aren't listed in Settings any more: just the newest one, and a button that opens a
   // pop-up to pick the day to restore.
@@ -444,10 +443,13 @@
       check: async () => (chosen ? null : 'Pick a day first.'),
     });
     if (!ok || !chosen) return;
-    const count = await S.backups.restore(chosen);
+    const back = (await S.backups.restore(chosen)) || {};
+    const count = back.notes || 0;
+    const rems = back.reminders || 0; // 1.4.55: reminders of their own, in Reminders → Past 30 days
+    const remText = rems ? `${plural(rems, 'reminder')} ${rems === 1 ? 'is' : 'are'} in Reminders, under Past 30 days.` : '';
     await modal({
-      title: count ? `Brought back ${plural(count, 'note')}` : 'Nothing to bring back',
-      text: count ? `They are in the group “Restored Notes from ${backupLabel(chosen).day}”.` : 'Every note in that backup matches what you already have.',
+      title: count || rems ? `Brought back ${[count ? plural(count, 'note') : '', rems ? plural(rems, 'reminder') : ''].filter(Boolean).join(' and ')}` : 'Nothing to bring back',
+      text: count ? `They are in the group “Restored Notes from ${backupLabel(chosen).day}”.${remText ? ` ${remText}` : ''}` : remText || 'Every note in that backup matches what you already have.',
       okLabel: 'OK',
       noCancel: true,
     });
@@ -559,8 +561,10 @@
   // ---------- right-click menu
   // the card that was right-clicked gets a faint outline while its menu is open (1.1.16)
   V.ctxCard = null;
-  function hideCtx() { $('#ctx').hidden = true; document.querySelectorAll('.card.ctxon').forEach((c) => c.classList.remove('ctxon')); }
-  function showCtx(e, items) {
+  // away(e): run when a click outside the menu closes it (1.4.54: the picked cards' menu forgets the picks)
+  let ctxAway = null;
+  function hideCtx() { ctxAway = null; $('#ctx').hidden = true; document.querySelectorAll('.card.ctxon').forEach((c) => c.classList.remove('ctxon')); }
+  function showCtx(e, items, away = null) {
     const ctx = $('#ctx');
     document.querySelectorAll('.card.ctxon').forEach((c) => c.classList.remove('ctxon'));
     const card = e.target && e.target.closest ? e.target.closest('.card') : null;
@@ -577,12 +581,18 @@
       }, h('span', { class: 'mic', html: it.icon || '' }), h('span', {}, it.label)));
     }
     ctx.hidden = false;
+    ctxAway = away;
     const w = ctx.offsetWidth;
     const hgt = ctx.offsetHeight;
     ctx.style.left = `${Math.max(6, Math.min(e.clientX, innerWidth - w - 6))}px`;
     ctx.style.top = `${Math.max(6, Math.min(e.clientY, innerHeight - hgt - 6))}px`;
   }
-  document.addEventListener('mousedown', (e) => { if (!e.target.closest('#ctx')) hideCtx(); });
+  document.addEventListener('mousedown', (e) => {
+    if (e.target.closest('#ctx')) return;
+    const away = $('#ctx').hidden ? null : ctxAway;
+    hideCtx();
+    if (away) away(e);
+  });
   window.addEventListener('blur', hideCtx);
   $('#viewNotes').addEventListener('scroll', hideCtx, { passive: true });
 
@@ -661,5 +671,27 @@
     ]);
   }
 
-  Object.assign(K, { renderSettings, renderBackups, pickBackup, modal, toast, hideCtx, showCtx, noteMenu, groupMenu });
+  // 1.4.55: a reminder of its own (its card in the Reminders view): change it (a past one: set it again), Done / Snooze while
+  // it rings, Done early, lock, delete
+  function soloMenu(r, e) {
+    const past = !!r.doneAt;
+    showCtx(e, [
+      { label: past ? 'Set again…' : 'Change…', icon: ICON.clock, run: () => openSoloSheet(r) },
+      r.firing ? { label: 'Snooze 10 min', icon: ICON.clock, run: () => S.solo.act(r.id, 'snooze', 10) } : null,
+      !past ? { label: r.firing ? 'Done' : r.repeat ? 'Done for this time' : 'Done now', icon: ICON.check, run: () => S.solo.act(r.id, 'done') } : null,
+      '-',
+      r.locked ? { label: 'Remove lock…', icon: ICON.unlock, run: () => unlockSolo(r) } : { label: 'Lock', icon: ICON.lock, run: () => lockSolo(r) },
+      '-',
+      { label: r.locked && !V.state.settings.unlockedAll ? 'Delete…' : 'Delete', icon: ICON.trash, danger: true, run: () => deleteSolo(r) },
+    ]);
+  }
+  // 1.4.55 (the owner's wish): right-click on the list's empty space: a new note or a new reminder
+  function spaceMenu(e) {
+    showCtx(e, [
+      { label: 'New note', icon: ICON.edit, run: () => newNote() },
+      { label: 'New reminder', icon: ICON.clock, run: () => openSoloSheet(null) },
+    ]);
+  }
+
+  Object.assign(K, { renderSettings, renderBackups, pickBackup, modal, toast, hideCtx, showCtx, noteMenu, groupMenu, soloMenu, spaceMenu });
 })();

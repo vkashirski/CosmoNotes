@@ -283,6 +283,65 @@ const assert = require('assert');
     await page.close();
   }
 
+  // ---- 1.4.55: the pop-up of the reminders of their own (src/ring.html; main's side: reminders.test.js): one card each,
+  // "Missed …" when late, the message, Snooze 10 min (the arrow: other times), Done; a locked one shows no message and a
+  // PIN box (a wrong PIN says so; Snooze / Done still work); the window is told how tall it is; nothing goes wrong
+  {
+    const page = await nu.browser.newPage({ viewport: { width: 344, height: 600 } });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const now = Date.now();
+    await page.addInitScript((t) => {
+      window.__calls = [];
+      const items = [
+        { id: 'solo1', start: t - 2 * 3600e3, at: t - 2 * 3600e3, repeat: null, firing: true, firedAt: t - 2 * 3600e3, late: true, msg: 'Call the dentist', locked: false, sealed: false },
+        { id: 'solo2', start: t, at: t + 864e5, repeat: { k: 'day' }, firing: true, firedAt: t, late: false, msg: '', locked: true, sealed: true },
+      ];
+      let listen = null;
+      window.sticky = {
+        touch: () => {},
+        ring: {
+          get: () => Promise.resolve({ items, settings: { remindSound: 'none', remindVolume: 0.5, lockKind: 'pin' }, play: ['solo2'] }),
+          act: (...a) => { window.__calls.push(['act', ...a]); return Promise.resolve(true); },
+          unlock: (pw) => {
+            window.__calls.push(['unlock', pw]);
+            if (pw !== '2580') return Promise.resolve(false);
+            setTimeout(() => listen({ items: [items[0], { ...items[1], msg: 'bank code', sealed: false }], settings: { lockKind: 'pin' }, play: [] }), 10);
+            return Promise.resolve(true);
+          },
+          size: (h) => window.__calls.push(['size', h]),
+          onList: (cb) => { listen = cb; },
+        },
+      };
+    }, now);
+    await page.goto('file://' + require('path').join(__dirname, '..', 'src', 'ring.html'));
+    await page.waitForSelector('.rg[data-id="solo2"]');
+    assert.deepEqual(await page.$$eval('.rg', (cs) => cs.map((c) => c.dataset.id)), ['solo1', 'solo2'], 'one card each');
+    assert.match(await page.textContent('.rg[data-id="solo1"] .rg-hd b'), /^Missed /, 'late: "Missed …"');
+    assert.equal(await page.textContent('.rg[data-id="solo1"] .rg-msg'), 'Call the dentist');
+    assert.match(await page.textContent('.rg[data-id="solo2"] .rg-hd small'), /Every day/, 'its repeat');
+    assert.match(await page.textContent('.rg[data-id="solo2"] .rg-lock'), /Locked reminder/, 'a locked one: no message');
+    assert.ok(await page.evaluate(() => document.querySelector('.rg[data-id="solo2"]').classList.contains('wobble')), 'the one that just went off wobbles');
+    assert.ok((await page.evaluate(() => window.__calls)).some(([k, h]) => k === 'size' && h > 150), 'main hears how tall it is');
+    await page.fill('.rg[data-id="solo2"] .rg-pin input', '1111');
+    await page.press('.rg[data-id="solo2"] .rg-pin input', 'Enter');
+    await page.waitForSelector('.rg-err');
+    assert.equal(await page.textContent('.rg-err'), 'Wrong PIN');
+    await page.fill('.rg[data-id="solo2"] .rg-pin input', '2580');
+    await page.click('.rg[data-id="solo2"] .rg-pin button');
+    await page.waitForSelector('.rg[data-id="solo2"] .rg-msg');
+    assert.equal(await page.textContent('.rg[data-id="solo2"] .rg-msg'), 'bank code', 'the right PIN: its message');
+    await page.click('.rg[data-id="solo1"] .rgb.more');
+    assert.ok(await page.isVisible('.rg[data-id="solo1"] .rg-menu'), 'the arrow: other times');
+    await page.click('.rg[data-id="solo1"] .rg-menu [data-m="tomorrow"]');
+    await page.click('.rg[data-id="solo2"] .rgb.done');
+    await page.click('.rg[data-id="solo1"] .rgb.snooze');
+    const acts = (await page.evaluate(() => window.__calls)).filter((c) => c[0] === 'act');
+    assert.deepEqual(acts, [['act', 'solo1', 'snooze', 'tomorrow'], ['act', 'solo2', 'done', undefined], ['act', 'solo1', 'snooze', 10]]);
+    assert.deepEqual(errors, [], 'no errors in the pop-up');
+    await page.close();
+  }
+
   await nu.done(); // (fails on any error in a page)
   console.log('ok');
   process.exit(0);

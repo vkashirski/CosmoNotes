@@ -6,9 +6,9 @@ const { Store } = require('./store');
 const { WELCOME_HTML } = require('./main/constants');
 const { migrateOldData } = require('./main/migrate');
 const { spellLanguages } = require('./main/settings');
-const { bringToFront, enforcePinned, openNoteWindow, refitAll } = require('./main/note-window');
+const { bringToFront, createNote, enforcePinned, openNoteWindow, refitAll } = require('./main/note-window');
 const { showList } = require('./main/list-window');
-const { buildTray, comeBack, syncLoginItem } = require('./main/tray');
+const { NEW_NOTE, buildTray, comeBack, setJumpList, syncLoginItem } = require('./main/tray');
 const { reopenPanicked, stopShortcut, syncShortcut } = require('./main/panic');
 const { startEveningClock } = require('./main/evening');
 const { registerIpc } = require('./main/ipc');
@@ -71,16 +71,19 @@ function start() {
   }
   syncLoginItem();
   buildTray();
+  setJumpList(); // 1.4.54: New note in the taskbar button's right-click menu (main/tray.js)
   syncShortcut(); // 1.3.27: the panic button's shortcut (main/panic.js)
   startEveningClock(); // 1.3.27: evening colours (main/evening.js)
   startUpdates(); // 1.4.0: the update check (main/ipc-update.js)
 
   const atLogin = process.argv.includes('--startup');
+  const newNote = process.argv.includes(NEW_NOTE); // 1.4.54: started by the taskbar's New note
   // 1.4.1: not a note one of its reminders hides until it goes off (main/reminders.js)
   const toOpen = S.store.all().filter((n) => n.open && !n.deletedAt && !REMIND.hiddenNow(n.reminders));
   for (const n of toOpen) openNoteWindow(n, { focus: false });
   const back = reopenPanicked(); // 1.3.27: notes the panic button closed before CosmoNotes quit
-  if (!atLogin && toOpen.length === 0 && !back) showList();
+  if (newNote) createNote();
+  else if (!atLogin && toOpen.length === 0 && !back) showList();
   startReminders(); // 1.4.1: what went off while CosmoNotes was closed (main/reminders.js)
 
   S.store.backupIfNeeded();
@@ -94,8 +97,9 @@ function start() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (e, argv = []) => {
     if (!S.store) return;
+    if (argv.includes(NEW_NOTE)) { createNote(); return; } // 1.4.54: the taskbar's New note: just the note
     bringToFront();
     comeBack(); // the list, and (1.3.27) the notes the panic button closed
   });

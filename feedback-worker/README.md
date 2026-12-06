@@ -5,7 +5,7 @@ opens an issue in a private GitHub repo and puts the pictures in that repo. User
 stays in Cloudflare and is never in the app.
 
 It is free: the Workers free plan allows 100,000 requests a day, and KV allows 1,000 writes a day. Each report uses
-three writes. The defaults (5 a day per person, 50 a day in all) stay far below that.
+three writes. The defaults (10 an hour per person, 50 a day in all) stay far below that.
 
 ## One-time setup (about 15 minutes, all in the browser)
 
@@ -28,7 +28,7 @@ three writes. The defaults (5 a day per person, 50 a day in all) stay far below 
    | `PUZZLE_SECRET` | Secret | any long random text (40+ letters). Set it once: changing it stops every ticket ("Your reports"). |
    | `REPO` | Text | `vkashirski/CosmoNotesFeedback` |
    | `OPEN` | Text | `yes` (`no` closes Feedback; the app says "closed for now") |
-   | `PER_IP_DAY` | Text | `5` |
+   | `PER_IP_HOUR` | Text | `10` (reports per person in one hour, by the clock: UTC) |
    | `PER_DAY` | Text | `50` |
    | `BITS` | Text | `18` (the puzzle: each +1 doubles the work on the user’s PC; 18 is about half a second) |
 
@@ -90,7 +90,7 @@ own activity, even while you watch the repo. Turn on GitHub → Settings → Not
 ## Day to day
 
 - **Turn it off:** set `OPEN` to `no` (no new app version needed). Set it back to `yes` to open again.
-- **Too much spam:** lower `PER_IP_DAY` / `PER_DAY`, or raise `BITS` by 1 or 2.
+- **Too much spam:** lower `PER_IP_HOUR` / `PER_DAY`, or raise `BITS` by 1 or 2.
 - **Pictures** show in the issue when you are signed in to GitHub. They are also in the repo under `reports/<month>/`.
 - **Logs:** your Worker → Logs (the free plan keeps 3 days). A failed GitHub call is logged with its status.
 - `@names` and `#numbers` in a report get a zero-width space, so a report can't ping anyone or link other issues.

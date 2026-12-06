@@ -17,7 +17,7 @@
 // - a locked note's titles (1.3.11): read-only in the ⋯ menu while it is locked (hidden); unlocked, they can be changed.
 // - copy / cut / paste (1.3.2): a copied checklist line (even part of one) pastes as a checklist line, ticked or not, with its
 //   font, colour, size, bold and highlight; the note's own font goes along into a note with another font; Ctrl+Shift+V is
-//   still plain text; Cut takes the words away; anything else in the copied HTML is cleaned out; another app's list pasted
+//   still plain text; Cut takes the words away (a whole line with its box, 1.4.54: note-ui-lists); anything else in the copied HTML is cleaned out; another app's list pasted
 //   into a checklist line joins it, line by line (1.4.4). A pasted photo is one
 //   Undo step in its place among the typing, and so is a checklist tick (1.3.31); Redo goes back the same way.
 //   Every change the note makes itself (photo menu and size handle, voice note and link menus, tables, a typed web
@@ -465,10 +465,10 @@ const look = (page) => page.evaluate(() => {
   page = await nu.open({ html: LIST });
   await clip(page, ['li', 0, 0], ['li', 0, 8], null, { plain: true });
   assert.ok((await lines(page)).endsWith('<p>Plain line</p><p>Buy milk</p>'), 'Ctrl+Shift+V pastes plain text: ' + await lines(page));
-  // Cut takes the words away (and pastes back the same)
+  // Cut takes the words away (and pastes back the same); a whole line goes with its box (1.4.54; more in note-ui-lists)
   page = await nu.open({ html: LIST });
   await clip(page, ['li', 1, 0], ['li', 1, 8], null, { cut: true, into: true });
-  assert.equal(await page.evaluate(() => document.querySelectorAll('#editor li')[1].textContent), '', 'Cut removes the words');
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('#editor li')].map((l) => l.textContent).join('|')), 'Buy milk', 'Cut removes the line');
   // into a note with another font: the words keep the first note's font (Caveat), their own fonts stay as they are
   const from = await nu.open({ html: LIST, font: 'hand' });
   got = await clip(from, ['li', 0, 0], ['li', 1, 8], ['p', 0, 0], { into: true });
@@ -502,7 +502,7 @@ const look = (page) => page.evaluate(() => {
   const items = (pg) => pg.evaluate(() => document.getElementById('editor').innerHTML.replace(/ style="[^"]*"/g, ''));
   page = await pasteInto('<meta charset="utf-8"><div class="msg"><p>Ideas:</p>\n<ol class="list-decimal">\n<li><p><strong>Reminders</strong>: soon</p><ul><li>on +Add</li></ul></li>\n<li><p>Apps</p></li></ol></div>', 5);
   assert.equal(await items(page), '<ul class="checklist"><li>first</li><li>Ideas:</li><li><strong>Reminders</strong>: soon</li><li>on +Add</li><li>Apps</li><li>second</li></ul>', 'lines of the checklist, no list inside a line');
-  await page.evaluate(() => document.execCommand('undo'));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(60);
   assert.equal(await items(page), '<ul class="checklist"><li>first</li><li>second</li></ul>', 'one Undo takes it back');
   page = await pasteInto('<div><p>just <b>this</b></p></div>', 5);
   assert.equal(await items(page), '<ul class="checklist"><li>firstjust <b>this</b></li><li>second</li></ul>', 'one line pastes into the line');

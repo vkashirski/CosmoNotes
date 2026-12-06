@@ -86,7 +86,7 @@
     warn: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
   };
 
-  V.state = { notes: [], groups: [], settings: {} };
+  V.state = { notes: [], groups: [], solos: [], settings: {} }; // (1.4.55: solos = reminders of their own)
   V.lastSig = '';
   V.tab = 'notes';
   const cardsTabNow = () => V.tab === 'notes' || V.tab === 'favs' || V.tab === 'locks'; // tabs that show cards

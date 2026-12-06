@@ -1,6 +1,7 @@
 'use strict';
 /*
- * CosmoNotes - reminders (1.4.1, the owner's wish): a note can have reminders. At their time the note pops up on the
+ * CosmoNotes - reminders (1.4.1, the owner's wish): a note can have reminders (1.4.55: and a reminder can be on its own,
+ * with no note: "reminders of their own", below). At their time the note pops up on the
  * monitor you're using, wobbles and glows, plays a soft sound and shows Snooze / Done. A reminder can hide its note
  * (from the desktop and the notes list) until it goes off.
  * The rules live here, once: main keeps the one clock (main/reminders.js), store.js cleans what is saved, and both windows
@@ -111,6 +112,56 @@
     return out;
   }
   const newId = () => (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)).slice(-14);
+
+  // ---------------------------------------------------------------- reminders of their own (1.4.55, the owner's wish)
+  // Not on a note: store.js keeps them in reminders.json, main/reminders.js rings them in a small pop-up of their own
+  // (main/ring-window.js), the list shows them in its Reminders view. Each one has a reminder's fields (above; no hide,
+  // unlock or target: there is no note to hide or lock) and:
+  //   msg       its message (at most MSG_MAX letters); '' while it is sealed
+  //   locked    its message is behind the PIN (main/crypt.js seals it on disk: enc)
+  //   enc       the sealed message ({ v, k, n, t, c }), or null. A sealed one is always locked: its message is never lost
+  //   createdAt when it was made
+  //   doneAt    null, or when Done was pressed on a one-off (or a repeat that ended): it is past, shown for PAST_DAYS days
+  //             (the owner's pick), then it goes. Setting it again makes it a reminder again
+  const SOLO_MAX = 500;
+  const PAST_DAYS = 30;
+  const cleanMsg = (t) => (typeof t === 'string' ? t.replace(/\r\n?/g, '\n').trim().slice(0, MSG_MAX) : '');
+  const cleanEnc = (e) => (e && typeof e === 'object' && (e.v === 1 || e.v === 2) && [e.k, e.n, e.t, e.c].every((x) => typeof x === 'string' && x)
+    ? { v: e.v, k: e.k, n: e.n, t: e.t, c: e.c } : null);
+  function cleanSolo(x) {
+    if (!x || typeof x !== 'object') return null;
+    const r = cleanOne({ ...x, hide: false, unlock: false });
+    if (!r) return null;
+    const enc = cleanEnc(x.enc);
+    const doneAt = time(x.doneAt);
+    const out = { id: r.id, start: r.start, at: r.at, repeat: r.repeat, sound: r.sound, surprise: r.surprise, firing: r.firing,
+      firedAt: r.firedAt, late: r.late, snooze: r.snooze, count: r.count,
+      msg: enc ? '' : cleanMsg(x.msg), locked: !!x.locked || !!enc, enc, createdAt: time(x.createdAt) || r.start, doneAt };
+    if (doneAt) Object.assign(out, { firing: false, firedAt: null, late: false, snooze: null, surprise: false });
+    return out;
+  }
+  // every one that is fine, once each; past ones older than PAST_DAYS go
+  function cleanSolos(list, now = Date.now()) {
+    const out = [];
+    const seen = new Set();
+    for (const x of Array.isArray(list) ? list : []) {
+      const c = cleanSolo(x);
+      if (!c || seen.has(c.id) || out.length >= SOLO_MAX || (c.doneAt && c.doneAt < now - PAST_DAYS * 864e5)) continue;
+      seen.add(c.id);
+      out.push(c);
+    }
+    return out;
+  }
+  const soloDue = (r) => (r.doneAt ? Infinity : dueAt(r));
+  // Done on one: a repeat waits for its next time; a one-off (or a repeat that ended) becomes past
+  const soloDone = (r, now) => done(r) || { ...r, firing: false, firedAt: null, late: false, snooze: null, surprise: false, doneAt: now };
+  // what a window sees of one (the list, the pop-up; main leaves surprises out): never enc, and a locked one's message only
+  // when `open` (the list: Unlock all; the pop-up: the PIN typed in it) and it isn't sealed any more. sealed = no message
+  function soloSeen(r, open) {
+    const { enc, ...v } = r;
+    const sealed = !!enc || (!!r.locked && !open);
+    return { ...v, msg: sealed ? '' : r.msg, sealed };
+  }
 
   // ---------------------------------------------------------------- times
   const dayOf = (t) => { const d = new Date(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; };
@@ -253,6 +304,7 @@
   }
   const api = { LATE, MAX, MSG_MAX, KINDS, UNITS, UNIT_NAMES, MIN_EVERY, SNOOZES, SOUNDS, SOUND_IDS, DEFAULT_SOUND, DAY_NAMES,
     cleanRepeat, cleanOne, cleanAll, cleanMsgs, newId, nextFrom, firstAt, dueAt, ring, done, snooze, hiddenNow, ringing, shown, nextOf,
+    SOLO_MAX, PAST_DAYS, cleanMsg, cleanSolo, cleanSolos, soloDue, soloDone, soloSeen,
     MONTHS, clock, dayWord, when, missed, repeatText, status, line };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.COSMO_REMIND = api;

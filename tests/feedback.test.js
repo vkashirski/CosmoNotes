@@ -38,7 +38,7 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
 (async () => {
   const W = await import(pathToFileURL(path.join(app.ROOT, 'feedback-worker', 'worker.mjs')).href);
   const relay = W.default;
-  const env = { GITHUB_TOKEN: 'tok', PUZZLE_SECRET: 'secret-for-tests', REPO: 'me/feedback', OPEN: 'yes', PER_IP_DAY: '3', PER_DAY: '5', BITS: '8', LIMITS: kv() };
+  const env = { GITHUB_TOKEN: 'tok', PUZZLE_SECRET: 'secret-for-tests', REPO: 'me/feedback', OPEN: 'yes', PER_IP_HOUR: '3', PER_DAY: '5', BITS: '8', LIMITS: kv() };
   const get = (p, e = env) => relay.fetch(new Request(`https://relay.test${p}`), e);
   const post = (msg, ip = '1.1.1.1', e = env) => relay.fetch(new Request('https://relay.test/report', { method: 'POST', body: typeof msg === 'string' ? msg : JSON.stringify(msg), headers: { 'cf-connecting-ip': ip } }), e);
   const R = (o = {}) => ({ kind: 'bug', title: 'Notes jump', text: 'They move by @someone #12', expected: 'Stay put', email: 'a@b.co', details: 'CosmoNotes 1.4.34', version: '1.4.34', ...o });
@@ -132,16 +132,31 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   assert.equal((await post('{nope')).status, 400);
   assert.equal((await relay.fetch(new Request('https://relay.test/report', { method: 'POST', body: 'x', headers: { 'content-length': '9000000' } }), env)).status, 413, 'too big');
 
-  // ---- the counts: per IP a day (PER_IP_DAY = 3; 1.1.1.1 sent 3 already), and the whole day (PER_DAY = 5)
+  // ---- the counts: per IP an hour (PER_IP_HOUR = 3; 1.1.1.1 sent 3 already), and the whole day (PER_DAY = 5)
   r = await post(await signed(R({ title: 'four' }), []));
   assert.equal(r.status, 429);
   const lim = await body(r);
   assert.equal(lim.error, 'limit');
-  assert.ok(lim.retryAfter > 0 && lim.retryAfter <= 86400, 'until midnight (UTC)');
+  assert.ok(lim.retryAfter > 0 && lim.retryAfter <= 3600, 'until the next hour');
   assert.equal((await post(await signed(R({ title: 'b1' }), []), '2.2.2.2')).status, 200);
   assert.equal((await post(await signed(R({ title: 'b2' }), []), '2.2.2.2')).status, 200);
   assert.equal((await body(await post(await signed(R({ title: 'c1' }), []), '3.3.3.3'))).error, 'busy', 'the day is full for everyone');
   assert.ok(![...env.LIMITS.m.keys()].some((k) => k.includes('1.1.1.1')), 'IPs are kept only as a hash');
+  { // a new hour: the same IP may send again (10 an hour when PER_IP_HOUR isn't set)
+    const realNow = Date.now;
+    const envH = { ...env, LIMITS: kv(), PER_DAY: '50' };
+    delete envH.PER_IP_HOUR;
+    const t0 = Date.UTC(2026, 11, 7, 13, 50);
+    try {
+      Date.now = () => t0;
+      for (let i = 0; i < 10; i++) assert.equal((await post(await signed(R({ title: `h${i}` }), [], envH), '7.7.7.7', envH)).status, 200, `report ${i + 1} of 10`);
+      const full = await body(await post(await signed(R({ title: 'h10' }), [], envH), '7.7.7.7', envH));
+      assert.equal(full.error, 'limit', 'the 11th in an hour waits');
+      assert.equal(full.retryAfter, 600, 'until the next hour starts');
+      Date.now = () => t0 + 10 * 60e3;
+      assert.equal((await post(await signed(R({ title: 'next hour' }), [], envH), '7.7.7.7', envH)).status, 200, 'the next hour counts afresh');
+    } finally { Date.now = realNow; }
+  }
 
   // ---- GitHub failing: an error, and not counted
   const env2 = { ...env, LIMITS: kv() };
@@ -202,7 +217,7 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   assert.equal((await body(await post({}, '5.5.5.5', shut))).error, 'closed');
 
   // ---------------------------------------------------------------- main's side
-  const relayEnv = { ...env, LIMITS: kv(), PER_IP_DAY: '2', PER_DAY: '50' };
+  const relayEnv = { ...env, LIMITS: kv(), PER_IP_HOUR: '2', PER_DAY: '50' };
   let lastPost = null;
   let down = false;
   let statusAsks = 0;

@@ -16,7 +16,7 @@
     paintLockBar = K.later('paintLockBar'), openGroupView = K.later('openGroupView'),
     closePanel = K.later('closePanel'), paintPanel = K.later('paintPanel'), newNote = K.later('newNote'),
     clearSearch = K.later('clearSearch'), openRemindSheet = K.later('openRemindSheet'), paintTabs = K.later('paintTabs'),
-    paintSide = K.later('paintSide');
+    paintSide = K.later('paintSide'), openSoloSheet = K.later('openSoloSheet'), soloMenu = K.later('soloMenu');
   const R = window.COSMO_REMIND;
   // 1.3.27: evening colours (src/evening.js): each light paper's evening shade for the cards. --evp on the body says how far
   // into the evening it is (main's clock); a card whose note has them on (.eve) mixes in by it (list-cards.css)
@@ -353,8 +353,7 @@
     const foot = h('div', { class: 'foot' },
       h('span', { class: 'when', title: `Created ${full(n.createdAt)}\nLast edited ${full(n.updatedAt)}` },
         h('span', { class: 'cal', html: ICON.cal }), when(n.createdAt)),
-      n.open ? h('span', { class: 'badge', title: 'Open on your desktop' }, h('i'), 'open') : null,
-      overTag(n),
+      openTag(n),
       n.forNow || n.openUnlocked ? h('span', { class: 'ulk', title: n.forNow ? 'Unlocked until CosmoNotes restarts' : 'Unlocked for now. It locks again when you close the note', html: ICON.unlock }) : null,
       remIcon(n, shut),
       acts);
@@ -390,14 +389,15 @@
     return card;
   }
 
-  // 1.4.5: pinned over some apps only (main/app-pin.js): "Over Excel", "Over Excel +2"; the apps on hover. A note its lock
+  // The green "open" chip. A note pinned over some apps only (main/app-pin.js) names them in it: "open Excel", "open Excel +2"
+  // (1.4.54: one chip, was "open" + "Over Excel"); a closed one says "Over Excel". The apps show on hover. A note its lock
   // hides gets no names from main, only that it has some
-  function overTag(n) {
-    if (!n.appPinned) return null;
-    const list = n.pinApps || [];
-    const tip = list.length ? `On top only over:\n${list.map((r) => (r.part ? `${r.app}: ${r.part}` : r.app)).join('\n')}` : 'On top only over some apps';
-    const text = list.length ? `Over ${list[0].app}${list.length > 1 ? ` +${list.length - 1}` : ''}` : 'Over apps';
-    return h('span', { class: 'over', title: tip }, text);
+  function openTag(n) {
+    const list = n.appPinned ? n.pinApps || [] : [];
+    const name = list.length ? `${list[0].app}${list.length > 1 ? ` +${list.length - 1}` : ''}` : '';
+    const apps = !n.appPinned ? '' : list.length ? `On top only over:\n${list.map((r) => (r.part ? `${r.app}: ${r.part}` : r.app)).join('\n')}` : 'On top only over some apps';
+    if (n.open) return h('span', { class: 'badge', title: ['Open on your desktop', apps].filter(Boolean).join('\n') }, h('i'), 'open', name ? h('span', { class: 'apps' }, ` ${name}`) : null);
+    return n.appPinned ? h('span', { class: 'over', title: apps }, `Over ${name || 'apps'}`) : null;
   }
   // 1.4.1: the card's clock: what its reminders are (on hover), red while one rings; a click opens them (not on a shut card)
   function remIcon(n, shut) {
@@ -645,7 +645,7 @@
     $('#tip').textContent = '';
     if (g) renderGroupHeader(g); else closePanel();
 
-    if (!liveNotes.length) {
+    if (!liveNotes.length && !(V.remOnly && V.tab !== 'favs' && V.tab !== 'locks')) { // (1.4.55: the Reminders view has reminders of their own)
       els.push(emptyState('No notes yet', 'Your first sticky note is one click away.', true));
       done();
       return;
@@ -693,13 +693,25 @@
       return;
     }
 
-    // 1.4.1: the reminders filter: every note with a reminder (and the search), the ones ringing first, then the soonest
+    // 1.4.1: the reminders filter: every note with a reminder (and the search), the ones ringing first, then the soonest.
+    // 1.4.55: first the reminders of their own (the same order), then those notes, then the past ones (Done, 30 days).
+    // 1.4.56 (the owner's wish): they don't look like notes: small tiles in a row of their own, each part under a line
     if (V.remOnly) {
       const due = (n) => (n.reminders.some((r) => r.firing) ? -1 : (R && R.nextOf(n.reminders)) ?? Infinity);
       const found = liveNotes.filter((n) => n.reminders && n.reminders.length && noteFits(n, fd));
       found.sort((a, b) => due(a) - due(b));
-      if (!found.length) els.push(q || fd.on ? notFound('', 'No note with a reminder') : emptyState('No reminders', 'Add one in a note (Add → Reminder), or right-click a note here.'));
+      const solos = fd.on ? [] : (V.state.solos || []).filter((r) => !q || `${r.msg}\n${r.sealed ? 'locked reminder' : ''}`.toLowerCase().includes(q));
+      const soon = (r) => (r.firing ? -1 : R ? R.soloDue(r) : 0);
+      const mine = solos.filter((r) => !r.doneAt).sort((a, b) => soon(a) - soon(b));
+      const past = solos.filter((r) => r.doneAt).sort((a, b) => b.doneAt - a.doneAt);
+      if (!found.length && !mine.length && !past.length) {
+        els.push(q || fd.on ? notFound('', 'No reminder') : emptyState('No reminders', 'Click the clock by New note, or add one in a note (Add → Reminder).'));
+      }
+      const tiles = (list) => h('div', { class: 'stiles' }, ...list.map(soloTile));
+      if (mine.length) els.push(h('div', { class: 'cardsec' }, 'Reminders'), tiles(mine));
+      if (found.length && (mine.length || past.length)) els.push(h('div', { class: 'cardsec' }, 'Notes with reminders'));
       found.forEach((n, i) => els.push(noteEl(n, i, !!n.groupId, used)));
+      if (past.length) els.push(h('div', { class: 'cardsec' }, 'Past 30 days'), tiles(past));
       done();
       if ($('#viewNotes').scrollTop !== scroll) $('#viewNotes').scrollTop = scroll;
       return;
@@ -743,6 +755,30 @@
     if (g) $('#tip').textContent = 'To move a note up a level, drag it onto the button left of the group’s name.';
     else if (liveNotes.length >= 2 && !V.state.groups.length && !V.state.settings.madeGroup) $('#tip').textContent = 'Tip: drag a note onto another one to put them in a group.';
     if ($('#viewNotes').scrollTop !== scroll) $('#viewNotes').scrollTop = scroll;
+  }
+  // 1.4.55: a reminder of its own (no note). 1.4.56 (the owner's wish): a small tile, not a paper card: a round clock (red
+  // while it rings), its time ("Done …" when past), its message on one line (a locked one: "Locked reminder", until Unlock
+  // all) and its repeat. A click changes it (a past one: sets it again); right-click for more (soloMenu). Built anew each
+  // time (they are few)
+  function soloTile(r) {
+    const now = Date.now();
+    const past = !!r.doneAt;
+    const msg = r.sealed ? '' : (r.msg || '').split('\n').map((x) => x.trim()).filter(Boolean).join(' · ');
+    const rep = R.repeatText(r.repeat, r.start);
+    return h('div', {
+      class: 'stile' + (r.firing ? ' ring' : '') + (past ? ' past' : ''),
+      'data-solo': r.id,
+      role: 'button',
+      tabindex: '0',
+      title: [r.sealed ? 'Locked reminder' : r.msg, rep, past ? 'Click to set it again · right-click for more' : 'Click to change · right-click for more'].filter(Boolean).join('\n'),
+      onclick: () => openSoloSheet(r),
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSoloSheet(r); } },
+      oncontextmenu: (e) => { e.preventDefault(); soloMenu(r, e); },
+    },
+    h('span', { class: 'sic', html: r.sealed ? ICON.lock : ICON.clock }),
+    h('span', { class: 'stx' },
+      h('span', { class: 'swhen' }, h('b', {}, past ? `Done ${R.when(r.doneAt, now)}` : R.status(r, now)), rep ? h('span', { class: 'srep' }, rep) : null),
+      h('span', { class: 'smsg' + (msg ? '' : ' empty') }, r.sealed ? 'Locked reminder' : msg || 'No message')));
   }
   // a card is reused when everything it shows (and its buttons use) is the same as last time
   // (the star and the selection outline are painted afterwards by paintCards, so starring doesn't rebuild a card)

@@ -44,12 +44,13 @@ const nbox = { window: {} };
 vm.runInNewContext(read('src/news.js'), nbox);
 const N = nbox.window.COSMO_NEWS;
 assert.deepEqual(N.NEWS.map((e) => e.v), Array.from({ length: NOW - 49 + 1 }, (_, i) => `1.4.${NOW - i}`), 'src/news.js: every version from 1.4.49 on, newest first, this one at the top');
-assert.ok(N.NEWS.every((e) => Array.isArray(e.items) && (e.fixes === undefined || Array.isArray(e.fixes))), 'each with its items (and fixes)');
+assert.ok(N.NEWS.every((e) => Array.isArray(e.items) && ['other', 'fixes'].every((k) => e[k] === undefined || Array.isArray(e[k]))), 'each with its items (and other, fixes)');
 assert.deepEqual(N.since('1.4.48', version).map((e) => e.v), N.NEWS.map((e) => e.v), 'since 1.4.48: all of them');
 assert.deepEqual(N.since(null, version).map((e) => e.v), [version], 'no from: only this version');
-assert.deepEqual(N.changes('1.4.48', version).items, [...new Set(N.NEWS.flatMap((e) => e.items))], 'after an update: every change since, one list');
-assert.deepEqual(N.changes(version, version), { items: [], fixes: [] }, 'the same version: nothing');
-assert.ok(N.latest(version).items.length >= 1, 'About: the newest changes people can see');
+assert.deepEqual(N.changes('1.4.48', version).items, [...new Set(N.NEWS.flatMap((e) => e.items))], 'after an update: every feature since, one list');
+assert.deepEqual(N.changes('1.4.48', version).other, [...new Set(N.NEWS.flatMap((e) => e.other || []))], 'and every other change, one list');
+assert.deepEqual(N.changes(version, version), { items: [], other: [], fixes: [] }, 'the same version: nothing');
+assert.ok(N.latest === undefined && !/newsRow|btnNews/.test(read('src/list.html')), 'What’s new only shows up by itself: no row in About (1.4.59)');
 assert.ok(/<script src="news\.js"><\/script>/.test(read('src/list.html')), 'the list loads src/news.js');
 assert.ok(/src', 'news\.js'/.test(read('build/release-notes.js')) && !/CHANGELOG/.test(read('build/release-notes.js').split('\n').slice(3).join('\n')), 'the release page’s notes are the What’s new lines');
 

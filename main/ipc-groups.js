@@ -73,6 +73,9 @@ function registerGroupIpc() {
         restoredFrom: n.restoredFrom,
       })),
       groups: [...S.store.groups.values()].map((g) => ({ ...g, open: groupOpenInList(g.id), forNow: !!g.locked && unlockedForNow.has(g.id) })),
+      // 1.4.55: reminders of their own (main/reminders.js): never a surprise before it goes off; a locked one's message only
+      // after Unlock all
+      solos: S.store.solos.filter((r) => !r.surprise).map((r) => REMIND.soloSeen(r, S.listUnlockedAll)),
       settings: { ...settings, ...lockInfo(), hasPassword: !!lock, dataPath: S.store.root, version: app.getVersion(), unlockedAll: S.listUnlockedAll, crypt: crypt.status(),
         // 1.3.27: how far into the evening it is; how many notes have their own value of each setting (Use on all notes);
         // what went wrong with the panic shortcut ('taken' by another app | 'bad' | null)

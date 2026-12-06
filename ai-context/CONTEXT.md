@@ -1,6 +1,6 @@
 # CosmoNotes – context for AI assistants and developers
 
-**Last updated: 2 December 2026 · App version 1.4.53**
+**Last updated: 7 December 2026 · App version 1.4.60**
 
 `CLAUDE.md` comes first (rules, commands, the areas' rules, which topic file to open, the release checklist). This file
 is the map: what the app is and where each piece of code lives. Keep the "Last updated" line above current on every
@@ -46,14 +46,16 @@ main/              (grep a function name here; files only require() files below 
   list-visibility  hidden-in-list rules, unlockedForNow, pushLook
   note-window      openNoteWindow, createNote, duplicateNote, bringToFront, enforcePinned, touchNote
   list-window      showList, themes
-  tray             buildTray, start with Windows, pause effects
+  tray             buildTray, start with Windows, pause effects, the taskbar button's New note (setJumpList, 1.4.54)
   recordings       voice recordings on disk while made, finished on close / lock / quit, recovered after a crash
   move-history     Undo / Redo of moves and pastes in the list
   evening · panic · closed-notes   evening colours' one clock · the panic button and its shortcut · "Reopen closed note"
   stt-models · stt-engine · stt-download   voice to text: the model (files, commit, sha256) · the hidden engine window,
                    cosmomodel://, its session · the download, Remove, .part cleanup
   updater          updates: GitHub's latest.yml, the installer's download + sha512, starting it on quit
-  reminders        the reminders' one clock, popping a note up, hiding, remind:* / list:remind-* IPC
+  reminders        the reminders' one clock, popping a note up, hiding, remind:* / list:remind-* IPC; 1.4.55: reminders of
+                   their own (no note: S.store.solos), solo:* (the list) and ring:* (the pop-up) IPC
+  ring-window      1.4.55: the pop-up of the reminders of their own (one window, top-right, on top; src/ring.html)
   app-pin          notes pinned over some apps: which app is in front (desktopCapturer titles), hide / show
   bar-hover        the mouse over a note's top bar (a drag area the page can't see): polled, sent as note:bar-hover
   feedback         Settings → Feedback (1.4.34): feedback:* for the list only, pictures made smaller, the drafts, the puzzle, Send
@@ -111,12 +113,15 @@ src/css/list-*.css The list's styles, in this order: list-base (themes, title ba
 Shared by both windows (window.COSMO_*), and required by main and store.js where they hold rules:
 src/evening.js     evening colours: each light paper's evening shade (PALETTE), the fade (phase), the styles
 src/reminders.js   the reminders' rules (cleaning, repeats and their next time, Snooze, Done, missed, hiding) and words
-src/remind-ui.js   the reminders panel (one fixed size, In / At, time box, its own calendar) and the 10 sounds (Web Audio)
+src/remind-ui.js   the reminders panel (one fixed size, In / At, time box, its own calendar) and the 10 sounds (Web Audio);
+                   1.4.55: opts.solo = a reminder of its own (a Lock row, no note rows)
+src/ring.html      1.4.55: the reminders' pop-up (+ ring.js: its cards, Snooze / Done, a locked one's PIN box; ring.css).
+                   Loads src/reminders.js and src/remind-ui.js first (the words, the sounds)
 src/tags.js        tags: the rules (clean, the search box's #tags, All / Any) and the editor (chips + a box)
 src/tab-icons.js   the 40 icons of the list's tabs (window.COSMO_TAB_ICONS; store.js checks a group's icon with it)
 src/fx/            note effects + mouse followers (window.COSMO_FX): 8 files loaded in order (effects.md)
 src/about.js       the in-app feature list (FEATURES) + LAST_UPDATED
-src/news.js        What's new: the changes people read after an update, merged into one list (and on the release page), one entry per version
+src/news.js        What's new: the changes people read after an update (big features, then Other updates and Bug fixes folded; also the release page), one entry per version
 
 src/engine/        voice to text: the engine page (engine.mjs, engine-core.mjs: the live session, pauses, text clean-up),
                    its preload, lib/ (Transformers.js + ONNX Runtime, vendored: never open; its README.md says what is

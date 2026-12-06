@@ -9,7 +9,7 @@
  * Keep each item short: one or two plain sentences.
  */
 window.COSMO_ABOUT = {
-  LAST_UPDATED: '2026-12-02',
+  LAST_UPDATED: '2026-12-07',
 
   FEATURES: [
     {
@@ -39,6 +39,7 @@ window.COSMO_ABOUT = {
         'Right-click menus have the app’s colours, and you can use them with the arrow keys.',
         'Notes reopen where you left them, also after a restart.',
         'Starts with Windows (you can turn this off).',
+        'Right-click CosmoNotes on the taskbar → New note.',
         '17 paper colours, light and dark. The colour row in the ⋯ menu scrolls sideways.',
         'Evening colours: light notes turn a softer shade in the evening, so they don’t glare. Pick the times in Settings.',
         'Three fonts for each note: Handwritten, Rounded or Medieval. A font change keeps the size of the text and the boxes.',
@@ -52,6 +53,9 @@ window.COSMO_ABOUT = {
       title: 'Reminders',
       items: [
         'Add a reminder to a note: Add → Reminder, or right-click it in All notes. A note can have several.',
+        'A reminder can stand on its own: click the clock by New note, or right-click an empty spot in All notes.',
+        'It pops up in the corner of your screen with Snooze and Done. Lock it to keep its message behind your PIN.',
+        'Done ones wait under Past 30 days in Reminders for a month. Click one to set it again.',
         'Set it in a while (In) or at a time (At). A new one starts on In.',
         'Pick the day: type over the date, tap Today or Tomorrow, or use the calendar. Several days work too.',
         'Repeat it on the days of the week you tick.',
@@ -61,7 +65,7 @@ window.COSMO_ABOUT = {
         'At its time the note pops up on the screen you’re using. It glows, wobbles and plays a calm sound. Snooze or Done.',
         'Missed one while the PC was off? It shows when CosmoNotes starts.',
         'A reminder can carry a message. It can also hide its note until it goes off: turn on Let reminders hide notes in Settings.',
-        'The clock button in All notes shows only notes with reminders. Pick the sound and volume in Settings.',
+        'The clock button in All notes shows your reminders. Pick the sound and volume in Settings.',
         'Want seconds too? Turn on Show seconds in Settings.',
         'Click a number and type over it. After two digits it jumps to the next box (Settings can turn that off).',
       ],
@@ -73,7 +77,7 @@ window.COSMO_ABOUT = {
         'Drag a checkbox to move its item. Ticked items can move to the bottom. Turning that on in a note tidies its lists.',
         'A checkbox goes by the size of its words, never their font.',
         'Checkboxes can keep one size. Change these in Settings, or for one note in ⋯ → Other settings.',
-        'Copy and paste keeps checklist boxes, fonts, sizes and colours.',
+        'Copy and paste keeps checklist boxes, fonts, sizes and colours. Cut a whole line and its box goes too.',
         'Ctrl+F finds words in a note.',
         'The A button opens a text toolbar: font, colour, highlight and size (0.7 to 1.9). It changes the selected text, or what you type next.',
         'Spelling check, on or off for each note. Cyrillic words can be skipped.',
@@ -113,6 +117,7 @@ window.COSMO_ABOUT = {
       items: [
         'Photos: from a file, pasted or dragged in. Drag a corner to resize.',
         'Right-click a photo to copy it or add a description. Search finds the photo by its description.',
+        'Right-click a GIF to pause it on its first frame. Copy image on a GIF pastes the moving GIF into a note.',
         'Put a link on a photo: right-click it → Add link. A click on the photo opens the link.',
         'Voice recordings you can play inside the note. They save while you talk, so closing the note or a crash keeps them.',
         'Voice to text: talk, and the words appear in your note. It all stays on this device.',
@@ -215,6 +220,7 @@ window.COSMO_ABOUT = {
         'Request a feature or report a bug in Settings → Feedback. No account needed.',
         'Pick Request a feature or Report a bug, then fill in the form for it.',
         'Add up to 3 pictures: paste, drop or pick them. Big ones are made smaller. GIFs up to 8 MB play.',
+        'Send up to 10 reports an hour.',
         'Only what the form shows is sent. Nothing from your notes.',
         'What you type is kept until it is sent, even if CosmoNotes closes.',
         'Your reports show under the choices, with where each one is.',

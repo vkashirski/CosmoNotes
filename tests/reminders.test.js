@@ -72,6 +72,17 @@ const local = (y, m, d, h, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
   assert.deepEqual(R.shown([sur, one]).map((r) => r.id), [one.id], 'windows never get a surprise');
   assert.ok(!R.ring(sur, 1e12 + 10).surprise, 'going off ends the surprise');
   assert.ok(!R.cleanOne({ ...sur, firing: true }).surprise, 'one that rings is no surprise');
+  // 1.4.55: a reminder of its own: no hide / unlock; a sealed one is always locked; Done makes a one-off past (a repeat waits)
+  const so = R.cleanSolo({ id: 'solo1', start: 1e12, msg: ' Call mom ', hide: true, unlock: true, surprise: true });
+  assert.ok(!('hide' in so) && !('unlock' in so) && !('target' in so) && so.surprise && so.msg === 'Call mom' && !so.locked && so.doneAt === null);
+  assert.ok(R.cleanSolo({ id: 'solo2', start: 1e12, enc: { v: 2, k: 'a', n: 'b', t: 'c', c: 'd' }, msg: 'x' }).locked, 'sealed = locked, no plain message');
+  const past = R.soloDone(R.ring(so, 1e12), 1e12 + 5);
+  assert.ok(past.doneAt === 1e12 + 5 && !past.firing && !past.surprise, 'Done: a one-off is past');
+  assert.equal(R.soloDue(past), Infinity, 'a past one never goes off');
+  const rep = R.soloDone(R.ring(R.cleanSolo({ id: 'solo3', start: 1e12, repeat: { k: 'day' } }), 1e12), 1e12 + 5);
+  assert.ok(!rep.doneAt && rep.at === 1e12 + 864e5, 'Done: a repeat waits for its next time');
+  assert.ok(!R.cleanSolo({ ...so, firing: true, doneAt: 9 }).firing, 'a past one isn\'t ringing');
+  assert.deepEqual(R.cleanSolos([{ ...past, doneAt: Date.now() }, { ...past, id: 'solo9', doneAt: Date.now() - 31 * 864e5 }]).map((r) => r.id), ['solo1'], 'past ones go after 30 days');
 }
 
 (async () => {
@@ -255,6 +266,133 @@ const local = (y, m, d, h, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
   await H['remind:act'](evOf(app.winOf(id2)), 'bin02', 'done');
   assert.ok(typeof E.powerMonitor.listenerCount === 'function' && E.powerMonitor.listenerCount('resume') === 1, 'it listens for the PC waking up');
   assert.ok(fs.existsSync(path.join(app.DATA, 'notes', `${id2}.json`)));
+
+  // ---- 1.4.55: reminders of their own (no note): saved from the list's panel, they go off in a small pop-up of their own
+  // (top-right of the monitor with the mouse, on top of everything, flashing, its sound once), Snooze / Done, Done = past
+  // (Past 30 days), set again, a surprise (nothing of it leaves main until it goes off), a locked one (sealed on disk; the
+  // list and the pop-up get its message only after the PIN; Snooze / Done without it)
+  {
+    const L = app.L;
+    const NW = require(path.join(app.ROOT, 'main', 'note-window.js'));
+    const { S } = require(path.join(app.ROOT, 'main', 'state.js'));
+    const ringWin = () => E.__all.find((x) => x.file && x.file.endsWith('ring.html') && !x.destroyed);
+    const rev = (x) => ({ sender: x.webContents });
+    assert.deepEqual((await app.list()).solos, [], 'none yet');
+    let res = await H['solo:set']({}, [{ start: Date.now() + 2 * H0, msg: ' Call mom ', repeat: null, sound: 'rain', hide: true, unlock: true }]);
+    assert.equal(res.items.length, 1);
+    const sid = res.items[0].id;
+    assert.equal(res.items[0].msg, 'Call mom');
+    assert.ok(!('hide' in res.items[0]) && !('unlock' in res.items[0]) && !('enc' in res.items[0]), 'no hide or unlock (no note), never enc');
+    assert.ok(app.readJSON('reminders.json').items.some((r) => r.id === sid), 'saved in reminders.json');
+    assert.equal((await app.list()).solos.length, 1, 'the list has it');
+    const notesBefore = S.store.all().length;
+    // it goes off
+    E.__displays = [{ workArea: { x: 0, y: 0, width: 1920, height: 1040 } }, { workArea: { x: 1920, y: 0, width: 1280, height: 1000 } }];
+    E.__cursor = { x: 2400, y: 500 };
+    RM.check(Date.now() + 2 * H0 + 10);
+    await tick(5);
+    let rw = ringWin();
+    assert.ok(rw && rw.visible && rw.top && rw.flashing, 'the pop-up is up, on top of everything, flashing');
+    assert.equal(rw.bounds.x, 1920 + 1280 - 344 - 16, 'in the top-right corner of the monitor with the mouse');
+    assert.equal(S.store.all().length, notesBefore, 'no note is made');
+    let got = await H['ring:get'](rev(rw));
+    assert.deepEqual(got.items.map((r) => r.id), [sid]);
+    assert.deepEqual(got.play, [sid], 'it plays its sound');
+    assert.equal(got.items[0].msg, 'Call mom');
+    assert.deepEqual((await H['ring:get'](rev(rw))).play, [], 'the sound only once');
+    L['ring:size'](rev(rw), 230);
+    assert.equal(rw.bounds.height, 230, 'as tall as what it shows');
+    L['ring:size'](rev(rw), 5000);
+    assert.equal(rw.bounds.height, 1000 - 32, 'never taller than the monitor');
+    // above pinned notes: they are lifted every 2.5 s, the pop-up last
+    const pid = await app.newNote({ html: '<p>pinned</p>' });
+    await H['note:update'](evOf(app.winOf(pid)), { pinned: true });
+    NW.enforcePinned();
+    assert.equal(E.__moveTops[E.__moveTops.length - 1], rw, 'the pop-up stays above pinned notes');
+    L['win:touch'](rev(rw), 'ring');
+    assert.equal(E.__moveTops[E.__moveTops.length - 1], rw, 'pressed: it comes up');
+    // Snooze: it goes, and comes back
+    assert.equal(await H['ring:act'](rev(rw), sid, 'snooze', 5), true);
+    assert.ok(!ringWin(), 'nothing rings: the pop-up goes');
+    RM.check(Date.now() + 6 * 60e3);
+    await tick(5);
+    rw = ringWin();
+    assert.ok(rw, 'back after the snooze');
+    assert.ok((await app.list()).solos.find((r) => r.id === sid).firing, 'the list sees it ring');
+    // Done: a one-off is past; setting it again makes it a reminder again
+    assert.equal(await H['ring:act'](rev(rw), sid, 'done'), true);
+    let card = (await app.list()).solos.find((r) => r.id === sid);
+    assert.ok(card.doneAt && !card.firing, 'Done: past (the list shows it under Past 30 days)');
+    assert.equal(await H['ring:act'](rev(rw), sid, 'done'), false, 'a past one isn\'t ringing');
+    res = await H['solo:set']({}, [{ id: sid, start: Date.now() + H0, msg: 'Call mom again' }]);
+    assert.ok(res.items[0].id === sid && !res.items[0].doneAt && res.items[0].at > Date.now(), 'set again: a reminder again');
+    // the list's Done on one that waits: a one-off is past at once
+    assert.equal(await H['solo:act']({}, sid, 'done'), true);
+    assert.ok(S.store.solo(sid).doneAt);
+    // a surprise: not in the list (nor in what solo:set answers) until it goes off
+    res = await H['solo:set']({}, [{ start: Date.now() + 3 * H0, msg: 'Happy birthday', surprise: true }]);
+    assert.deepEqual(res.items, [], 'solo:set gives nothing of a surprise back');
+    const sur = S.store.solos.find((r) => r.surprise);
+    assert.ok(sur && !(await app.list()).solos.some((r) => r.id === sur.id), 'the list never gets it');
+    assert.equal(await H['solo:get']({}, sur.id), null, 'nor can it open it');
+    assert.equal(await H['solo:remove']({}, sur.id), false, 'nor delete it');
+    assert.deepEqual(await H['solo:set']({}, [{ id: sur.id, start: Date.now() + H0, msg: 'peek' }]), { items: [] }, 'nor change it');
+    assert.equal(S.store.solo(sur.id).msg, 'Happy birthday');
+    RM.check(Date.now() + 3 * H0 + 10);
+    await tick(5);
+    assert.equal((await H['ring:get'](rev(ringWin()))).items[0].msg, 'Happy birthday', 'it goes off with its message');
+    assert.ok((await app.list()).solos.some((r) => r.id === sur.id), 'now the list has it');
+    await H['ring:act'](rev(ringWin()), sur.id, 'done');
+    // locked: its message sealed on disk (and in the .bak), the times plain; the list gets it only with the PIN
+    res = await H['solo:set']({}, [{ start: Date.now() + 4 * H0, msg: 'bank code 9911', locked: true }]);
+    const lid = res.items[0].id;
+    assert.ok(res.items[0].locked && res.items[0].sealed && res.items[0].msg === '', 'the answer has no message');
+    for (const f of ['reminders.json', 'reminders.json.bak']) assert.ok(!app.read(f).includes('bank code'), `${f}: sealed`);
+    const disk = app.readJSON('reminders.json').items.find((r) => r.id === lid);
+    assert.ok(disk.enc && disk.at > Date.now(), 'sealed; its time readable (the clock needs it before the PIN)');
+    assert.ok((await app.list()).solos.find((r) => r.id === lid).sealed, 'the list: Locked reminder');
+    assert.deepEqual(await H['solo:get']({}, lid), { error: 'pin' }, 'opening it asks for the PIN');
+    assert.equal((await H['solo:get']({}, lid, '0000')).wrong, true);
+    assert.deepEqual(await H['solo:set']({}, [{ id: lid, start: Date.now() + H0, msg: 'x' }]), { items: [] }, 'no change without the PIN');
+    assert.deepEqual(await H['solo:remove']({}, lid), { error: 'pin' }, 'no delete without it');
+    assert.deepEqual(await H['solo:lock']({}, lid, false), { error: 'pin' }, 'nor removing the lock');
+    assert.equal((await H['solo:get']({}, lid, '2580')).item.msg, 'bank code 9911', 'the PIN shows it');
+    res = await H['solo:set']({}, [{ id: lid, start: S.store.solo(lid).start, msg: 'bank code 9912', locked: true }]);
+    assert.equal(S.store.solo(lid).msg, 'bank code 9912', 'and lets it change once');
+    assert.deepEqual(await H['solo:set']({}, [{ id: lid, start: S.store.solo(lid).start, msg: 'again' }]), { items: [] }, 'only once');
+    // sealed in memory (a restart before the PIN): the pop-up's PIN opens it (crypt.js openAll)
+    Object.assign(S.store.solo(lid), { msg: '', enc: app.readJSON('reminders.json').items.find((r) => r.id === lid).enc });
+    RM.check(Date.now() + 4 * H0 + 10);
+    await tick(5);
+    rw = ringWin();
+    got = await H['ring:get'](rev(rw));
+    assert.ok(got.items[0].sealed && got.items[0].msg === '', 'the pop-up: Locked reminder');
+    assert.equal(await H['ring:unlock'](rev(rw), '1111'), false, 'a wrong PIN');
+    assert.equal(await H['ring:unlock'](rev(rw), '2580'), true);
+    const sent = app.sent(rw, 'ring:list').pop();
+    assert.equal(sent.items[0].msg, 'bank code 9912', 'the right PIN: its message shows');
+    assert.ok(!S.store.solo(lid).enc, 'opened in memory');
+    assert.ok(!app.read('reminders.json').includes('bank code'), 'and still sealed on disk');
+    assert.equal(await H['ring:act'](rev(rw), lid, 'snooze', 10), true, 'Snooze never needs the PIN');
+    assert.deepEqual(await H['solo:remove']({}, lid), { error: 'pin' });
+    assert.equal(await H['solo:remove']({}, lid, '2580'), true, 'deleted with the PIN');
+    assert.ok(!S.store.solo(lid) && !app.read('reminders.json').includes(lid), 'gone');
+    // lock / unlock from the list's menu
+    res = await H['solo:set']({}, [{ start: Date.now() + 5 * H0, msg: 'plain one' }]);
+    const uid = res.items[0].id;
+    const bk = S.store.backupNow(); // a backup made while it was plain
+    assert.ok(app.read(`backups/${bk}/reminders.json`).includes('plain one'));
+    assert.equal(await H['solo:lock']({}, uid, true), true);
+    assert.ok(!app.read('reminders.json').includes('plain one'), 'locked: sealed');
+    assert.ok(!app.read(`backups/${bk}/reminders.json`).includes('plain one'), 'and its copy in the backup too (crypt.js syncSeals)');
+    assert.ok(app.readJSON(`backups/${bk}/reminders.json`).items.find((r) => r.id === uid).enc);
+    assert.equal(await H['solo:lock']({}, uid, false, '2580'), true);
+    assert.ok(app.read('reminders.json').includes('plain one') && !S.store.solo(uid).locked, 'unlocked: plain again');
+    // the panic button doesn't keep the pop-up away; start-up shows one still ringing, quietly
+    await H['solo:set']({}, [{ start: Date.now() - 1000, msg: 'now' }]);
+    await tick(5);
+    assert.ok(ringWin(), 'a time that has passed goes off at once');
+  }
 
   await app.quit();
 })();

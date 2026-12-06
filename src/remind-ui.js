@@ -434,7 +434,9 @@
 
   // opts: { reminders, msgs, locked, name (the list's: whose reminders), start: 'new' | 'mine',
   //         settings: { remindSound, remindVolume, remindSeconds }, save(list, msgs) → Promise of { reminders, msgs } or null,
-  //         close() (the panel goes), done(text) (a short word after a save) }
+  //         close() (the panel goes), done(text) (a short word after a save),
+  //         1.4.55: solo (a reminder of its own, no note: one at a time, no hiding, no Unlock to dismiss, a Lock row; each one
+  //         saved has `locked`), ensurePin() → Promise of true when there is a PIN (Lock asks for one first) }
   function editor(opts) {
     addStyles();
     let list = (opts.reminders || []).map((r) => ({ ...r }));
@@ -444,7 +446,9 @@
     const autoNext = () => settings.remindAutoNext !== false; // 1.4.20: Settings → Jump to the next box (on)
     // 1.4.20: "Hide the note until then" shows when Settings → Let reminders hide notes is on (off), or when one of the note's
     // reminders already hides it (so it can be turned off). Decided once: the panel keeps its size while open
-    const showHide = !!settings.remindHide || list.some((r) => r.hide);
+    const solo = !!opts.solo;
+    const showHide = !solo && (!!settings.remindHide || list.some((r) => r.hide));
+    const max = solo ? R.SOLO_MAX : R.MAX;
     const box = el('div', { class: 'rmd' });
     // 1.4.47: "More" while the panel has more below than it shows (a small note); it stays the last child (show)
     const more = el('div', { class: 'rm-more', 'aria-hidden': 'true' },
@@ -493,7 +497,7 @@
         page.append(el('button', { type: 'button', class: 'rm-item' + (r.firing ? ' ring' : ''), 'data-id': r.id, onclick: () => openForm(r, true) },
           ico(r.repeat ? 'rep' : 'bell'), el('span', { class: 'rm-txt' }, el('b', {}, R.status(r, now)), sub ? el('small', {}, sub) : null), ico('fwd', 'go')));
       }
-      page.append(el('button', { type: 'button', class: 'rm-new', disabled: list.length >= R.MAX, html: `${ICON.plus}New reminder`, onclick: () => openForm(null, true) }));
+      page.append(el('button', { type: 'button', class: 'rm-new', disabled: list.length >= max, html: `${ICON.plus}New reminder`, onclick: () => openForm(null, true) }));
     }
 
     // ---- making one, or changing one
@@ -503,7 +507,7 @@
       if (!r) {
         // a new one always starts on In… (the owner's wish); the times in both boxes are the ones used last
         F = { id: null, fromList, ...last, mode: 'in', dates: [], multi: false, msg: '', repeat: false, days: last.days.length ? last.days : [new Date(now).getDay()], other: null, orig: null,
-          hide: false, unlock: false, surprise: false, start: null };
+          hide: false, unlock: false, surprise: false, lock: false, start: null };
       } else {
         const t = r.firing || !r.at ? r.start : r.repeat ? r.start : r.at;
         const d = new Date(t);
@@ -511,7 +515,8 @@
         F = { id: r.id, fromList, ...last, mode: 'at', atH: d.getHours(), atM: d.getMinutes(), atS: d.getSeconds(),
           dates: !r.repeat && t > now ? [dayNo(t)] : [], multi: false, msg: msgs[r.id] || '',
           repeat: !!r.repeat, days: wd || [d.getDay()], other: r.repeat && !wd ? r.repeat : null, orig: r.repeat || null,
-          sound: r.sound || '', hide: !!r.hide, unlock: !!r.unlock, surprise: false, start: r.start, next: r.at, t0: [d.getHours(), d.getMinutes(), d.getSeconds()], days0: wd };
+          sound: r.sound || '', hide: !!r.hide, unlock: !!r.unlock, surprise: false, lock: !!r.locked, start: r.start, next: r.at, t0: [d.getHours(), d.getMinutes(), d.getSeconds()], days0: wd,
+          past: !!r.doneAt }; // 1.4.55: a past reminder of its own (Done): saving sets it again
       }
       show('form');
     }
@@ -545,9 +550,9 @@
       return { k: 'week', days: [...F.days].sort() };
     }
     function paintForm(page) {
-      const editing = !!F.id;
-      page.append(head(editing ? 'Edit reminder' : 'New reminder',
-        editing ? [el('button', { type: 'button', class: 'rm-ib bin', title: 'Delete', html: ICON.del, onclick: remove })] : []));
+      const editing = !!F.id && !F.past; // (1.4.55: a past one is set again, like a new one)
+      page.append(head(F.past ? 'Set again' : editing ? 'Edit reminder' : 'New reminder',
+        F.id ? [el('button', { type: 'button', class: 'rm-ib bin', title: 'Delete', html: ICON.del, onclick: remove })] : []));
       const mode = el('div', { class: 'rm-mode' },
         el('button', { type: 'button', class: F.mode === 'in' ? 'on' : '', 'data-mode': 'in', onclick: () => { if (F.mode !== 'in') { F.mode = 'in'; show('form', false); } } }, 'In…'),
         el('button', { type: 'button', class: F.mode === 'at' ? 'on' : '', 'data-mode': 'at', onclick: () => { if (F.mode !== 'at') { F.mode = 'at'; show('form', false); } } }, 'At…'));
@@ -641,7 +646,16 @@
       // a surprise doesn't hide its note ("hidden until it goes off" on its card would give it away)
       const hideRow = showHide ? check('Hide the note until then', 'The list’s clock button shows it.', F.hide, (on) => { F.hide = on; }, 'rm-hide' + (F.surprise ? ' rm-off' : '')) : null;
       if (hideRow) page.append(hideRow);
-      if (opts.locked) page.append(check('Unlock to dismiss', 'Snooze and Done need your PIN.', F.unlock, (on) => { F.unlock = on; }, 'rm-unlock'));
+      if (opts.locked && !solo) page.append(check('Unlock to dismiss', 'Snooze and Done need your PIN.', F.unlock, (on) => { F.unlock = on; }, 'rm-unlock'));
+      // 1.4.55: a reminder of its own can be locked: its message needs the PIN (a PIN is chosen first if there is none)
+      if (solo) {
+        const lockRow = check('Lock', 'Your PIN shows its message.', F.lock, async (on) => {
+          F.lock = on;
+          if (!on || !opts.ensurePin) return;
+          if (!(await opts.ensurePin()) && lockRow.isConnected) { F.lock = false; lockRow.classList.remove('on'); lockRow.setAttribute('aria-checked', 'false'); }
+        }, 'rm-lock');
+        page.append(lockRow);
+      }
       // Set / Save, Cancel
       const saveHtml = () => (F.surprise ? `${ICON.gift}${editing ? 'Save surprise' : 'Set surprise'}` : editing ? `${ICON.save}Save` : `${ICON.bell}Set reminder`);
       const save = el('button', { type: 'button', class: 'rm-save', html: saveHtml(), onclick: submit });
@@ -720,14 +734,15 @@
       const ts = plan();
       if (!ts.length || ts.some((t) => t <= now) || busy) return;
       const repeat = F.mode === 'at' && F.repeat ? repeatNow() : null;
-      const base = { repeat, sound: F.sound || null, hide: F.hide && !F.surprise, unlock: opts.locked ? F.unlock : false, surprise: !!F.surprise };
+      const base = { repeat, sound: F.sound || null, hide: !solo && F.hide && !F.surprise, unlock: opts.locked && !solo ? F.unlock : false, surprise: !!F.surprise,
+        ...(solo ? { locked: !!F.lock } : {}) };
       let nextList;
       let ids;
       if (F.id) {
         ids = [F.id];
         nextList = list.map((x) => (x.id === F.id ? { ...x, ...base, start: F.keep ? F.start : ts[0] } : x));
       } else {
-        if (list.length + ts.length > R.MAX) { opts.done && opts.done(`A note can have up to ${R.MAX} reminders.`); return; }
+        if (list.length + ts.length > max) { opts.done && opts.done(solo ? `You can have up to ${max} reminders.` : `A note can have up to ${max} reminders.`); return; }
         const made = ts.map((t, i) => ({ id: R.newId() + i, start: t, ...base }));
         ids = made.map((x) => x.id);
         nextList = [...list, ...made];
@@ -896,7 +911,7 @@
     return {
       el: box,
       // 1.4.20: how tall its window keeps it (px): the form's rows, with hiding and Unlock to dismiss when they show
-      height: H_BASE + (showHide ? H_ROW : 0) + (opts.locked ? H_ROW : 0),
+      height: H_BASE + (showHide ? H_ROW : 0) + (opts.locked || solo ? H_ROW : 0), // (1.4.55: a reminder of its own: Lock)
       // new data from outside (the note changed, a reminder went off): the list shows it; a form being filled in stays
       refresh(data) {
         if (data) { list = (data.reminders || []).map((x) => ({ ...x })); msgs = { ...(data.msgs || {}) }; }

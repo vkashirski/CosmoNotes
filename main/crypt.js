@@ -14,6 +14,8 @@
 // - In memory a note is either still sealed (n.enc set, its secret fields empty) or open (n.enc null).
 //   The store writes through sealer(): a note that should be locked is sealed on every write, a sealed note that
 //   was never opened is written back exactly as it was read. 1.1.31: old backups' copies of locked notes are sealed too.
+// - 1.4.55: a locked reminder of its own (reminders.json) has its message sealed the same way (r.enc), and its copies in
+//   the backups; its times stay plain.
 // - settings.crypt = { v, pub, byPw, byRec, keyShown, off }. "off" = the owner turned encryption off: notes are
 //   written in plain text again, but the keys stay, so backups made while it was on can still be opened.
 //   While settings.crypt exists, settings.lock is only the marker 'encrypted' (the PIN is checked by opening byPw).
@@ -31,6 +33,7 @@ const KDF_N_PW = 1 << 17;
 const KDF_N_REC = 1 << 15; // the recovery key is long and random already
 const KDF_MAXMEM = 512 * 1024 * 1024;
 const NOTE_AAD = Buffer.from('cosmonotes-note-v1');
+const SOLO_AAD = Buffer.from('cosmonotes-reminder-v1'); // 1.4.55: the message of a locked reminder of its own
 const FILE_AAD = Buffer.from('cosmonotes-file-v1');
 const KEY_AAD = Buffer.from('cosmonotes-key-v1');
 // 1.1.31: version 2 makes the AES key with plain SHA-256 (fewer crypto features, so it works the same in Electron's crypto
@@ -114,6 +117,21 @@ function openNote(enc) {
   if (!buf) return null;
   try { return JSON.parse(buf.toString('utf8')); } catch { return null; }
 }
+
+// 1.4.55: a locked reminder of its own (not on a note): its message alone is sealed (its times stay plain: main needs them
+// before the PIN, as for a note's reminders). store.saveSolos and the backups write through soloSealer
+function sealSoloMsg(r) {
+  const s = sealBytes(Buffer.from(JSON.stringify({ msg: r.msg }), 'utf8'), SOLO_AAD);
+  return { v: 2, k: b64(s.k), n: b64(s.n), t: b64(s.t), c: b64(s.c) };
+}
+// its message, or null when it can't be opened now
+function openSoloMsg(enc) {
+  if (!enc || enc.v !== 2) return null;
+  const buf = openBytes({ k: unb64(enc.k), n: unb64(enc.n), t: unb64(enc.t), c: unb64(enc.c) }, SOLO_AAD, 2);
+  if (!buf) return null;
+  try { const o = JSON.parse(buf.toString('utf8')); return o && typeof o.msg === 'string' ? o.msg : null; } catch { return null; }
+}
+const soloWant = (r) => cryptOn() && !!r.locked;
 
 // ------------------------------------------------------------------ attachments (photos, drawings, voice)
 function attRefs(n) {
@@ -228,6 +246,12 @@ function sealer(n) {
   for (const name of refs) if (attStatus(name) === 'plain' && !usedByPlainNote(name, n.id)) sealFile(name);
   return { ...n, ...blank(), enc: sealNote(n), encAtt: refs.length ? refs : null };
 }
+// 1.4.55: what gets written for a reminder of its own: a locked one sealed while encryption is on; one still sealed from
+// disk as it was read (with its new times, Snooze, Done)
+function soloSealer(r) {
+  if (r.enc || !soloWant(r)) return r;
+  return { ...r, msg: '', enc: sealSoloMsg(r) };
+}
 // A note from a backup, opened if it was sealed and the PIN was typed (null = can't be opened now).
 function opener(b) {
   if (!b || !b.enc) return b;
@@ -253,6 +277,15 @@ function openAll() {
     S.store.openedLayout(n); // 1.3.29: word wrap's locked width, for a note sealed before it was saved (store.js normalize)
     opened++;
   }
+  // 1.4.55: and every sealed reminder of its own (reminders.json stays as it is until the next save)
+  for (const r of S.store.solos) {
+    if (!r.enc) continue;
+    const msg = openSoloMsg(r.enc);
+    if (msg === null) continue;
+    r.msg = REMIND.cleanMsg(msg);
+    r.enc = null;
+    opened++;
+  }
   return opened;
 }
 // Bring every note's file in line with its lock: sealed when it is locked now (by its own lock or a group's), plain when
@@ -273,6 +306,19 @@ function syncSeals() {
     try { S.store.writeNow(n.id); count++; } catch (e) { console.error('seal failed', n.id, e); }
   }
   if (newlySealed.length && conf().backupsSealed) sealBackups(newlySealed);
+  // 1.4.55: reminders of their own: reminders.json is written again when one of them should be sealed and isn't (or the
+  // other way round), and the copies in the backups of one that just got locked are sealed too
+  const soloNew = [];
+  let soloOff = false;
+  for (const r of S.store.solos) {
+    if (r.enc) continue;
+    const key = `solo:${r.id}`;
+    if (!soloWant(r)) backupsDone.delete(key);
+    else if (!backupsDone.has(key)) { backupsDone.add(key); soloNew.push(r.id); }
+    if (soloWant(r) !== S.store.solosSealed.has(r.id)) soloOff = true;
+  }
+  if (soloOff) { try { S.store.saveSolos(); count++; } catch (e) { console.error('sealing the reminders failed', e); } }
+  if (soloNew.length && conf().backupsSealed) sealSoloBackups(soloNew);
   return count;
 }
 
@@ -303,7 +349,7 @@ function sealBackups(onlyIds = null) {
     } catch { /* no groups in that backup */ }
     let files;
     try {
-      files = onlyIds ? onlyIds.map((id) => `${id}.json`) : fs.readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'meta.json' && f !== 'groups.json');
+      files = onlyIds ? onlyIds.map((id) => `${id}.json`) : fs.readdirSync(dir).filter((f) => f.endsWith('.json') && f !== 'meta.json' && f !== 'groups.json' && f !== 'reminders.json');
     } catch { continue; }
     for (const f of files) {
       const p = path.join(dir, f);
@@ -322,13 +368,41 @@ function sealBackups(onlyIds = null) {
   }
   return count;
 }
+// 1.4.55: the backups' copies of reminders of their own (each backup's reminders.json): one that was locked in that
+// backup, or is locked now, is sealed where it is (only the ones in onlyIds, or all)
+function sealSoloBackups(onlyIds = null) {
+  if (!cryptOn()) return 0;
+  let count = 0;
+  const lockedNowIds = new Set(S.store.solos.filter((r) => r.locked).map((r) => r.id));
+  for (const bk of S.store.listBackups()) {
+    const p = path.join(S.store.backupDir, bk.name, 'reminders.json');
+    let data;
+    try { data = JSON.parse(fs.readFileSync(p, 'utf8')); } catch { continue; } // none in this backup
+    if (!data || !Array.isArray(data.items)) continue;
+    let changed = false;
+    const items = data.items.map((x) => {
+      if (!x || typeof x.id !== 'string' || x.enc || (onlyIds && !onlyIds.includes(x.id))) return x;
+      if (!x.locked && !lockedNowIds.has(x.id)) return x;
+      const msg = typeof x.msg === 'string' ? x.msg : '';
+      const enc = sealSoloMsg({ msg });
+      if (priv && openSoloMsg(enc) !== msg) return x; // with the key open: it must open again before the plain copy goes
+      changed = true;
+      count++;
+      return { ...x, locked: true, msg: '', enc };
+    });
+    if (changed) { try { writeAtomic(p, Buffer.from(JSON.stringify({ ...data, items }), 'utf8')); } catch (e) { console.error('could not encrypt a backup copy', p, e); } }
+  }
+  return count;
+}
 // the full pass over every backup (once, and after encryption is turned back on)
 function sealAllBackups() {
   if (!cryptOn()) return 0;
   const lockedIds = [...S.store.notes.values()].filter((n) => n.enc || lockedNow(n)).map((n) => n.id);
-  if (conf().backupsSealed) { for (const id of lockedIds) backupsDone.add(id); return 0; }
+  const soloIds = S.store.solos.filter((r) => r.locked).map((r) => `solo:${r.id}`); // 1.4.55
+  if (conf().backupsSealed) { for (const id of [...lockedIds, ...soloIds]) backupsDone.add(id); return 0; }
   let count = 0;
-  try { count = sealBackups(); } catch (e) { console.error('sealing backups failed', e); return 0; }
+  try { count = sealBackups() + sealSoloBackups(); } catch (e) { console.error('sealing backups failed', e); return 0; }
+  for (const id of soloIds) backupsDone.add(id);
   for (const id of lockedIds) backupsDone.add(id);
   S.store.settings.crypt = { ...conf(), backupsSealed: true };
   S.store.saveSettings();
@@ -337,6 +411,7 @@ function sealAllBackups() {
 function install() {
   S.store.sealer = sealer;
   S.store.opener = opener;
+  S.store.soloSealer = soloSealer; // 1.4.55
   // while the keys exist the PIN is checked by opening them; an old "salt:hash" next to them would be the weak spot
   if (isSetUp() && S.store.settings.lock !== MARKER) { S.store.settings.lock = MARKER; S.store.saveSettings(); }
   syncSeals(); // e.g. a note locked just before a crash or power cut, before its file was sealed
@@ -461,6 +536,7 @@ function setOff(off) {
     turningOff = true;
     try {
       for (const n of S.store.notes.values()) if (!n.enc && lockedNow(n)) S.store.writeNow(n.id);
+      if (S.store.solos.some((r) => r.locked)) S.store.saveSolos(); // 1.4.55: locked reminders of their own, plain too
       for (const f of fs.readdirSync(S.store.attDir)) if (attStatus(f) === 'sealed') unsealFile(f);
     } finally { turningOff = false; }
     S.store.settings.crypt = { ...conf(), off: true, backupsSealed: false }; // backups made while off are plain

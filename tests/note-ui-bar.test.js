@@ -254,7 +254,7 @@ const assert = require('assert');
   page = await openNote({ html: '<p>one two</p>' }, 360, 320, catchMain);
   await settle(page);
   const add = await page.evaluate(() => window.__add);
-  assert.deepEqual(add.map((a) => a.act), ['photo', 'voice', 'speak', 'drawing', 'link', 'table', 'numbers', 'divider', 'remind'], 'every Add item, in the panel\'s order (1.4.21: no Today’s date)');
+  assert.deepEqual(add.map((a) => a.act), ['remind', 'photo', 'voice', 'speak', 'drawing', 'link', 'table', 'numbers', 'divider'], 'every Add item, in the panel\'s order (1.4.21: no Today’s date; 1.4.55: Reminder first)');
   assert.deepEqual(add.find((a) => a.act === 'speak'), { act: 'speak', label: 'Voice to text' }, 'with the panel\'s names');
   await page.evaluate(() => {
     const ed = document.getElementById('editor'); ed.focus();

@@ -4,7 +4,7 @@
 (() => {
   const K = window.COSMO_NOTE_KIT;
   const { V, api, $, editor, esc, changed, closestIn, saveSel, caretAtEnd, restoreSel, insertHTML, insertNodes,
-    closePop, openPop, FACE, domStep, COLOR } = K;
+    closePop, openPop, FACE, domStep, COLOR, selLines } = K;
   // defined in a later part:
   const togglePlay = K.later('togglePlay'), openDraw = K.later('openDraw'), selectImage = K.later('selectImage'),
     toast = K.later('toast');
@@ -315,6 +315,9 @@
   // the words when it isn't the pasting note's font. CLIP holds it for CosmoNotes; text/html is the same for other apps.
   const CLIP = 'application/x-cosmonotes';
   const INLINE = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'STRIKE', 'DEL', 'MARK', 'SUB', 'SUP', 'CODE', 'FONT', 'SPAN', 'A']);
+  // a line nested in a checklist has a box (note-text.css: any ul.checklist around it), so its copied list is a checklist
+  // too (it came out as bullets)
+  const boxed = (copy, list) => { if (copy.nodeName === 'UL' && list.closest('ul.checklist')) copy.classList.add('checklist'); return copy; };
   function copiedHtml(r) {
     let box = document.createElement('div');
     box.append(r.cloneContents());
@@ -328,8 +331,8 @@
       w.append(...box.childNodes);
       box = document.createElement('div');
       box.append(w);
-      if (tag === 'UL' || tag === 'OL') break; // the nearest list only
-      if (tag === 'LI' && a.parentElement) { const l = a.parentElement.cloneNode(false); l.append(...box.childNodes); box.append(l); break; }
+      if (tag === 'UL' || tag === 'OL') { boxed(w, a); break; } // the nearest list only
+      if (tag === 'LI' && a.parentElement) { const l = boxed(a.parentElement.cloneNode(false), a.parentElement); l.append(...box.childNodes); box.append(l); break; }
     }
     return box.innerHTML;
   }
@@ -352,7 +355,44 @@
     e.clipboardData.setData('text/plain', s.toString());
     e.clipboardData.setData('text/html', withFace(html, FACE[V.note.font] || 'Caveat'));
     e.clipboardData.setData(CLIP, JSON.stringify({ html, font: V.note.font }));
-    if (cut) { document.execCommand('delete'); changed(); }
+    if (!cut) return;
+    const whole = wholeLines(r);
+    if (whole) cutLines(whole); else document.execCommand('delete');
+    changed();
+  }
+  // 1.4.54: Cut takes whole list lines away, boxes and all, as the copy has them (lines, 1.3.2). The editor's own delete
+  // left their empty boxes behind, and a triple-clicked line (picked up to the start of the next one) took the next
+  // line's tick off. Only part of a line, or words outside a list too: the editor's own delete, as before.
+  const shows = (f) => /[^\s\u200b]/.test(f.textContent) || !!f.querySelector('img,hr,table,video,audio,.voice,[contenteditable="false"]');
+  function wholeLines(r) {
+    const { lines, loose } = selLines();
+    if (!lines.length || loose) return null;
+    const outer = lines.filter((li) => !lines.some((o) => o !== li && o.contains(li)));
+    for (const li of outer) {
+      const pre = document.createRange(); pre.selectNodeContents(li);
+      const post = pre.cloneRange();
+      if (li.contains(r.startContainer)) pre.setEnd(r.startContainer, r.startOffset); else pre.collapse(true);
+      if (li.contains(r.endContainer)) post.setStart(r.endContainer, r.endOffset); else if (r.comparePoint(li, li.childNodes.length) === 0) post.collapse(false); else return null;
+      // the words before or after the selection in the line, or a line nested in it that isn't picked: not whole
+      if (shows(pre.cloneContents()) || shows(post.cloneContents())) return null;
+    }
+    return outer;
+  }
+  function cutLines(lines) {
+    const next = lines[lines.length - 1].nextElementSibling;
+    const list = lines[lines.length - 1].parentElement;
+    domStep(() => {
+      for (const li of lines) {
+        const l = li.parentElement;
+        li.remove();
+        if (l && /^(UL|OL)$/.test(l.nodeName) && !l.querySelector(':scope > li') && !/[^\s\u200b]/.test(l.textContent)) l.remove();
+      }
+      // the caret: the start of the line that came after, else the end of the one before
+      const at = next && next.isConnected ? next : list && list.isConnected ? list.lastElementChild : null;
+      const c = document.createRange();
+      if (at) { c.selectNodeContents(at); c.collapse(!!next && at === next); } else { c.setStart(editor, editor.childNodes.length); c.collapse(true); }
+      getSelection().removeAllRanges(); getSelection().addRange(c);
+    });
   }
   editor.addEventListener('copy', (e) => onCopy(e, false));
   editor.addEventListener('cut', (e) => onCopy(e, true));
@@ -367,8 +407,12 @@
   // 1.4.4: another app's HTML pasted into a list line (a checklist too): each of its lines becomes a line of that list, at
   // that level. Pasted as it came, a list with a paragraph or a wrapper around it (a chat, a web page) went inside the line
   // as a list of its own: boxes inside a box. Its own nesting and numbering go (the lines join the list you paste into);
-  // one line pastes into the line itself. A copy from a note (CLIP) keeps its lists as they were.
+  // one line pastes into the line itself. A copy from a note (CLIP) keeps its lines as they were (ticks, nested lines).
+  // 1.4.54: the note puts the lines in itself (pasteLines). The editor's own insert of a list into a list line put them
+  // above the line when the caret was on a line break inside it (Shift+Enter), and inside it, as a second box, when the
+  // line held a block.
   const LINE_BLOCK = /^(P|DIV|LI|UL|OL|H[1-4]|BLOCKQUOTE|PRE)$/;
+  const isListEl = (x) => x && x.nodeType === 1 && /^(UL|OL)$/.test(x.nodeName);
   function inListLine() {
     const s = getSelection();
     const n = s.rangeCount ? s.getRangeAt(0).startContainer : null;
@@ -376,27 +420,71 @@
     const li = el && el.closest('li');
     return !!li && editor.contains(li) && !el.closest('td,th');
   }
-  function asListLines(html) {
+  // the pasted HTML as list lines (new <li>s). keep (a note's copy): a list's lines stay whole, with their ticks and the
+  // lines nested in them; else (another app) every line is a line of its own. → { lines, list: a list was in it }
+  function linesOf(html, keep) {
     const box = document.createElement('div');
     box.innerHTML = html;
     const lines = [];
     let cur = null;
+    let list = false;
     const walk = (node) => {
       for (const ch of [...node.childNodes]) {
-        if (ch.nodeType === 1 && LINE_BLOCK.test(ch.nodeName)) { cur = null; walk(ch); cur = null; continue; }
+        if (keep && isListEl(ch)) {
+          list = true; cur = null;
+          for (const c of [...ch.childNodes]) { if (c.nodeName === 'LI') lines.push(c); else if (isListEl(c)) walk({ childNodes: [c] }); }
+          continue;
+        }
+        if (ch.nodeType === 1 && LINE_BLOCK.test(ch.nodeName)) { if (isListEl(ch)) list = true; cur = null; walk(ch); cur = null; continue; }
         if (!cur) { cur = document.createElement('li'); lines.push(cur); }
         cur.append(ch);
       }
     };
     walk(box);
-    const real = lines.filter((li) => /[^\s​]/.test(li.textContent) || li.querySelector('br,img,hr,table'));
-    for (const li of real) { // spaces left at either end by the blocks it came out of
+    const real = lines.filter((li) => /[^\s\u200b]/.test(li.textContent) || li.querySelector('br,img,hr,table'));
+    for (const li of keep ? [] : real) { // spaces left at either end by the blocks it came out of
       if (li.firstChild && li.firstChild.nodeType === 3) li.firstChild.data = li.firstChild.data.replace(/^\s+/, '');
       if (li.lastChild && li.lastChild.nodeType === 3) li.lastChild.data = li.lastChild.data.replace(/\s+$/, '');
     }
-    if (!real.length) return html;
-    if (real.length === 1) return real[0].innerHTML;
-    return '<ul>' + real.map((li) => li.outerHTML).join('') + '</ul>';
+    return { lines: real, list };
+  }
+  // the end of a line's own words (a list nested in it comes after them)
+  const ownEnd = (li) => { let n = li.childNodes.length; while (n && isListEl(li.childNodes[n - 1])) n--; return n; };
+  // put `lines` into the list line at the caret, as lines of its list: after the words before the caret, before the
+  // words after it (the line splits in two, both keep its tick); into an empty line, instead of it. One Undo step.
+  function pasteLines(lines) {
+    const s = getSelection();
+    if (!s.isCollapsed) document.execCommand('delete'); // the editor's own step
+    const r = s.getRangeAt(0);
+    const li = closestIn(r.startContainer, 'li');
+    const last = lines[lines.length - 1];
+    domStep(() => {
+      const head = document.createRange(); head.setStart(li, 0); head.setEnd(r.startContainer, r.startOffset);
+      const tail = document.createRange(); tail.setStart(r.startContainer, r.startOffset); tail.setEnd(li, ownEnd(li));
+      const before = shows(head.cloneContents()), after = shows(tail.cloneContents());
+      if (before && after) {
+        const rest = li.cloneNode(false);
+        tail.setEnd(li, li.childNodes.length); // the lines nested in it stay under its words
+        rest.append(tail.extractContents());
+        li.after(...lines, rest);
+      } else if (before) {
+        tail.deleteContents(); // a line break or an empty block the caret was on goes, with the line breaks before it
+        for (let x = li.childNodes[ownEnd(li) - 1]; x && (x.nodeName === 'BR' || (x.nodeType === 1 ? !shows(x) && !x.querySelector('br') : !/[^\s\u200b]/.test(x.data))); x = li.childNodes[ownEnd(li) - 1]) x.remove();
+        li.after(...lines);
+        last.append(...[...li.childNodes].filter(isListEl)); // the lines nested in it now come under the pasted ones
+      } else if (after) {
+        head.deleteContents();
+        li.before(...lines);
+      } else {
+        li.before(...lines);
+        last.append(...[...li.childNodes].filter(isListEl));
+        li.remove();
+      }
+      const c = document.createRange();
+      c.setStart(last, ownEnd(last));
+      s.removeAllRanges(); s.addRange(c);
+    });
+    (last.isConnected ? last : editor).scrollIntoView({ block: 'nearest' });
   }
 
   V.plainPaste = false;
@@ -404,19 +492,30 @@
     const cd = e.clipboardData;
     if (!cd) return;
     const files = [...cd.items].filter((i) => i.kind === 'file' && IMG_EXT[i.type]).map((i) => i.getAsFile()).filter(Boolean);
-    if (files.length) { e.preventDefault(); saveSel(); insertImageFiles(files); return; }
+    if (files.length) {
+      e.preventDefault(); saveSel();
+      // 1.4.54: a GIF copied with Copy image: the clipboard holds its still PNG, main holds the GIF (clip:gif)
+      const one = files.length === 1 && files[0].type === 'image/png' && !cd.getData('text/html');
+      (one ? api.clipGif().catch(() => null) : Promise.resolve(null)).then((gif) => insertImageFiles(gif ? [new File([gif], 'picture.gif', { type: 'image/gif' })] : files));
+      return;
+    }
     const html = cd.getData('text/html');
     const text = cd.getData('text/plain');
     const rich = !V.plainPaste && cd.getData(CLIP) ? richPaste(cd.getData(CLIP)) : null;
     e.preventDefault();
     const t = (text || '').trim();
-    if (rich) {
+    const into = inListLine();
+    const piece = rich ? (into ? linesOf(rich, true) : null) : html && !V.plainPaste && into ? linesOf(sanitize(html), false) : null;
+    if (piece && (piece.lines.length > 1 || (piece.lines.length && piece.list))) {
+      pasteLines(piece.lines);
+    } else if (rich) {
       document.execCommand('insertHTML', false, rich);
     } else if (/^(https?:\/\/|www\.)\S+$/i.test(t)) {
       const href = t.toLowerCase().startsWith('www.') ? 'https://' + t : t;
       document.execCommand('insertHTML', false, `<a href="${esc(href)}">${esc(t)}</a>&nbsp;`);
     } else if (html && !V.plainPaste) {
-      document.execCommand('insertHTML', false, inListLine() ? asListLines(sanitize(html)) : sanitize(html));
+      // one line into a list line: its words go into the line itself
+      document.execCommand('insertHTML', false, piece && piece.lines.length === 1 ? piece.lines[0].innerHTML : sanitize(html));
     } else if (text) {
       document.execCommand('insertText', false, text);
     }
@@ -487,21 +586,64 @@
   // 1.1.22 (sixth round): right-click a photo → Copy image (as a PNG, so it pastes anywhere: chats, Paint, Word…)
   // 1.4.3: this page may not read a saved or web photo itself (another origin: fetch() fails, the canvas is locked), so
   // main reads it and puts the PNG on the clipboard (main/ipc-files.js att:image, clip:image).
+  // 1.4.54: a GIF goes along with its PNG: main keeps it, and a note it is pasted into gets the GIF, moving (clip:gif)
+  const isGifBytes = (b) => !!b && b.length > 4 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38; // "GIF8"
+  async function picBytes(src) { // a data: picture is this page's own; any other, main reads
+    const d = /^data:image\/[^,;]*(;base64)?,(.*)$/is.exec(src); // (fetch() of a data: address fails in a file:// page)
+    if (d) return d[1] ? Uint8Array.from(atob(d[2]), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(d[2]));
+    const bytes = await api.photoBytes(src);
+    return bytes ? new Uint8Array(bytes) : null;
+  }
   async function copyPhoto(img) {
     const src = img.getAttribute('src') || '';
     try {
-      let pic = img; // a data: picture is this page's own
-      if (!/^data:image\//i.test(src)) {
-        const bytes = await api.photoBytes(src);
-        if (!bytes) throw new Error('no picture');
-        pic = await createImageBitmap(new Blob([bytes]));
-      } else await img.decode();
-      const c = document.createElement('canvas'); c.width = pic.naturalWidth || pic.width; c.height = pic.naturalHeight || pic.height;
+      const bytes = await picBytes(src);
+      if (!bytes) throw new Error('no picture');
+      const pic = await createImageBitmap(new Blob([bytes]));
+      const c = document.createElement('canvas'); c.width = pic.width; c.height = pic.height;
       c.getContext('2d').drawImage(pic, 0, 0);
       const blob = await new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('no image'))), 'image/png'));
-      if (!(await api.copyImage(new Uint8Array(await blob.arrayBuffer())))) throw new Error('not copied');
+      if (!(await api.copyImage(new Uint8Array(await blob.arrayBuffer()), isGifBytes(bytes) ? bytes : undefined))) throw new Error('not copied');
       toast('Picture copied');
     } catch { toast('Couldn’t copy this picture'); }
+  }
+  // 1.4.54: right-click a GIF → Pause GIF / Play GIF (menus part). A paused GIF has the class gif-stop (saved with the
+  // note, so it stays paused) and shows its first frame: made here from its bytes (picBytes: the page can't read a saved
+  // picture), shown by CSS (#gifStills: content: url(…) on the img), so nothing else goes into the note's text.
+  const isGif = (img) => /^data:image\/gif[;,]/i.test(img.getAttribute('src') || '') || /\.gif([?#]|$)/i.test(img.getAttribute('src') || '');
+  const stills = new Map(); // src → its first frame (a blob: URL; '' while it is made or when it can't be)
+  async function stillOf(src) {
+    stills.set(src, '');
+    try {
+      const pic = await createImageBitmap(new Blob([await picBytes(src)]));
+      const c = document.createElement('canvas'); c.width = pic.width; c.height = pic.height;
+      c.getContext('2d').drawImage(pic, 0, 0);
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+      if (blob) stills.set(src, URL.createObjectURL(blob));
+    } catch { /* it keeps moving */ }
+  }
+  let stillsQueued = false;
+  function paintStills() {
+    if (stillsQueued) return;
+    stillsQueued = true;
+    queueMicrotask(async () => {
+      stillsQueued = false;
+      const todo = [...new Set([...editor.querySelectorAll('img.gif-stop')].map((i) => i.getAttribute('src') || ''))].filter((x) => x && !stills.has(x));
+      await Promise.all(todo.map(stillOf));
+      let css = '';
+      for (const [src, url] of stills) if (url) css += `#editor img.gif-stop[src="${CSS.escape(src)}"] { content: url("${url}"); }\n`;
+      let tag = document.getElementById('gifStills');
+      if (!tag) { tag = document.createElement('style'); tag.id = 'gifStills'; document.head.append(tag); }
+      if (tag.textContent !== css) tag.textContent = css;
+    });
+  }
+  // a GIF paused, played, pasted, its note opened, Undo / Redo
+  new MutationObserver((recs) => {
+    if (recs.some((r) => (r.type === 'attributes' ? r.target.nodeName === 'IMG' : [...r.addedNodes].some((n) => n.nodeType === 1 && (n.nodeName === 'IMG' || n.querySelector('img')))))) paintStills();
+  }).observe(editor, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'src'] });
+  function toggleGif(img) {
+    domStep(() => img.classList.toggle('gif-stop'));
+    changed();
   }
   function openPhoto(img) {
     const src = img.getAttribute('src') || '';
@@ -567,5 +709,6 @@
     editor.querySelectorAll('img.caret-near').forEach((i) => { if (overImg(i)) i.classList.remove('caret-near'); });
   });
 
-  Object.assign(K, { openLinkForm, picLink, unlinkPic, openDesc, autoLink, insertTable, tableOp, moveCell, copyPhoto, openPhoto, dropEmptyLines, joinLists, listGroup });
+  Object.assign(K, { openLinkForm, picLink, unlinkPic, openDesc, autoLink, insertTable, tableOp, moveCell, copyPhoto, openPhoto, dropEmptyLines, joinLists, listGroup,
+    isGif, toggleGif });
 })();

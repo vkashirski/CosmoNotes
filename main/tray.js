@@ -1,7 +1,7 @@
 'use strict';
 const { app, Tray, Menu, nativeImage } = require('electron');
 const path = require('path');
-const { APP_NAME, ASSETS } = require('./constants');
+const { APP_NAME, ASSETS, WIN_ICON } = require('./constants');
 const { broadcastSettings } = require('./settings');
 const { notifyList } = require('./list-notify');
 const { bringToFront, createNote, reopenClosed } = require('./note-window');
@@ -34,6 +34,19 @@ function setStartup(enabled) {
 function syncLoginItem() {
   if (!app.isPackaged || process.platform !== 'win32') return;
   app.setLoginItemSettings({ openAtLogin: !!S.store.settings.startWithWindows, args: ['--startup'] });
+}
+
+// 1.4.54: the taskbar button's right-click menu (Windows' jump list) has New note. It starts CosmoNotes with --new-note: a
+// running CosmoNotes gets that as a second start (main.js 'second-instance'), a closed one makes the note as it starts.
+// Its icon is a file outside app.asar (resources\icon.ico, as the shortcuts': the exe has Electron's own icon).
+const NEW_NOTE = '--new-note';
+function setJumpList() {
+  if (process.platform !== 'win32' || typeof app.setUserTasks !== 'function') return;
+  const args = app.isPackaged ? NEW_NOTE : `"${app.getAppPath()}" ${NEW_NOTE}`; // (npm start: electron.exe runs this folder)
+  const icon = app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : WIN_ICON;
+  try {
+    app.setUserTasks([{ program: process.execPath, arguments: args, iconPath: icon, iconIndex: 0, title: 'New note', description: 'Write a new note' }]);
+  } catch { /* the taskbar menu just lacks it */ }
 }
 
 // clicking the tray icon, or starting CosmoNotes again: the list, and the notes the panic button closed (1.3.27)
@@ -79,4 +92,4 @@ function updateLine() {
   if (u.state === 'installing') return 'Installing the update…';
   return '';
 }
-module.exports = { buildTray, comeBack, setStartup, syncLoginItem };
+module.exports = { NEW_NOTE, buildTray, comeBack, setJumpList, setStartup, syncLoginItem };

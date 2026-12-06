@@ -128,10 +128,12 @@ function registerSettingsIpc() {
 
   ipcMain.handle('backups:list', () => S.store.listBackups());
   ipcMain.handle('backups:now', () => { S.store.backupNow(); return S.store.listBackups(); });
+  // 1.4.55: { notes, reminders }: the notes that came back (in their new group), and the reminders of their own (as past)
   ipcMain.handle('backups:restore', async (e, name) => {
-    const count = S.store.restoreBackup(name);
+    const notes = S.store.restoreBackup(name);
+    const reminders = S.store.restoreSolos(name);
     notifyList();
-    return count;
+    return { notes, reminders };
   });
   ipcMain.handle('backups:open-folder', () => shell.openPath(S.store.backupDir));
   ipcMain.handle('data:open-folder', () => shell.openPath(S.store.root));

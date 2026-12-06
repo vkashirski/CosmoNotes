@@ -249,4 +249,52 @@ assert.equal(store.normalize({ id: 'e', panic: false }).panic, false);
   assert.deepEqual(store.resetPatch(mine, { ...set, defaultFont: 'round', defaultOpacity: 0.62 }, ['font', 'opacity']), { opacity: 0.6 },
     'for new notes: the value set now (see-through in 5 % steps); a note already on it is left alone');
 }
+
+// ---- 1.4.55: reminders of their own: reminders.json, cleaned, repaired from its copies, in every backup; restoring a
+// backup brings back the ones that aren't here any more as past (so none goes off); past ones go after 30 days
+{
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cosmo-solo-'));
+  let t = new Store(d);
+  assert.deepEqual(t.solos, [], 'none at first (no file yet)');
+  const day = 864e5;
+  assert.ok(t.putSolo({ id: 'solo1', start: Date.now() + 3600e3, msg: '  Call mom  ', hide: true, unlock: true, evil: 1 }), 'a new one');
+  t.putSolo({ id: 'solo2', start: Date.now() - day, msg: 'old', doneAt: Date.now() - 40 * day });
+  t.putSolo({ id: 'solo3', start: Date.now() - day, msg: 'recent', doneAt: Date.now() - 2 * day });
+  assert.equal(t.putSolo({ id: 'BAD!', start: 5 }), null, 'a bad one is refused');
+  assert.deepEqual(t.solos.map((r) => r.id), ['solo1', 'solo3'], 'a past one older than 30 days is not kept');
+  const one = t.solo('solo1');
+  assert.equal(one.msg, 'Call mom');
+  assert.ok(!('hide' in one) && !('unlock' in one) && !('evil' in one), 'only what a reminder of its own has');
+  t = new Store(d);
+  assert.deepEqual(t.solos.map((r) => r.id), ['solo1', 'solo3'], 'read back');
+  // a damaged file: the last good copy is used, and the file is repaired
+  fs.writeFileSync(path.join(d, 'reminders.json'), '{"items": [');
+  t = new Store(d);
+  assert.ok(t.solo('solo1'), 'recovered from reminders.json.bak');
+  assert.ok(JSON.parse(fs.readFileSync(path.join(d, 'reminders.json'), 'utf8')).items.length >= 1, 'and the file is whole again');
+  // a sealed one is never opened or dropped by the store, and stays locked
+  t.putSolo({ id: 'solo4', start: Date.now() + day, enc: { v: 2, k: 'a', n: 'b', t: 'c', c: 'd' }, msg: 'plain?' });
+  assert.equal(t.solo('solo4').msg, '', 'sealed: no plain message');
+  assert.ok(t.solo('solo4').locked && t.solo('solo4').enc, 'sealed is locked');
+  assert.ok(t.solosSealed.has('solo4'), 'known as sealed on disk');
+  // backups: the file comes along; restoring brings back what was deleted, as past
+  t.create({ html: 'x', text: 'x' });
+  const bk = t.backupNow();
+  assert.ok(fs.existsSync(path.join(d, 'backups', bk, 'reminders.json')), 'a backup has the reminders too');
+  t.removeSolo('solo1');
+  assert.ok(!t.solo('solo1'));
+  assert.equal(t.restoreBackup(bk), 0, 'no notes changed');
+  assert.equal(t.restoreSolos(bk), 1, 'the deleted one comes back');
+  const back = t.solo('solo1');
+  assert.ok(back && back.doneAt && !back.firing, 'as past (it won\'t go off)');
+  assert.equal(back.msg, 'Call mom');
+  assert.equal(t.restoreSolos(bk), 0, 'only once');
+  assert.ok(t.referencedAttachments() instanceof Set, 'the attachment sweep reads past reminders.json');
+  // pruning: past ones older than 30 days go
+  t.putSolo({ id: 'solo5', start: Date.now() - day, msg: 'recent', doneAt: Date.now() - 2 * day });
+  t.solos.find((r) => r.id === 'solo5').doneAt = Date.now() - 31 * day;
+  assert.equal(t.pruneSolos(), true);
+  assert.ok(!t.solo('solo5') && t.solo('solo1'), 'only the old past one went');
+  assert.equal(t.pruneSolos(), false, 'nothing more');
+}
 console.log('ok');
