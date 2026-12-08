@@ -76,7 +76,7 @@ function setWinTitle(win, n) {
 
 function setRolled(win, n) {
   const b = win.getBounds();
-  showInk(win, !n.rolled); // a toolbar outside the note hides while it's rolled up
+  showInk(win, true); // a toolbar outside the note hides while it's rolled up; the pop-ups stay (1.4.65)
   if (n.rolled) {
     n.bounds = { x: b.x, y: b.y, width: b.width, height: Math.max(MIN_H, b.height > ROLLED_H + 4 ? b.height : (n.bounds?.height || DEFAULT_H)) };
     S.store.save(n.id);

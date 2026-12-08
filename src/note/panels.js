@@ -60,10 +60,14 @@
     for (const d of DIALOGS) if (d !== id && !$(d).hidden) closePop(d);
     if (DIALOGS.includes(id)) for (const e of EDIT_POPS) if (!$(e).hidden && !(popOuts[e] && popOuts[e].out.isOut())) closePop(e); // a dialog needs the room
     hideCtx();
+    // 1.4.71: its window (if it has one) is made before the pop-up shows: a window opened in the same step as a pop-up
+    // shows makes Chromium skip that step's ResizeObserver calls, so "More" (here and in the reminders panel) missed it
+    if (popOuts[id]) popOuts[id].out.warm();
     $(id).hidden = false;
     toFront($(id));
     syncPops();
-    if (popOuts[id]) { popOuts[id].out.start(); popOuts[id].move.place(); }
+    // 1.4.65: a rolled-up note has no room inside: the pop-up opens outside it (ink-out.js startOutside)
+    if (popOuts[id]) { if (V.note && V.note.rolled) popOuts[id].out.startOutside(); else popOuts[id].out.start(); popOuts[id].move.place(); }
     if (id === '#menu') { colorStrip.reveal($('#colors .sw.on')); paintTags(); } // 1.4.10: its tags (tags.js)
   }
   function togglePop(id) {
@@ -94,6 +98,21 @@
     }
   }
   groupSwitches(document, '.check.switch');
+  // 1.4.71 (the owner's wish): Note settings shows "More" at its bottom while it has more below than the note shows (like
+  // the reminders panel, src/remind-ui.js); a click goes down. It sits over the last rows (sticky, its height taken back
+  // by its margin), so nothing moves. Outside the note the pop-up shows whole, so it never shows there.
+  function moreBelow(box) {
+    const more = document.createElement('div');
+    more.className = 'popmore';
+    more.setAttribute('aria-hidden', 'true');
+    more.innerHTML = '<button type="button" tabindex="-1"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>More</button>';
+    more.firstChild.addEventListener('click', () => box.scrollBy({ top: box.clientHeight * 0.8, behavior: 'smooth' }));
+    box.append(more);
+    const paint = () => box.classList.toggle('more-below', !box.hidden && box.scrollHeight - box.scrollTop - box.clientHeight > 4);
+    box.addEventListener('scroll', paint, { passive: true });
+    if (window.ResizeObserver) { const ro = new ResizeObserver(paint); ro.observe(box); for (const c of box.children) if (c !== more) ro.observe(c); }
+  }
+  moreBelow($('#menu'));
   // Buttons inside popovers should not steal the text selection.
   $$('.pop button, .ctx').forEach((b) => b.addEventListener('mousedown', (e) => e.preventDefault()));
   // 1.1.20: clicking a menu brings it to the front; the top bar's button closes them all
@@ -149,7 +168,7 @@
   });
   $('#btnList').addEventListener('click', () => { saveNow(); api.showList(); });
   $('#btnRoll').addEventListener('click', () => {
-    closePops();
+    closePops(true); // 1.4.65: a pop-up outside the note stays open (and shows) while it's rolled up
     // Rolling up keeps the drawing and text toolbars as they are: they're only hidden while the note is
     // rolled up (note.css body.rolled), so they never sit on the top bar, and come back when it unrolls.
     if (!V.note.rolled) finishStroke();

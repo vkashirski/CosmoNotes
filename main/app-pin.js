@@ -13,9 +13,16 @@
 // Which windows are open: Electron's desktopCapturer lists the top-level windows with their titles, front to back
 // (Windows' EnumWindows order; WebRTC, which makes the list, leaves out minimised and hidden windows). Our own windows
 // (the notes are always on top, so they come first) are skipped by their handle; the first one left is the app in front.
-// Nothing native, nothing for Smart App Control to block. Only the title is known (no program name), so the app is the
-// title's last part ("main.js - ShopWebsite - Visual Studio Code", "Chat | Ann Lee | Microsoft Teams") and its workspace / file /
-// chat the part before it (parseTitle). A browser gets no parts (its tab title changes on every page).
+// 1.4.68: which app a window belongs to is its PROGRAM (ms-teams, Code, EXCEL), not its title: every app writes its title
+// its own way (Teams' titles didn't split as 1.4.47 expected), so no title rule fits them all. Windows tells the program
+// of each program's main window (PowerShell's Get-Process: MainWindowHandle, ProcessName, Description; signed by
+// Microsoft, nothing compiled, so Smart App Control and Constrained Language Mode allow it). It takes about half a second,
+// so it runs only when a window we haven't asked about shows up (programOf), and the answer is kept per window. Another
+// window of the same program (a second VS Code window) is known by how that program's main window title ends (tails;
+// the title comes with the answer, so it works while that main window is minimised).
+// The title gives only the part under the app (the chat, folder or file: windowOf); a title that doesn't split is one
+// part. A window whose program is unknown (PowerShell failed, or no main window seen yet) is read from its title alone,
+// as before 1.4.68 (parseTitle), and so is a rule saved before (no `exe`). Browsers get no parts (the tab changes).
 // Not confirmed on a real PC yet: the order of the list, that minimised windows are left out, and its cost. If the list
 // can't be read (an error, or it takes over SLOW_MS), every note shows on top: a broken check must never make notes vanish.
 // The clock (a check every POLL_MS) runs only while a note is pinned over apps AND the focus is in another app (1.4.7):
@@ -29,6 +36,7 @@
 // front (win.peek: until another window comes in front), one whose reminder rings. One minimised with its own button
 // is left alone.
 const { app, BrowserWindow, desktopCapturer } = require('electron');
+const childProcess = require('child_process');
 const REMIND = require('../src/reminders');
 const { showInk } = require('./ink-window');
 const { applyState } = require('./note-state');
@@ -53,9 +61,84 @@ function parseTitle(title) {
   return { app, part: rest.length ? rest[rest.length - 1] : null, segs: rest };
 }
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
-// a rule of note.pinApps ({ app, part }) and a window (parseTitle): the app, and the part anywhere in its title
-const matches = (rule, w) => !!w && same(rule.app, w.app) && (!rule.part || w.segs.some((s) => same(s, rule.part)));
+const BROWSER_EXES = /^(chrome|chromium|msedge|firefox|brave|opera|vivaldi|arc|tor|zen|waterfox|librewolf)$/i;
+const clean = (t) => String(t || '').replace(ZERO_WIDTH, '').replace(/\s+/g, ' ').trim();
+// a window of a known program: its parts are the title's, without the app's own name at the end. A title that doesn't
+// split is one part (Remote Desktop: "DevHealthRoster"), unless it is just the app's name.
+function windowOf(title, prog) {
+  const t = clean(title);
+  const browser = BROWSER_EXES.test(prog.exe) || BROWSERS.test(prog.name);
+  let segs = t.split(SEP).map((s) => s.replace(/^[●•*]\s*/, '').trim()).filter(Boolean);
+  if (segs.length > 1) segs.pop();
+  else if (segs.length === 1 && same(segs[0], prog.name)) segs = [];
+  segs = browser ? [] : segs.map((s) => s.slice(0, 120));
+  return { exe: prog.exe, app: prog.name, part: segs.length ? segs[segs.length - 1] : null, segs, title: t.slice(0, 240) };
+}
+// a rule of note.pinApps ({ app, part, exe? }) and a window (windowOf / parseTitle). With `exe` (1.4.68): that program,
+// and the part anywhere in its title (or the whole title). Without (saved before, or the program wasn't known): by title.
+function matches(rule, w) {
+  if (!w) return false;
+  const partOk = (segs, title) => !rule.part || segs.some((s) => same(s, rule.part)) || (!!title && same(title, rule.part));
+  if (rule.exe) return !!w.exe && same(rule.exe, w.exe) && partOk(w.segs, w.title);
+  const t = w.t || w; // (a window's title read alone; parseTitle's result itself in the tests)
+  if (same(rule.app, t.app) && partOk(t.segs)) return true;
+  return !!w.exe && same(rule.app, w.app) && partOk(w.segs, w.title);
+}
 const appPinned = (n) => !!(n && n.pinned && Array.isArray(n.pinApps) && n.pinApps.length);
+
+// ------------------------------------------------------------------ which program a window is (1.4.68)
+// readMainWindows() → [{ h: '<hwnd>', n: 'ProcessName', d: 'Description', t: 'MainWindowTitle' }] (the tests answer via child_process)
+const PS = "try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}; " +
+  "@(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object @{n='h';e={[string]$_.MainWindowHandle}}, " +
+  "@{n='n';e={$_.ProcessName}}, @{n='d';e={$_.Description}}, @{n='t';e={$_.MainWindowTitle}}) | ConvertTo-Json -Compress";
+function readMainWindows() {
+  return new Promise((res, rej) => {
+    childProcess.execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', PS],
+      { windowsHide: true, timeout: SLOW_MS, maxBuffer: 1 << 20 }, (err, out) => {
+        if (err) return rej(err);
+        try { const j = JSON.parse(String(out).trim() || '[]'); res(Array.isArray(j) ? j : [j]); } catch (e) { rej(e); }
+      });
+  });
+}
+const programs = new Map(); // hwnd → { exe, name } (a main window, as Windows said)
+const tails = new Map(); // a title's last part, lower case → { exe, name } (learned from main windows)
+const asked = new Set(); // every hwnd seen when we last asked: a new one asks again
+let asking = null;
+async function learnPrograms(wins) {
+  if (!wins.some((w) => !asked.has(w.hwnd))) return;
+  if (!asking) {
+    asking = (async () => {
+      for (const w of wins) asked.add(w.hwnd);
+      let list;
+      try { list = await readMainWindows(); } catch { return; } // can't tell: titles alone, as before
+      for (const p of list) {
+        const exe = clean(p && p.n).toLowerCase().slice(0, 80);
+        if (!p || !p.h || !exe) continue;
+        const prog = { exe, name: clean(p.d).slice(0, 80) || clean(p.n).slice(0, 80) };
+        programs.set(String(p.h), prog);
+        // its title's ending from Windows too: the program's other windows are known even while this one is
+        // minimised (out of desktopCapturer's list)
+        const t = parseTitle(p.t);
+        tails.set(prog.name.toLowerCase(), prog);
+        if (t && t.segs.length) tails.set(t.app.toLowerCase(), prog);
+      }
+    })().finally(() => { asking = null; });
+  }
+  await asking;
+}
+// the program of a window: Windows said (its main window), or the same title ending as a main window of a program
+function programOf(hwnd, t) {
+  return programs.get(hwnd) || (t && tails.get(t.app.toLowerCase())) || null;
+}
+function learnTails(wins) {
+  if (tails.size > 500) tails.clear();
+  for (const w of wins) {
+    const p = programs.get(w.hwnd);
+    if (!p) continue;
+    tails.set(p.name.toLowerCase(), p);
+    if (w.t && w.t.segs.length) tails.set(w.t.app.toLowerCase(), p); // (a title that split: its last part is the app)
+  }
+}
 
 // ------------------------------------------------------------------ the windows that are open, front first
 function handleOf(w) {
@@ -71,27 +154,42 @@ function inTime(p) {
 async function openWindows() {
   const list = await inTime(desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 }, fetchWindowIcons: false }));
   const own = new Set(BrowserWindow.getAllWindows().map(handleOf).filter(Boolean));
-  const out = [];
+  const raw = [];
   for (const s of list || []) {
     const hwnd = String(s.id || '').split(':')[1] || '';
     if (own.has(hwnd)) continue;
-    const p = parseTitle(s.name);
-    if (p) out.push({ hwnd, ...p });
+    const t = parseTitle(s.name);
+    if (t) raw.push({ hwnd, name: s.name, t });
   }
-  return out;
+  await learnPrograms(raw);
+  learnTails(raw);
+  // (kept while a window is minimised and out of the list: it comes back without asking again; a long day's worth at most)
+  if (asked.size > 2000) { const now = new Set(raw.map((w) => w.hwnd)); for (const h of [...asked]) if (!now.has(h)) { asked.delete(h); programs.delete(h); } }
+  return raw.map((w) => {
+    const prog = programOf(w.hwnd, w.t);
+    return prog ? { hwnd: w.hwnd, t: w.t, ...windowOf(w.name, prog) } : { hwnd: w.hwnd, t: w.t, exe: null, ...w.t, title: clean(w.name).slice(0, 240) };
+  });
 }
-// the pin's list (pin:apps, ipc-notes.js): each open app once, A to Z, with its workspaces / files. null: can't tell
+// the pin's list (pin:apps, ipc-notes.js): each open app once, A to Z, with its parts. `exe`: its program (null: known by
+// its title only). `was`: how a rule saved before 1.4.68 (no exe) named it, lower case → the part it meant (null = the
+// whole app), so the list shows that rule under this app. null: can't tell
 async function openApps() {
   let list;
   try { list = await openWindows(); } catch { return null; }
   const by = new Map();
   for (const w of list) {
-    const k = w.app.toLowerCase();
-    if (!by.has(k)) by.set(k, { app: w.app, parts: new Map() });
-    if (w.part) by.get(k).parts.set(w.part.toLowerCase(), w.part);
+    const k = w.exe ? `exe:${w.exe}` : `app:${w.app.toLowerCase()}`;
+    if (!by.has(k)) by.set(k, { app: w.app, exe: w.exe || null, parts: new Map(), was: {} });
+    const a = by.get(k);
+    if (w.part) a.parts.set(w.part.toLowerCase(), w.part);
+    if (w.exe) {
+      // before 1.4.68 the app was the title's last part; a title that didn't split was an app of its own (one window)
+      if (w.t.segs.length) a.was[w.t.app.toLowerCase()] = null;
+      else if (!same(w.t.app, w.app)) { a.was[w.t.app.toLowerCase()] = w.title; if (!w.part) a.parts.set(w.title.toLowerCase(), w.title); }
+    }
   }
   const az = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
-  return [...by.values()].map((x) => ({ app: x.app, parts: [...x.parts.values()].sort(az) })).sort((a, b) => az(a.app, b.app));
+  return [...by.values()].map((x) => ({ app: x.app, exe: x.exe, parts: [...x.parts.values()].sort(az), was: x.was })).sort((a, b) => az(a.app, b.app));
 }
 
 // ------------------------------------------------------------------ the watch
@@ -154,7 +252,7 @@ function animate(win, n, dir) {
     if (move) win.setPosition(home.x, home.y);
     if (dir === 'out') minimise(win);
     win.setOpacity(full);
-    if (dir === 'in') showInk(win, !n.rolled);
+    if (dir === 'in') showInk(win, true);
   };
   if (dir === 'in') set(from); else showInk(win, false);
   const span = Math.abs(to - from) * ANIM[dir];
@@ -198,7 +296,7 @@ function restored(win) {
   const n = S.store.get(win.noteId);
   if (!n) return;
   place(win, n, 'top');
-  showInk(win, !n.rolled);
+  showInk(win, true);
 }
 
 // on top of everything, or just above its app's window (applyState reads win.appBehind: note-state.js onTop)
@@ -316,4 +414,4 @@ function peek(win) {
 }
 const watching = () => active;
 const ticking = () => !!timer; // (tests)
-module.exports = { ANIM, appPinned, changed, check, matches, mayShow, minimise, openApps, parseTitle, peek, restored, shown, ticking, watching };
+module.exports = { ANIM, appPinned, changed, check, matches, mayShow, minimise, openApps, parseTitle, peek, restored, shown, ticking, watching, windowOf };

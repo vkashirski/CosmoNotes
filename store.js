@@ -197,27 +197,34 @@ function cleanChecklist(c) {
   for (const k of Object.keys(CHECK_OPTS)) out[k] = typeof o[k] === 'boolean' ? o[k] : null;
   return out;
 }
-// 1.4.5: the apps a note is pinned over (main/app-pin.js): [{ app, part }], part null = any window of the app, else only
-// one whose title has that workspace / file. A rule for a whole app covers its parts (they are dropped); at most 40
+// 1.4.5: the apps a note is pinned over (main/app-pin.js): [{ app, part, exe? }], part null = any window of the app, else
+// only one whose title has that workspace / file / chat. 1.4.68: exe = the app's program (lower case, e.g. 'ms-teams'), so
+// the app is known whatever its title says; app is then only its name to show. A rule without exe (saved before, or the
+// program wasn't known) goes by the title. A rule for a whole app covers its parts (they are dropped); at most 40
 function cleanPinApps(list) {
   const str = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
   const rules = [];
   const seen = new Set();
+  const who = (r) => (r.exe ? `exe:${r.exe}` : `app:${r.app.toLowerCase()}`);
   for (const r of Array.isArray(list) ? list : []) {
     let app = str(r && r.app, 80);
     if (!app) continue;
-    let part = str(r.part, 120) || null;
+    let part = str(r.part, 240) || null;
+    const exe = str(r.exe, 80).toLowerCase();
     // 1.4.47: " | " splits a title too (main/app-pin.js parseTitle), so Teams is one app. A rule saved before was a whole
     // title ("Chat | Ann Lee | Microsoft Teams"): it becomes that app with that chat, and still means the same window.
-    const bits = app.split(/\s+\|\s+/).map((s) => s.replace(/^[●•*]\s*/, '').trim()).filter(Boolean);
-    if (bits.length > 1) { app = bits.pop(); part = part || bits.pop(); }
-    const k = `${app.toLowerCase()}\n${(part || '').toLowerCase()}`;
+    if (!exe) {
+      const bits = app.split(/\s+\|\s+/).map((s) => s.replace(/^[●•*]\s*/, '').trim()).filter(Boolean);
+      if (bits.length > 1) { app = bits.pop(); part = part || bits.pop(); }
+    }
+    const rule = exe ? { app, part, exe } : { app, part };
+    const k = `${who(rule)}\n${(part || '').toLowerCase()}`;
     if (seen.has(k)) continue;
     seen.add(k);
-    rules.push({ app, part });
+    rules.push(rule);
   }
-  const whole = new Set(rules.filter((r) => !r.part).map((r) => r.app.toLowerCase()));
-  return rules.filter((r) => !r.part || !whole.has(r.app.toLowerCase())).slice(0, 40);
+  const whole = new Set(rules.filter((r) => !r.part).map(who));
+  return rules.filter((r) => !r.part || !whole.has(who(r))).slice(0, 40);
 }
 
 // 1.3.27: the settings a note can have its own value of, and how Settings → "Use on all notes" puts Settings back on it.

@@ -68,6 +68,12 @@ body {
   user-select: none;
   overflow: hidden;
 }
+/* Words to read can be selected and copied: Settings (Feedback, a report, All reports, About…), the pop-ups and the Bin's
+   line. The rest of the window (tabs, cards, bars) stays unselectable, so dragging and clicking never picks words. The
+   things you press inside them stay unselectable too. A drag that picks words in a row you can click is not a click
+   (list/events.js "Picking words"). */
+.setpane, .mbox:not(.rbox), .bintip, .version { user-select: text; }
+:is(.setpane, .mbox) :is(button, summary, .seg, .pickbtns, .toggle > i, .sttbar, svg, img) { user-select: none; }
 button { font-family: var(--ui); }
 svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
@@ -341,16 +347,6 @@ body.dark { --searchShade: rgba(0,0,0,.7); }
 }
 .gpanel[hidden] { display: none; }
 .gpanel h4 { margin: 10px 2px 7px; font: 800 10.5px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--mute); }
-/* 1.4.15: the two parts of the group panel. "This group" is tinted with the group's colour, "Notes inside" with note
-   paper, so it is clear at a glance what each part changes */
-.gsec { margin-top: 8px; padding: 2px 12px 12px; border-radius: 13px; }
-.gsec.gself { background: color-mix(in srgb, var(--gc) 16%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--gc) 40%, var(--card)); }
-.gsec.gnotes { background: color-mix(in srgb, #FFE45C 12%, var(--card)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, #FFE45C 34%, var(--card)); }
-.gsech { display: flex; align-items: baseline; gap: 7px; margin: 10px 2px 2px; font: 800 14px var(--ui); color: var(--ink); }
-.gsech svg { align-self: center; width: 17px; height: 17px; flex: none; }
-.gsech small { font: 700 11.5px var(--ui); color: var(--mute); }
-.gsec .gmore { margin-top: 10px; }
-.gsec.gnotes .gsech { margin-bottom: 9px; }
 .styles { --gc: #D9B77E; display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
 .styles button {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -372,13 +368,8 @@ body.dark { --searchShade: rgba(0,0,0,.7); }
 .styles svg .seal, .gicon svg .seal { fill: #E3A82B; stroke: none; }
 .styles svg .rings circle, .gicon svg .rings circle { fill: #fff; stroke: #8C8496; }
 .styles svg .band, .gicon svg .band { fill: rgba(0,0,0,.25); stroke: none; }
-.row2 { display: flex; align-items: center; gap: 10px; margin: 0 2px 8px; }
-.row2 > span { width: 44px; flex: none; font: 800 12px var(--ui); color: var(--ink2); }
-.row2 .seg { flex: 1; }
 .swatches.small { gap: 6px; }
 .swatches.small .sw { width: 24px; height: 24px; }
-.gpanel .check { display: flex; align-items: center; gap: 7px; margin: 2px 2px 0; font: 700 12px var(--ui); color: var(--ink2); cursor: pointer; }
-.gpanel .check input { accent-color: #8E7BEF; }
 .gpbtns { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--soft); }
 .gpbtns .pill svg { width: 14px; height: 14px; }
 .backbtn {
@@ -456,9 +447,9 @@ body.is-dragging .backbtn { background: #F1EDFF; color: #5B3AA8; box-shadow: 0 0
 .sheet.s3 { transform: rotate(-5deg) translate(-5px, 3px); }
 .sheet.s2 { transform: rotate(4deg) translate(5px, 1px); }
 .sheet.s1 { transform: rotate(-1deg); color: var(--cink); }
-.card.group:hover .s3 { transform: rotate(-10deg) translate(-9px, 4px); }
-.card.group:hover .s2 { transform: rotate(8deg) translate(9px, 2px); }
-.sheet { transition: transform .18s; }
+.card.group:not(.locked):hover .s3 { transform: rotate(-10deg) translate(-9px, 4px); }
+.card.group:not(.locked):hover .s2 { transform: rotate(8deg) translate(9px, 2px); }
+.sheet { transition: transform var(--gmove); } /* the group card's one timing (list-groups-menus.css "group looks") */
 .sheet .body { padding: 14px 10px 6px; }
 /* 1.4.12: one size for every font, the letters matched by font-size-adjust (list-cards.css .card .txt) */
 .sheet[data-font="hand"] .txt { font: 400 11.5px/1.35 var(--hand); font-size-adjust: .484; }

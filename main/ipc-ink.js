@@ -1,8 +1,16 @@
 'use strict';
 const { ipcMain } = require('electron');
-const { barKind, cleanInkSize, fromNote, nearNote, snapInk } = require('./ink-geometry');
+const { barKind, cleanInkSize, dropsIn, fromNote, nearNote, snapInk } = require('./ink-geometry');
 const { placeInk, showInk } = require('./ink-window');
 const { senderNote } = require('./ipc-common');
+
+// 1.4.65: while one is dragged, the note shows whether letting go puts it back inside (a soft outline in the note, the
+// dragged one see-through: src/note/ink-out.js). Sent only when that changes; off again once it's dropped or hidden.
+function tellOver(win, k, on) {
+  if (!!win[`${k}Over`] === on) return;
+  win[`${k}Over`] = on;
+  if (!win.isDestroyed()) win.webContents.send('ink:over', { bar: k, on });
+}
 
 function registerInkIpc() {
   // 1.1.15: the drawing toolbar in its own window (see "drawing toolbar outside the note")
@@ -27,6 +35,7 @@ function registerInkIpc() {
     win[`${k}State`] = snapInk(win, p);
     win[`${k}Out`] = true;
     placeInk(win, k);
+    tellOver(win, k, dropsIn(win, p.px, p.py));
   });
   // its size changed (it's measured in the note)
   ipcMain.on('ink:size', (e, s) => {
@@ -36,15 +45,15 @@ function registerInkIpc() {
     Object.assign(win[`${k}State`], cleanInkSize(s));
     if (win[`${k}Out`]) placeInk(win, k);
   });
-  // let go: on the note → back inside it; anywhere else it stays (stuck to a side, or free)
+  // let go: on the note → back inside it; anywhere else it stays (stuck to a side, or free). 1.4.65: a rolled-up note
+  // keeps it outside (dropsIn)
   ipcMain.handle('ink:drop', (e, p = {}) => {
     const { win, note } = senderNote(e);
     if (!note) return null;
     const k = barKind(p && p.bar);
+    tellOver(win, k, false);
     const b = win.getBounds();
-    const px = Number(p.px);
-    const py = Number(p.py);
-    if (px >= b.x && px <= b.x + b.width && py >= b.y && py <= b.y + b.height) {
+    if (dropsIn(win, p && p.px, p && p.py)) {
       win[`${k}Out`] = false;
       showInk(win, false, k);
       return { inside: true, x: b.x, y: b.y };
@@ -58,6 +67,7 @@ function registerInkIpc() {
     if (!note) return;
     const k = barKind(bar);
     win[`${k}Out`] = false;
+    tellOver(win, k, false);
     showInk(win, false, k);
   });
 }

@@ -17,6 +17,72 @@
 (() => {
   const NEWS = [
     {
+      v: '1.4.71',
+      items: [],
+      other: [
+        'In a note’s right-click menu, Add opens its list beside the menu instead of in its place.',
+        'Note settings shows More at its bottom when there is more below. Click it to go down.',
+        'The reminders panel in a note can be dragged by its grip, also out of the note.',
+      ],
+    },
+    {
+      v: '1.4.70',
+      items: [],
+      other: ['Group settings change only the group’s card. To change several notes, Ctrl+click them, then right-click and pick Note design.'],
+      fixes: ['Group cards move smoothly when you point at them, and a notebook opens at its rings.'],
+    },
+    {
+      v: '1.4.69',
+      items: [],
+      other: ['Undo at the bottom of a note takes back a new title. The pencil no longer turns into an arrow.'],
+    },
+    {
+      v: '1.4.68',
+      items: [],
+      fixes: ['A note can be pinned over all of Teams again, instead of over just one chat.'],
+    },
+    {
+      v: '1.4.67',
+      items: [],
+      other: ['Right-click CosmoNotes in the tray or the taskbar to make a new reminder.'],
+    },
+    {
+      v: '1.4.66',
+      items: [],
+      fixes: ['Note settings and Manage tags no longer twitch when you click them.'],
+    },
+    {
+      v: '1.4.65',
+      items: [],
+      other: [
+        'Note settings, Effects and Manage tags open just under a rolled-up note. One you dragged out stays open when you roll the note up.',
+        'Drag a menu back over its note and the note shows an outline. Let go there and the menu goes back inside.',
+      ],
+    },
+    {
+      v: '1.4.64',
+      items: [],
+      other: ['Click a picture in a report to see it bigger. You can zoom in and copy it.'],
+    },
+    {
+      v: '1.4.63',
+      items: [],
+      other: ['Words in Settings and pop-ups can be selected and copied, like the text of your reports.'],
+    },
+    {
+      v: '1.4.62',
+      items: [],
+      other: ['Received shows as a light blue ring and Almost done is violet, so only Done is green.'],
+    },
+    {
+      v: '1.4.61',
+      items: [],
+      other: [
+        'Search settings stays at the top of Feedback, also while a request or a report is open.',
+        'Each status of your reports has its own colour, with solid green for Done.',
+      ],
+    },
+    {
       v: '1.4.60',
       items: [],
       other: [

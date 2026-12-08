@@ -29,8 +29,8 @@
   <div id="title"></div>
   <!-- 1.4.26 (the owner's idea): rename from the bar. The pencil shows while the mouse is over the note (the title itself stays
        a drag area: dragging, double-click = maximise and snapping are as before); it opens #titleEdit in the title's place.
-       After a rename it is an undo arrow for a few seconds. src/note/top-bar.js; into » after Maximise, Minimise, +, All notes -->
-  <button class="hb" id="btnRename" title="Rename" aria-label="Rename"><svg class="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><svg class="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+       A rename is one step of the bottom bar's Undo. src/note/top-bar.js; into » after Maximise, Minimise, +, All notes -->
+  <button class="hb" id="btnRename" title="Rename" aria-label="Rename"><svg class="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
   <input id="titleEdit" maxlength="120" spellcheck="false" autocomplete="off" aria-label="Title" placeholder="Title" hidden>
   <div class="barfill"></div>
   <button class="hb" id="btnRelock" title="Unlocked for now. Click to lock it again" hidden><svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 7.6-1.8"/></svg></button>
@@ -93,6 +93,8 @@
 </div>
 
 <span id="stamp"></span>
+<!-- 1.4.65: shown while a pop-up or toolbar dragged back over the note will go back inside (src/note/ink-out.js dropHint) -->
+<div id="dropHint" hidden></div>
 <div id="imgHandle" hidden title="Drag to resize"></div>
 
 <!-- 1.4.19: the next reminder, at the bottom of the note (src/note/remind.js); click it to change it -->
@@ -407,8 +409,10 @@
   <div id="pinList"></div>
 </div>
 
-<!-- 1.4.1: this note's reminders (src/remind-ui.js fills it, with its own title and X; src/note/remind.js) -->
+<!-- 1.4.1: this note's reminders (src/remind-ui.js fills it, with its own title and X; src/note/remind.js).
+     1.4.71: a grip to drag it, also out of the note, like the other pop-ups -->
 <div class="pop" id="remPop" hidden>
+  <div class="igrip" title="Drag to move, also out of the note (double-click: back)"><i></i></div>
   <div id="remHere"></div>
 </div>
 

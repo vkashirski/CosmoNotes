@@ -1,7 +1,7 @@
 'use strict';
 // Groups, in the main process: groups inside groups (dropping a note on a note, a group on a group; never a group into
 // its own sub-group), moving up / to a group / to the top, making a group from several picked items, ungrouping and
-// dissolving, a group's look, colour and name font, recolouring everything in a group, a new note made inside an open group,
+// dissolving, a group's look, colour and name font (and no recolouring of a whole group), a new note made inside an open group,
 // groups and the Bin, locking a group (its notes and sub-groups hide), groups.json on disk, and the "make a group" tip.
 const assert = require('assert');
 const app = require('./helpers/app');
@@ -72,14 +72,11 @@ const app = require('./helpers/app');
   await H['groups:update'](null, G, { titleFont: 'round' });
   assert.equal((await app.group(G)).titleFont, 'round', 'a known one is saved');
   const wa = app.winOf(a);
-  let n = await H['groups:apply'](null, G, { color: 'mint', font: 'round' }, true);
-  assert.equal(n, 4, 'a, b, c and e (e is in T inside S inside G)');
-  for (const k of [a, b, c, e]) assert.equal((await app.card(k)).color, 'mint');
-  assert.equal((await app.card(d)).color, 'yellow', 'note outside not touched');
-  assert.ok(wa.webContents.sent.includes('note:look'));
-  assert.equal(wa.bg, '#CDF3E8');
-  n = await H['groups:apply'](null, G, { color: 'pink' }, false);
-  assert.equal(n, 1, 'without sub-groups: only c sits directly in G');
+  // 1.4.70 (the owner's wish): a group's settings change only its card. Its notes change together when they are picked
+  // in the list (list:apply, colours.test.js), a picked group counting for every note in it (list-ui-groups.test.js)
+  assert.equal(H['groups:apply'], undefined, 'no recolouring of everything in a group');
+  assert.ok(!require('fs').readFileSync(require('path').join(__dirname, '..', 'preload.js'), 'utf8').includes('groups:apply'), 'nor in preload.js');
+  let n;
 
   // ---- locking a group: needs a password first; its notes and sub-groups hide
   let r = await H['groups:set-locked'](null, G, true); assert.equal(r.error, 'no-password');

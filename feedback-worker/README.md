@@ -52,7 +52,8 @@ npx wrangler deploy
 
 Each report the app sends gets a private ticket, so the user can see where it is under the two choices in
 Settings → Feedback. The app asks while Feedback is open, at most every 10 minutes. You set the issue's **status** in
-GitHub (the menu under the issue's title):
+GitHub (the menu under the issue's title), or in the app's dev mode (All reports: click a status; the token in
+`dev-secret.json` then needs Issues: write):
 
 The app shows the issue's GitHub status in plain words:
 

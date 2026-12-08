@@ -1,7 +1,7 @@
 'use strict';
 // Groups in the notes list, in a real browser (tests/helpers/list-ui.js): opening a group and its sub-groups, the crumbs and the
-// back button, a new note made inside the open group, renaming from the header, the group settings panel (look, colour,
-// every note's colour, ungroup, bin), drag & drop (note onto note, into a group, up a level; never a group inside itself),
+// back button, a new note made inside the open group, renaming from the header, how a group card moves under the mouse,
+// the group settings panel (look, colour, name font, ungroup, bin; several notes through picking), drag & drop (note onto note, into a group, up a level; never a group inside itself),
 // the mouse's back / forward buttons, and a locked group asking for the password.
 const assert = require('assert');
 
@@ -43,6 +43,24 @@ const assert = require('assert');
   const theme = await page.evaluate(() => { const t = document.body.dataset.theme; document.body.dataset.theme = 'night'; return t; });
   assert.equal(await page.$eval(`${ui.groupKey(HOME)} .glabel b`, (b) => getComputedStyle(b).color), 'rgb(59, 50, 38)', 'dark ink on a dark theme too');
   await page.evaluate((t) => { document.body.dataset.theme = t; }, theme);
+  // 1.4.70 (the owner's wish: the looks moved in a muddle when pointed at): one timing for the card and every part, the
+  // label rides what it sits on, the notebook opens at its rings, a shut group stays closed (list-groups-menus.css)
+  {
+    const fs = require('fs'); const path = require('path');
+    const css = ['list-base.css', 'list-groups-menus.css'].map((f) => fs.readFileSync(path.join(__dirname, '..', 'src', 'css', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).join('\n');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim(), body: m[2] }));
+    const parts = /\.card\.group\b|\.sheet\b|\.pk\b|\.f-front|\.nb-cover|\.glabel|\.e-front|\.e-seal/;
+    for (const r of rules.filter((x) => parts.test(x.sel) && /transition\s*:/.test(x.body) && !/>\s*\.(fav|lockb)/.test(x.sel))) {
+      assert.match(r.body, /transition\s*:\s*transform var\(--gmove\)\s*;/, `one timing: ${r.sel}`);
+    }
+    const moves = rules.filter((x) => /\.card\.group[^,{]*:hover/.test(x.sel) && /transform\s*:/.test(x.body));
+    assert.ok(moves.length >= 8, 'the looks still move');
+    for (const r of moves) assert.ok(r.sel.split(',').every((one) => one.includes('.card.group:not(.locked):hover')), `a shut group stays closed: ${r.sel}`);
+    assert.ok(!moves.some((r) => /\.glabel/.test(r.sel)), 'the label never moves by itself');
+    assert.ok(rules.some((r) => /^\.notebook \.nb-cover$/.test(r.sel) && /transform-origin\s*:\s*top center/.test(r.body)), 'the notebook opens at its rings');
+    assert.ok(moves.some((r) => /\.nb-cover/.test(r.sel) && /rotateX\(/.test(r.body) && !/rotateY\(/.test(r.body)), 'it lifts, it doesn’t swing sideways');
+    assert.ok(await page.$eval(ui.groupKey(SAFE), (c) => c.classList.contains('locked')), 'a shut group card is .locked');
+  }
 
   // ---- open a group, then its sub-group; crumbs; back up
   await ui.click(ui.groupKey(HOME));
@@ -104,10 +122,10 @@ const assert = require('assert');
   let g = (await ui.get()).groups.find((x) => x.id === HOME);
   assert.equal(g.style, 'envelope', 'its look is saved');
   assert.notEqual(g.color, 'lilac', 'its colour is saved');
-  // 1.4.15: two parts, This group (its card) and Notes inside (with how many)
-  assert.deepEqual(await page.$$eval('#groupPanel .gsech', (x) => x.map((e) => e.firstChild.nextSibling.textContent)), ['This group', 'Notes inside']);
-  assert.ok(await page.$eval('#groupPanel .gself', (x) => !!x.querySelector('#gStyles') && !!x.querySelector('#gColors') && !!x.querySelector('#gNameFont') && !x.querySelector('#gFont')), 'the card’s settings in This group');
-  assert.ok(await page.$eval('#groupPanel .gnotes', (x) => !!x.querySelector('#gNoteColors') && !!x.querySelector('#gFont') && !!x.querySelector('#gNoteDesign')), 'the notes’ in Notes inside');
+  // 1.4.70 (the owner's wish): the panel is only about the group's card; no part for the notes inside
+  assert.ok(await page.$eval('#groupPanel', (x) => !!x.querySelector('#gStyles') && !!x.querySelector('#gColors') && !!x.querySelector('#gNameFont')), 'look, colour and name font');
+  assert.equal(await ui.count('#groupPanel .gsec, #groupPanel .gsech, #gNoteColors, #gFont, #gInner, #gNoteDesign, #gNotesCount, #gMixed'), 0, 'no Notes inside part');
+  assert.ok(!(await page.getAttribute('#btnGroupSettings', 'title')).includes('notes'), 'its button says nothing about the notes');
   // the name's own font (1.4.14): on the card's label and in the group's bar; one size for every font
   assert.equal(g.titleFont, 'hand', 'Handwritten until changed');
   await ui.click('#gNameFont button[data-font="medieval"]');
@@ -117,27 +135,20 @@ const assert = require('assert');
   assert.equal(await page.$eval('#groupName', (i) => i.dataset.font), 'medieval', 'the group’s bar uses it');
   await ui.click('#gNameFont button[data-font="round"]');
   assert.equal(await page.$eval('#groupName', (i) => getComputedStyle(i).fontSize), '20px', 'the same size in every font');
-  // every note's paper colour: with "notes in its groups too" ticked, the sub-group's notes change as well
-  if (!(await page.isChecked('#gInner'))) await ui.check('#gInner');
-  await ui.click('#gNoteColors .sw[data-color="pink"]');
-  let d = await ui.get();
-  for (const id of [A, B, C, made.id]) assert.equal(d.notes.find((n) => n.id === id).color, 'pink', 'every note inside turned pink');
-  assert.ok(/Changed 4 notes/.test(await ui.text('#toast')), 'and it says how many');
-  await ui.check('#gInner');
-  await ui.click('#gNoteColors .sw[data-color="mint"]');
-  d = await ui.get();
-  assert.equal(d.notes.find((n) => n.id === C).color, 'pink', 'unticked: the sub-group’s notes keep theirs');
-  assert.equal(d.notes.find((n) => n.id === A).color, 'mint');
-  // Notes inside → Note design…: the notes' pop-up, for the notes in this part (the box unticked: this group's own)
-  const inside = d.notes.filter((n) => n.groupId === HOME && !n.deletedAt).length;
-  assert.equal(await ui.text('#gNotesCount'), `${inside} notes`, 'Notes inside says how many');
-  await ui.click('#gNoteDesign');
-  assert.ok(await ui.visible('#editSheet'), 'Note design… opens the notes’ pop-up');
-  assert.equal(await ui.text('#editBox h3'), `Note design · ${inside} notes`);
-  await ui.key('Escape');
-  assert.ok(!(await ui.visible('#editSheet')));
   if (await ui.visible('#groupPanel')) await ui.key('Escape');
   assert.ok(!(await ui.visible('#groupPanel')), 'Escape closes the panel');
+  // several notes at once: pick them (Ctrl+click), right-click → Note design; a picked group counts for every note in it
+  await ui.click(ui.noteKey(A), { ctrlKey: true }); await ui.click(ui.groupKey(KITCHEN), { ctrlKey: true });
+  await ui.menu(ui.noteKey(A), 'Note design…');
+  assert.ok(await ui.visible('#editSheet'), 'Note design… opens the notes’ pop-up');
+  assert.equal(await ui.text('#editBox h3'), 'Note design · 3 notes', 'the picked note and the two in the picked group');
+  await ui.click('#editColors [data-color="pink"]');
+  let d = await ui.get();
+  assert.ok([A, C, made.id].every((id) => d.notes.find((n) => n.id === id).color === 'pink'), 'all three turned pink');
+  assert.equal(d.notes.find((n) => n.id === B).color, 'mint', 'a note not picked keeps its colour');
+  await ui.key('Escape');
+  assert.ok(!(await ui.visible('#editSheet')));
+  await ui.key('Escape');
   await ui.click('#btnBack');
 
   // ---- drag & drop

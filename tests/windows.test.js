@@ -5,7 +5,8 @@
 // (1.4.54: with --new-note, the taskbar's New note: just a new note),
 // the mouse's back button in the list, closing (X) vs quitting (notes reopen where they were), reopening a closed note (1.3.30),
 // quick clicks on + while slow windows load (1.4.6), the text's right-click Add ▸ (1.4.11), and the window touched last is
-// on top (1.4.18: win:touch, a note's windows outside it in order; pinned notes; the list; the » menu's window on a rolled-up note).
+// on top (1.4.18: win:touch, a note's windows outside it in order; pinned notes; the list; the » menu's window on a rolled-up note;
+// 1.4.66: while the note's family has the focus, only the window pressed moves, and only when it has to).
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -136,6 +137,24 @@ const app = require('./helpers/app');
   assert.deepEqual(tops(), ['note', 'fx', 'menu'], 'a press in the note keeps their order');
   L['win:touch'](ev(w), 'nonsense');
   assert.deepEqual(tops(), ['note', 'fx', 'menu'], 'an unknown part: like the note');
+  // 1.4.66: while the note or one of its windows has the focus, only the one pressed comes up, only when it isn't on top
+  // already; Note settings / Manage tags (they take the focus) came up by themselves. Moving them all on every press made
+  // Note settings and Manage tags outside twitch at every click.
+  w.focused = true;
+  L['win:touch'](ev(w), 'menu');
+  assert.deepEqual(tops(), [], 'the one on top pressed: nothing moves');
+  L['win:touch'](ev(w), 'fx');
+  assert.deepEqual(tops(), ['fx'], 'another one pressed: only it comes up');
+  L['win:touch'](ev(w), 'fx'); L['win:touch'](ev(w), '');
+  assert.deepEqual(tops(), [], 'pressed again, or the note pressed: nothing moves');
+  w.focused = false; menuW.focused = true;
+  L['win:touch'](ev(w), 'menu');
+  assert.deepEqual(tops(), [], 'Note settings clicked (it took the focus): Windows brought it up, main moves nothing');
+  L['win:touch'](ev(w), 'fx');
+  assert.deepEqual(tops(), ['fx'], 'then Effects: only Effects');
+  menuW.focused = false;
+  L['win:touch'](ev(w), '');
+  assert.deepEqual(tops(), ['note', 'menu', 'fx'], 'pressed while another app has the focus: the note and all of them come up, in order');
   fxW.hide();
   L['win:touch'](ev(w), 'fx');
   assert.deepEqual(tops(), ['note', 'menu'], 'a hidden one is left alone');

@@ -985,11 +985,28 @@
     }
   });
   window.addEventListener('focus', load);
+  // ---- Picking words: words to read can be selected (list-base.css). A press that drags across words in something you
+  // can click (a report in a list, a setting's line) picks the words and is not a click: it doesn't open or switch it.
+  let pressAt = null;
+  document.addEventListener('pointerdown', (e) => { pressAt = e.button === 0 ? { x: e.clientX, y: e.clientY } : null; }, true);
+  document.addEventListener('click', (e) => {
+    const p = pressAt;
+    pressAt = null;
+    if (!p || !e.detail || Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) < 4) return; // a keypress, or a plain click
+    const s = getSelection();
+    if (!s || s.isCollapsed || !String(s).trim()) return;
+    const at = e.target.closest('label, [role="button"], a, li') || e.target;
+    if (!at.contains(s.focusNode)) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
   // clicking empty space between the cards forgets the picked cards
   $('#viewNotes').addEventListener('mousedown', (e) => {
     if (sel.size && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest('.card, .searchrow, .sortpop, #groupHead, #groupPanel')) clearSel();
   });
 
-  (async () => { V.state = await S.list.get(); V.lastSig = JSON.stringify(V.state); render(true); showKeyIfNeeded(); })(); // 1.1.30: a recovery key waiting to be seen
+  const firstLoad = (async () => { V.state = await S.list.get(); V.lastSig = JSON.stringify(V.state); render(true); showKeyIfNeeded(); })(); // 1.1.30: a recovery key waiting to be seen
+  // 1.4.67: the tray's / taskbar's New reminder (main/list-window.js newReminder): once the settings are in
+  S.list.onNewReminder(() => { firstLoad.then(() => openSoloSheet(null)); });
   Object.assign(K, { newNote, clearSearch, paintTabs, pinTab, unpinTab, openGroupIcon, paintSide });
 })();

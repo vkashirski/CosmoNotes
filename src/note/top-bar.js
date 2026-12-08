@@ -6,7 +6,7 @@
 // of its own just under », so it shows whole on the smallest note and on a rolled-up one.
 (() => {
   const K = window.COSMO_NOTE_KIT;
-  const { V, $, body, showMenu, hideCtx, ctxOpen, api } = K;
+  const { V, $, body, showMenu, hideCtx, ctxOpen, api, ownStep } = K;
   const bar = $('#bar');
   const title = $('#title');
   const more = $('#btnMore');
@@ -21,7 +21,7 @@
   const pressed = (id) => $('#' + id).getAttribute('aria-pressed') === 'true';
   // each button's line in the menu: short words instead of the tooltips, with the button's picture (checked: a tick)
   const ITEMS = {
-    btnRename: () => [{ id: 'btnRename', label: ren.classList.contains('undo') ? 'Undo rename' : 'Rename…' }], // 1.4.26
+    btnRename: () => [{ id: 'btnRename', label: 'Rename…' }], // 1.4.26
     btnList: () => [{ id: 'btnList', label: 'All notes' }],
     btnNew: () => [{ id: 'btnNew', label: 'New note' }],
     btnPanic: () => [{ id: 'btnPanic', label: 'Panic' }],
@@ -68,7 +68,7 @@
     for (const id of ORDER) {
       if (free >= need) break;
       const el = $('#' + id);
-      if (!shows(el) || (el === ren && ren.classList.contains('undo'))) continue; // 1.4.26: the undo arrow stays where the rename was
+      if (!shows(el)) continue;
       free += room(el) + gap;
       el.classList.add('over');
       moved++;
@@ -100,8 +100,7 @@
   // a button's picture for its line (the one it shows now: Maximise / Normal size; the pin without its little window)
   function picture(id) {
     const b = $('#' + id);
-    const svg = b && b.querySelector(id === 'btnMax' ? (body.classList.contains('maxed') ? '.i-restore' : '.i-max')
-      : id === 'btnRename' ? (b.classList.contains('undo') ? '.i-undo' : '.i-pen') : 'svg:not(.pinwin)');
+    const svg = b && b.querySelector(id === 'btnMax' ? (body.classList.contains('maxed') ? '.i-restore' : '.i-max') : 'svg:not(.pinwin)');
     if (!svg) return null; // (Pin options…)
     const c = svg.cloneNode(true);
     c.removeAttribute('class');
@@ -131,27 +130,21 @@
   // ---- 1.4.26 (the owner's idea): rename from the bar. The title stays a drag area (dragging, double-click = maximise and
   // snapping are Windows' own, so the page never sees a double-click there); the pencil next to it opens #titleEdit in its
   // place. Enter or a click away keeps the new title, Esc puts it back. It goes through the ⋯ menu's title field (its
-  // 'input' saves it), so there is one way a title is saved. After a rename the pencil is an undo arrow for UNDO_MS (it
-  // is right where the rename was, and shows on a rolled-up note too). Never while the note's words are hidden.
-  const UNDO_MS = 8000;
-  let before = null; // the title before the rename, while the undo arrow shows
-  let undoTimer = null;
+  // 'input' saves it), so there is one way a title is saved. A rename is one step of the note's Undo (ownStep, panels
+  // part): the bottom bar's Undo and Ctrl+Z take it back, in order with the text's steps. Before 1.4.69 the pencil turned
+  // into an undo arrow for 8 s instead (the owner: one Undo is enough). Never while the note's words are hidden; locking
+  // empties the steps (the title is a secret field), as it does the drawing's.
+  const tip = () => (V.note && V.note.title && V.note.title.trim() ? 'Rename' : 'Add a title');
+  let steps = []; // the rename steps in the Undo list, so locking can empty them
   function setTitle(t) {
     if (V.hidden || !V.note) return;
     const f = $('#titleInput');
     f.value = t;
     f.dispatchEvent(new Event('input'));
-  }
-  function stopUndo() {
-    clearTimeout(undoTimer);
-    ren.classList.remove('undo');
-    ren.title = ren.ariaLabel = V.note && V.note.title && V.note.title.trim() ? 'Rename' : 'Add a title';
-    before = null;
-    soon(); // the pencil may go into » again
+    ren.title = ren.ariaLabel = tip();
   }
   function startRename() {
     if (V.hidden || !V.note || body.classList.contains('renaming')) return;
-    stopUndo();
     edit.value = V.note.title || '';
     edit.dataset.was = edit.value;
     body.classList.add('renaming');
@@ -164,30 +157,29 @@
     body.classList.remove('renaming');
     edit.hidden = true;
     const was = edit.dataset.was;
-    if (!keep || V.hidden || edit.value === was) { stopUndo(); return; }
-    setTitle(edit.value);
-    before = was;
-    ren.classList.add('undo');
-    ren.title = ren.ariaLabel = 'Undo rename';
-    soon();
-    clearTimeout(undoTimer);
-    undoTimer = setTimeout(stopUndo, UNDO_MS);
+    const now = edit.value;
+    if (!keep || V.hidden || now === was) return;
+    setTitle(now);
+    const st = { was, now, alive: () => st.now !== null, undo: () => setTitle(st.was), redo: () => setTitle(st.now) };
+    steps.push(st);
+    ownStep(st);
   }
-  ren.addEventListener('click', () => {
-    if (ren.classList.contains('undo')) { const t = before; stopUndo(); setTitle(t); return; }
-    startRename();
-  });
+  ren.addEventListener('click', startRename);
   edit.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); endRename(true); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); endRename(false); }
   });
   edit.addEventListener('blur', () => endRename(true));
-  // locked (the words hidden): no pencil, and a rename under way is dropped, never saved
+  // locked (the words hidden): no pencil, a rename under way is dropped (never saved), and the Undo keeps no titles
   const lockWatch = () => {
     const hid = body.classList.contains('locked-hidden');
-    if (hid) { endRename(false); stopUndo(); }
+    if (hid) {
+      endRename(false);
+      for (const st of steps) st.was = st.now = null;
+      steps = [];
+    }
     if (ren.hidden !== hid) ren.hidden = hid;
-    else if (!ren.classList.contains('undo')) ren.title = ren.ariaLabel = V.note && V.note.title && V.note.title.trim() ? 'Rename' : 'Add a title';
+    else ren.title = ren.ariaLabel = tip();
   };
   new MutationObserver(lockWatch).observe(body, { attributes: true, attributeFilter: ['class'] });
   lockWatch();

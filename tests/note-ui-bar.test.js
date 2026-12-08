@@ -8,13 +8,17 @@
 //   wider note close it; it opens on a rolled-up note too; showing it or a press in it brings it up (touch).
 // - the text's right-click menu (1.4.18: the same menu, not Windows'): main's lines (onCtx) at the mouse, an off line, the
 //   keys (↑ ↓ Enter, → into Add ▸ and ← back, Esc, another key closes it), the line picked goes back (ctxAct). Add ▸ is
-//   first (1.4.21), its lines with the Add panel's pictures.
+//   first (1.4.21), its lines with the Add panel's pictures. 1.4.71: Add ▸ opens beside the menu (right, or left at the
+//   screen's edge), the menu stays; the window grows (and moves) in one step; resting the mouse opens and closes it.
 // - 1.4.21: the menu's window is made once and kept (only hidden when the menu shuts), and made ahead of time while the note
 //   doesn't have the focus: a right-click opens no new window (that made the menu slow). 1.4.37: it is hidden only once it
 //   has drawn itself empty (it flickered: Windows showed the old menu first), and not when the menu opened again meanwhile.
 // - a press in the note brings it up (touch '').
 // - 1.4.26: rename from the bar: the pencil after the title (shown with the mouse over the note), the field in the title's
-//   place (Enter / a click away keep it, Esc puts it back), the undo arrow, Rename… in » on a small note, none while hidden.
+//   place (Enter / a click away keep it, Esc puts it back), a rename as an Undo step, Rename… in » on a small note, none while hidden.
+// - 1.4.65: Note settings on a rolled-up note opens outside it, under the note; rolling keeps one outside open; the drop
+//   hint (#dropHint outline, the pop-up see-through) follows main's onOver.
+// - 1.4.71: Note settings' "More" at its bottom while it has more below (a click goes down; not at the bottom or when it fits).
 // - right-click in the text → Add ▸ (main/web.js): the window gives main the Add panel's items once (addItems); the one
 //   main sends back (onAdd) runs as from the panel; not while the note's words are hidden.
 const assert = require('assert');
@@ -25,7 +29,7 @@ const assert = require('assert');
   const catchMain = () => {
     const old = window.sticky;
     window.__main = []; window.__add = null;
-    const ink = { show: (s) => { window.__main.push(['show', s]); }, hide: (b) => { window.__main.push(['hide', b]); }, drag() {}, size() {}, drop: () => Promise.resolve(null) };
+    const ink = { show: (s) => { window.__main.push(['show', s]); }, hide: (b) => { window.__main.push(['hide', b]); }, drag() {}, size() {}, drop: () => Promise.resolve(null), onOver: (cb) => { window.__onOver = cb; } };
     window.sticky = new Proxy({}, { get: (t, k) => {
       if (k === 'ink') return ink;
       if (k === 'touch') return (part) => { window.__main.push(['touch', part]); };
@@ -152,7 +156,7 @@ const assert = require('assert');
   await settle(page);
   assert.ok((await inBar(page)).includes('btnMore'), 'rolled up: » is there');
   pop = await openMore(page);
-  const bg = await pop.evaluate(() => getComputedStyle(document.querySelector('#ctx')).backgroundColor);
+  const bg = await pop.evaluate(() => getComputedStyle(document.querySelector('#ctx .cpane')).backgroundColor);
   assert.equal(bg, await page.evaluate(() => getComputedStyle(document.querySelector('#menu')).backgroundColor), `the night theme's menu colour, as its pop-ups (${bg})`);
   assert.notEqual(bg, 'rgba(0, 0, 0, 0)');
   assert.ok((await lines(pop)).some((i) => i.id === 'btnRoll' && i.label === 'Unroll'), 'Unroll is in it');
@@ -197,6 +201,9 @@ const assert = require('assert');
   pop = await rightClick();
   assert.equal(pop, warm, 'shown in the window made ahead of time');
   assert.deepEqual(await words(pop), ['Add', 'Cut (off)', 'Copy', 'Paste'], 'main\'s lines, Add first, Cut off');
+  const lone = await pop.evaluate(() => { const p = document.querySelector('#ctx .cpane'); return { w: p.offsetWidth, h: p.offsetHeight }; });
+  const sized = (await page.evaluate(() => window.__main)).filter(([w, s]) => w === 'show').pop()[1];
+  assert.ok(lone.w >= 170 && sized.w - sized.inset.l - sized.inset.r === lone.w && sized.h - sized.inset.t - sized.inset.b === lone.h, `its window is as big as the menu, not cut off (${JSON.stringify([lone, sized])})`);
   saw = await mainSaw(page);
   const at = saw.find(([w]) => w === 'show')[1];
   assert.ok(at.dx + at.inset.l === 30 && at.dy + at.inset.t === 60, `at the mouse (${JSON.stringify(at)})`);
@@ -207,12 +214,44 @@ const assert = require('assert');
   assert.ok((await mainSaw(page)).some(([w, id]) => w === 'act' && id === 'm6'), 'and main is asked to paste');
   pop = await rightClick();
   assert.equal(pop, warm, 'the same window again (no new one)');
+  await mainSaw(page);
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight');
-  assert.deepEqual(await words(pop), ['Add', 'Photo *', 'Divider', 'Odd'], '↓ is on Add, →: its lines, a way back first');
-  const pics = await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].slice(1).map((b) => (b.querySelector(':scope > .ic svg') ? getComputedStyle(b.querySelector(':scope > .ic')).backgroundColor : null)));
+  assert.deepEqual(await words(pop), ['Add', 'Cut (off)', 'Copy', 'Paste', 'Photo *', 'Divider', 'Odd'], '↓ is on Add, →: its lines beside the menu, the menu stays');
+  // (offsets: the lists' pop-in animation scales them for a moment)
+  const boxes = () => pop.evaluate(() => [...document.querySelectorAll('#ctx .cpane')].map((p) => ({ x: p.offsetLeft, y: p.offsetTop, w: p.offsetWidth, h: p.offsetHeight, cw: p.parentNode.offsetWidth, ch: p.parentNode.offsetHeight, first: p.offsetTop + p.querySelector('.mi').offsetTop })));
+  let bx = await boxes();
+  assert.ok(bx.length === 2 && bx[0].x === 0 && bx[1].x >= bx[0].w && bx[0].first === bx[1].first, `Add ▸ opens to the right, its first line level with Add (${JSON.stringify(bx)})`);
+  assert.ok(await pop.evaluate(() => document.querySelector('#ctx .mi').classList.contains('open')), 'Add stays lit while its lines show');
+  saw = await mainSaw(page);
+  let moved = saw.filter(([w]) => w === 'show');
+  assert.ok(moved.length === 1 && moved[0][1].w - moved[0][1].inset.l - moved[0][1].inset.r === bx[0].cw, `the window takes both lists' size in one step (${JSON.stringify(moved)})`);
+  const pics = await pop.evaluate(() => [...document.querySelectorAll('#ctx .cpane')][1].querySelectorAll('.mi')).then(() => pop.evaluate(() => [...[...document.querySelectorAll('#ctx .cpane')][1].querySelectorAll('.mi')].map((b) => (b.querySelector(':scope > .ic svg') ? getComputedStyle(b.querySelector(':scope > .ic')).backgroundColor : null))));
   assert.ok(pics[0] && pics[1] && pics[0] !== pics[1] && pics[2] === null, `Add ▸'s lines have the Add panel's pictures, in their colours (${pics})`);
   await page.keyboard.press('ArrowLeft');
-  assert.deepEqual(await words(pop), ['Add', 'Cut (off)', 'Copy', 'Paste'], '←: back');
+  assert.deepEqual(await words(pop), ['Add *', 'Cut (off)', 'Copy', 'Paste'], '←: its lines go, back on Add');
+  // no room on the right (the screen's edge): it opens on the left, and the window moves so the menu stays put
+  await pop.evaluate(() => {
+    const right = window.screenX + document.querySelector('#ctx').getBoundingClientRect().right + 40; // the screen ends 40 px past the menu
+    Object.defineProperty(screen, 'availLeft', { get: () => -1000, configurable: true });
+    Object.defineProperty(screen, 'availWidth', { get: () => right + 1000, configurable: true });
+  });
+  await mainSaw(page);
+  await page.keyboard.press('ArrowRight');
+  bx = await boxes();
+  assert.ok(bx.length === 2 && bx[1].x === 0 && bx[0].x >= bx[1].w, `at the screen's edge it opens on the left (${JSON.stringify(bx)})`);
+  moved = (await mainSaw(page)).filter(([w]) => w === 'show');
+  const was = await pop.evaluate(() => ({ x: window.screenX, y: window.screenY }));
+  const note = await page.evaluate(() => ({ x: window.screenX, y: window.screenY }));
+  assert.ok(moved.length === 1 && Math.abs(moved[0][1].dx - (was.x - note.x - bx[0].x)) <= 1, `its window moves left by the new list's room (${JSON.stringify(moved)})`);
+  await page.keyboard.press('ArrowLeft');
+  await pop.evaluate(() => { delete screen.availWidth; delete screen.availLeft; });
+  // the mouse: resting on Add opens its lines, resting on another line closes them; a click in Add ▸ picks it
+  await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === 'Add').dispatchEvent(new MouseEvent('mousemove', { bubbles: true })));
+  await pop.waitForTimeout(350);
+  assert.equal((await boxes()).length, 2, 'resting on Add opens its lines');
+  await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === 'Copy').dispatchEvent(new MouseEvent('mousemove', { bubbles: true })));
+  await pop.waitForTimeout(350);
+  assert.equal((await boxes()).length, 1, 'resting on Copy closes them');
   await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === 'Add').click());
   await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === 'Divider').click());
   assert.ok(await shut(pop));
@@ -280,13 +319,14 @@ const assert = require('assert');
   await page.close();
 
   // ---- 1.4.26 (the owner's idea): rename from the bar. The pencil after the title opens a field in its place; Enter or a click
-  // away keeps it, Esc puts it back; then the pencil is an undo arrow for a few seconds. The title stays a drag area.
+  // away keeps it, Esc puts it back. A rename is one step of the bottom bar's Undo (no arrow of its own). The title stays a
+  // drag area.
   page = await openNote({ title: 'Shopping', html: '<p>milk</p>' }, 360, 320, catchMain);
   await settle(page);
   const titles = async () => (await page.updates()).filter((u) => 'title' in u).map((u) => u.title);
   const renState = () => page.evaluate(() => ({ renaming: document.body.classList.contains('renaming'), field: !document.querySelector('#titleEdit').hidden,
     value: document.querySelector('#titleEdit').value, focused: document.activeElement === document.querySelector('#titleEdit'),
-    title: document.querySelector('#title').textContent, undo: document.querySelector('#btnRename').classList.contains('undo'),
+    title: document.querySelector('#title').textContent, undoOn: !document.querySelector('#btnUndo').disabled,
     tip: document.querySelector('#btnRename').title, op: getComputedStyle(document.querySelector('#btnRename')).opacity }));
   const before26 = await inBar(page);
   assert.ok(before26.indexOf('btnRename') === before26.indexOf('title') + 1, `the pencil is right after the title (${before26})`);
@@ -308,32 +348,39 @@ const assert = require('assert');
   assert.ok(!st.renaming && !st.field && st.title === 'Groceries for the long weekend away', 'Enter: the new title');
   assert.equal((await titles()).pop(), 'Groceries for the long weekend away', 'saved');
   assert.equal(await page.inputValue('#titleInput'), 'Groceries for the long weekend away', 'the ⋯ menu\'s title field too');
-  assert.ok(st.undo && st.tip === 'Undo rename' && Number(st.op) > 0.5, 'the pencil is an undo arrow now');
-  assert.ok((await inBar(page)).includes('btnRename'), 'in the bar, even when the new title is long');
-  await page.click('#btnRename'); await page.waitForTimeout(400);
+  assert.ok(st.tip === 'Rename' && (await page.$$('#btnRename svg')).length === 1, 'the pencil stays a pencil (no undo arrow)');
+  assert.ok(st.undoOn, 'the bottom bar\'s Undo is on');
+  await page.click('#btnUndo'); await page.waitForTimeout(400);
   st = await renState();
-  assert.ok(st.title === 'Shopping' && !st.undo && !st.renaming, 'undo: the old title is back');
+  assert.ok(st.title === 'Shopping' && !st.renaming, 'Undo: the old title is back');
   assert.equal((await titles()).pop(), 'Shopping', 'and saved');
-  // Esc puts it back; nothing changed: no undo arrow
+  await page.click('#btnRedo'); await page.waitForTimeout(400);
+  assert.equal((await renState()).title, 'Groceries for the long weekend away', 'Redo: the new title again');
+  // in order with the text: typing after a rename is undone first, then the rename (Ctrl+Z too)
+  await page.click('#editor'); await page.keyboard.press('End'); await page.keyboard.type(' eggs'); await page.waitForTimeout(100);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(400);
+  st = await renState();
+  assert.ok(st.title === 'Groceries for the long weekend away' && !(await page.textContent('#editor')).includes('eggs'), 'Ctrl+Z: the typing first');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(400);
+  assert.equal((await renState()).title, 'Shopping', 'then the rename');
+  // Esc puts it back
   await page.click('#btnRename'); await page.fill('#titleEdit', 'Oops'); await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   st = await renState();
-  assert.ok(st.title === 'Shopping' && !st.renaming && !st.undo, 'Esc: the title as it was');
+  assert.ok(st.title === 'Shopping' && !st.renaming, 'Esc: the title as it was');
   assert.ok(!(await titles()).includes('Oops'), 'nothing saved');
   await page.click('#btnRename'); await page.keyboard.press('Enter'); await settle(page);
-  assert.ok(!(await renState()).undo, 'the same title: no undo arrow');
+  assert.equal(await page.evaluate(() => document.querySelector('#title').textContent), 'Shopping', 'the same title: nothing changes');
   // a click away keeps it
   await page.click('#btnRename'); await page.fill('#titleEdit', 'Lists'); await page.click('#editor');
   await page.waitForTimeout(400);
   assert.equal((await renState()).title, 'Lists', 'a click in the note keeps the new title');
   // a small note: the pencil goes into » too (after Maximise, Minimise, + and All notes), as Rename…
-  assert.ok((await inBar(page)).includes('btnRename'), 'the undo arrow after it');
-  await page.evaluate(() => document.querySelector('#btnRename').classList.remove('undo')); // (as after its few seconds)
   await page.setViewportSize({ width: 200, height: 320 }); await settle(page);
   assert.ok(!(await inBar(page)).includes('btnRename'), 'a small note: no pencil in the bar');
   pop = await openMore(page);
   menu = await lines(pop);
-  assert.ok(menu.some((i) => i.id === 'btnRename' && /Undo rename|Rename…/.test(i.label) && i.pic), `in »'s menu (${menu.map((i) => i.label)})`);
+  assert.ok(menu.some((i) => i.id === 'btnRename' && i.label === 'Rename…' && i.pic), `in »'s menu (${menu.map((i) => i.label)})`);
   await pickLine(pop, 'btnRename'); await settle(page);
   assert.ok((await renState()).renaming, 'Rename… there opens the field');
   await page.keyboard.press('Escape');
@@ -349,6 +396,80 @@ const assert = require('assert');
   await page.evaluate(() => document.querySelector('#btnRename').click());
   await settle(page);
   assert.ok(!(await renState()).renaming, 'and no renaming');
+  await page.close();
+  // locking empties the rename steps: the Undo keeps no titles of a hidden note
+  page = await openNote({ title: 'Bank', html: '<p>x</p>' }, 360, 320, catchMain);
+  await settle(page);
+  await page.click('#btnRename'); await page.fill('#titleEdit', 'Bank 2'); await page.keyboard.press('Enter'); await page.waitForTimeout(100);
+  await page.evaluate(() => document.body.classList.add('locked-hidden'));
+  await page.evaluate(() => document.body.classList.remove('locked-hidden'));
+  await page.evaluate(() => window.COSMO_NOTE_KIT.undoText()); await page.waitForTimeout(400);
+  assert.equal(await page.textContent('#title'), 'Bank 2', 'after a lock, Undo never brings an old title back');
+  await page.close();
+
+  // ---- 1.4.65: Note settings on a rolled-up note opens outside it, stuck under the note at its right edge; one outside stays
+  // open when the note rolls or unrolls, one inside closes. Dragged back over the note (main: onOver): a soft outline in the
+  // note (#dropHint) and the pop-up see-through, both gone when main says it's off the note
+  page = await openNote({ html: '<p>x</p>', title: 'Rolled', rolled: true }, 360, 34, catchMain);
+  await settle(page);
+  await page.evaluate(() => document.querySelector('#btnMenu').click());
+  await page.waitForFunction(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'menu'));
+  const shown = (await page.evaluate(() => window.__main)).find(([w, s]) => w === 'show' && s.bar === 'menu')[1];
+  assert.equal(shown.mode, 'dock'); assert.equal(shown.side, 'bottom', 'stuck under the note');
+  assert.equal(shown.off + shown.w - shown.inset.l - shown.inset.r, 360, 'lined up with the note\'s right edge');
+  let settingsWin = null;
+  for (let i = 0; i < 80 && !settingsWin; i++) {
+    for (const x of page.pops) if (!x.isClosed() && await x.evaluate(() => window.name).catch(() => '') === 'cosmoMenuBar') settingsWin = x;
+    if (!settingsWin) await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.ok(settingsWin, 'in a window of its own');
+  assert.ok(await settingsWin.evaluate(() => !!document.querySelector('#menu') && !document.querySelector('#menu').hidden), 'Note settings is in it, open');
+  assert.equal(await page.evaluate(() => document.querySelector('#dropHint').hidden), true, 'no hint before dragging');
+  await page.evaluate(() => window.__onOver({ bar: 'menu', on: true }));
+  await page.waitForTimeout(250); // (it fades in .12 s)
+  assert.equal(await page.evaluate(() => document.querySelector('#dropHint').hidden), false, 'over the note: the outline shows');
+  assert.ok(await page.evaluate(() => getComputedStyle(document.querySelector('#dropHint')).boxShadow.includes('inset')), 'inside the note\'s edge');
+  assert.ok(await settingsWin.evaluate(() => document.querySelector('#menu').classList.contains('drop-ghost') && Number(getComputedStyle(document.querySelector('#menu')).opacity) < 0.6), 'the pop-up goes see-through');
+  await page.evaluate(() => window.__onOver({ bar: 'menu', on: false }));
+  assert.equal(await page.evaluate(() => document.querySelector('#dropHint').hidden), true, 'off the note: the outline goes');
+  assert.ok(!(await settingsWin.evaluate(() => document.querySelector('#menu').classList.contains('drop-ghost'))), 'and the pop-up is solid again');
+  await page.evaluate(() => document.querySelector('#btnRoll').click());
+  await settle(page);
+  assert.ok(await settingsWin.evaluate(() => !document.querySelector('#menu').hidden), 'unrolling leaves it open outside');
+  await page.close();
+  page = await openNote({ html: '<p>x</p>' }, 360, 320, catchMain);
+  await settle(page);
+  await page.evaluate(() => document.querySelector('#btnMenu').click());
+  await settle(page);
+  assert.ok(await page.isVisible('#menu'), 'not rolled: inside the note');
+  assert.ok(!(await page.evaluate(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'menu'))), 'no window for it');
+  await page.evaluate(() => document.querySelector('#btnRoll').click());
+  await settle(page);
+  assert.equal(await page.evaluate(() => document.querySelector('#menu').hidden), true, 'rolling up closes one inside');
+  await page.close();
+
+  // ---- 1.4.71: Note settings shows "More" at its bottom while it has more below (like the reminders panel); a click goes
+  // down; at the bottom, on a tall note, or outside the note it doesn't show
+  const moreOn = (pg) => pg.evaluate(() => { const m = document.querySelector('#menu'); const b = m.querySelector('.popmore'); return m.classList.contains('more-below') && Number(getComputedStyle(b).opacity) > 0.5; });
+  page = await openNote({ html: '<p>x</p>' }, 360, 260, catchMain);
+  await settle(page);
+  await page.evaluate(() => document.querySelector('#btnMenu').click());
+  await settle(page);
+  await page.waitForTimeout(200);
+  assert.ok(await moreOn(page), 'a small note: More shows');
+  const h0 = await page.evaluate(() => document.querySelector('#menu').scrollHeight);
+  assert.equal(await page.evaluate(() => document.querySelector('#menu > .popmore') === document.querySelector('#menu').lastElementChild), true, 'it is the last thing in it');
+  await page.evaluate(() => document.querySelector('#menu .popmore button').click());
+  await page.waitForTimeout(500);
+  assert.ok(await page.evaluate(() => document.querySelector('#menu').scrollTop > 0), 'a click on More goes down');
+  await page.evaluate(() => { const m = document.querySelector('#menu'); m.scrollTop = m.scrollHeight; });
+  await page.waitForTimeout(250);
+  assert.ok(!(await moreOn(page)), 'at the bottom it goes');
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.waitForTimeout(250);
+  assert.ok(!(await moreOn(page)), 'a tall note: nothing more below, no More');
+  assert.equal(await page.evaluate(() => document.querySelector('#menu').scrollHeight), (await page.evaluate(() => document.querySelector('#menu').clientHeight)), 'and it adds no room of its own');
+  assert.ok(h0 > 0);
   await page.close();
 
   await nu.done();

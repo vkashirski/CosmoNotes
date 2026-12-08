@@ -58,7 +58,7 @@ const app = require('./helpers/app');
   const open = w.webContents.openHandler;
   assert.equal(open({ url: 'https://example.com', frameName: '' }).action, 'deny', 'other windows stay blocked');
   assert.equal(open({ url: 'about:blank', frameName: 'other' }).action, 'deny');
-  const bars = { cosmoInkBar: { focusable: false }, cosmoTextBar: { focusable: false, title: 'Text' }, cosmoMenuBar: { focusable: true, title: 'Note settings' }, cosmoFxBar: { focusable: false }, cosmoCkBar: { focusable: false, title: 'Checklists' }, cosmoTagBar: { focusable: true, title: 'Manage tags' }, cosmoMoreBar: { focusable: false, title: 'More buttons' } };
+  const bars = { cosmoInkBar: { focusable: false }, cosmoTextBar: { focusable: false, title: 'Text' }, cosmoMenuBar: { focusable: true, title: 'Note settings' }, cosmoFxBar: { focusable: false }, cosmoCkBar: { focusable: false, title: 'Checklists' }, cosmoTagBar: { focusable: true, title: 'Manage tags' }, cosmoMoreBar: { focusable: false, title: 'More buttons' }, cosmoRemBar: { focusable: true, title: 'Reminders' } };
   for (const [frameName, want] of Object.entries(bars)) {
     const r = open({ url: 'about:blank', frameName });
     assert.equal(r.action, 'allow', `${frameName} may open`);

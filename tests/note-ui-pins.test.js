@@ -2,7 +2,8 @@
 // App pins in a note window (1.4.5, src/note/pin-apps.js; main's side: app-pins.test.js), in Chromium with a stand-in main:
 // right-click the pin → "Pin over": Every app, then the open apps A to Z with their workspaces under them; ticking saves
 // pinApps (and pins), a ticked app greys its workspaces, an app it is pinned over that isn't open shows "not open", Every
-// app = the normal pin, nothing ticked = not pinned; the pin's look (a little window behind it) and tooltip; a second right-click closes the list; a click on the pin unpins and forgets the apps.
+// app = the normal pin, nothing ticked = not pinned; 1.4.68: an app with its program saves it (exe), a rule saved
+// before shows under the open app it means and gets its program at the next tick; the pin's look (a little window behind it) and tooltip; a second right-click closes the list; a click on the pin unpins and forgets the apps.
 const assert = require('assert');
 
 (async () => {
@@ -73,6 +74,17 @@ const assert = require('assert');
   await rightClickPin(page);
   assert.equal(await page.textContent('#pinList .pa-none'), 'No apps open.');
   assert.deepEqual(await rows(page), ['Every app']);
+  await page.close();
+
+  // ---- 1.4.68: apps known by their program (exe). A rule saved before (a whole Teams title) shows as that chat, under Teams
+  const TEAMS = [{ app: 'Microsoft Teams', exe: 'ms-teams', parts: ['Chat ｜ Ann ｜ Microsoft Teams'], was: { 'chat ｜ ann ｜ microsoft teams': 'Chat ｜ Ann ｜ Microsoft Teams' } },
+    { app: 'Visual Studio Code', exe: 'code', parts: ['Shop'], was: { 'visual studio code': null } }];
+  page = await nu.open({ html: '<div>x</div>', pinned: true, pinApps: [{ app: 'Chat ｜ Ann ｜ Microsoft Teams', part: null }, { app: 'Visual Studio Code', part: 'Shop' }] }, 360, 420, withApps(TEAMS));
+  await rightClickPin(page);
+  assert.deepEqual(await rows(page), ['Every app', 'Microsoft Teams', '  Chat ｜ Ann ｜ Microsoft Teams [x]', 'Visual Studio Code', '  Shop [x]'], 'old rules under the apps they mean, not apps of their own');
+  await tickRow(page, 'Microsoft Teams');
+  assert.deepEqual((await last(page)).pinApps, [{ app: 'Visual Studio Code', part: 'Shop', exe: 'code' }, { app: 'Microsoft Teams', part: null, exe: 'ms-teams' }], 'the whole of Teams by its program; the old rules saved with theirs');
+  assert.deepEqual((await rows(page)).slice(1, 3), ['Microsoft Teams [x]', '  Chat ｜ Ann ｜ Microsoft Teams [x] (grey)']);
   await page.close();
 
   await nu.done();

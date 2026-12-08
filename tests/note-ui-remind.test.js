@@ -2,7 +2,8 @@
 // Reminders in a note window (1.4.1; main's side: reminders.test.js; the panel: src/remind-ui.js), in Chromium with a stand-in
 // main: the strip of one that rings (Snooze, Done, a locked note's), Add → Reminder and its panel (1.4.19: nothing moves,
 // the calendar, several days, seconds, a repeat kept as it was, a locked note; 1.4.38–1.4.40: In first, the date box,
-// Today / Tomorrow) and the chip. Moved out of note-ui.test.js in 1.4.40 (that file reached the runner's 120 s).
+// Today / Tomorrow) and the chip; 1.4.71: the panel moves by its grip, inside the note and out of it. Moved out of
+// note-ui.test.js in 1.4.40 (that file reached the runner's 120 s).
 const assert = require('assert');
 
 (async () => {
@@ -339,6 +340,62 @@ const assert = require('assert');
     const acts = (await page.evaluate(() => window.__calls)).filter((c) => c[0] === 'act');
     assert.deepEqual(acts, [['act', 'solo1', 'snooze', 'tomorrow'], ['act', 'solo2', 'done', undefined], ['act', 'solo1', 'snooze', 10]]);
     assert.deepEqual(errors, [], 'no errors in the pop-up');
+    await page.close();
+  }
+
+  // ---- 1.4.71: the panel moves like the other pop-ups: by its grip inside the note (kept for next time, a double-click puts
+  // it back), and out of the note into a window of its own (kind 'rem'; on a rolled-up note it opens there), whole there
+  {
+    const catchMain = () => {
+      const old = window.sticky;
+      window.__main = [];
+      const ink = { show: (s) => { window.__main.push(['show', s]); }, hide: (b) => { window.__main.push(['hide', b]); }, drag() {}, size() {}, drop: () => Promise.resolve(null), onOver() {} };
+      window.sticky = new Proxy({}, { get: (t, k) => (k === 'ink' ? ink : old[k]) });
+    };
+    const S = { appTheme: 'cream', remindSound: 'none' };
+    let page = await nu.open({ html: '<div>x</div>', settings: S }, 380, 620, catchMain);
+    await page.evaluate(() => window.COSMO_NOTE_KIT.openRemind('new'));
+    await page.waitForTimeout(150);
+    // (offsets: the pop-in animation scales its box for a moment)
+    const box = () => page.evaluate(() => { const b = document.querySelector('#remPop'); return { x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight }; });
+    const at0 = await box();
+    assert.equal(await page.evaluate(() => { const r = document.querySelector('#remPop .rmd'); return r.scrollHeight - r.clientHeight; }), 0, 'the grip takes no room from the panel');
+    const g = await page.locator('#remPop > .igrip').boundingBox();
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(g.x + g.width / 2 - 20, g.y + g.height / 2 - 60, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+    const at1 = await box();
+    assert.ok(Math.abs(at1.x - (at0.x - 20)) <= 1 && Math.abs(at1.y - (at0.y - 60)) <= 1 && at1.w === at0.w && at1.h === at0.h, `dragged by its grip, same size (${JSON.stringify([at0, at1])})`);
+    assert.ok(await page.evaluate(() => !!localStorage.getItem('remPopPos')), 'its place is kept for next time');
+    await page.evaluate(() => document.querySelector('#remPop .rm-hd .rm-ib:last-child').click());
+    await page.evaluate(() => window.COSMO_NOTE_KIT.openRemind('new'));
+    await page.waitForTimeout(150);
+    assert.deepEqual(await box(), at1, 'it opens there again');
+    await page.dblclick('#remPop > .igrip');
+    await page.waitForTimeout(80);
+    assert.deepEqual(await box(), at0, 'a double-click on the grip puts it back');
+    await page.close();
+    // a rolled-up note: in a window of its own, whole, and it works there
+    page = await nu.open({ html: '<div>x</div>', title: 'Rolled', rolled: true, settings: S }, 360, 34, catchMain);
+    page.pops = []; page.on('popup', (x) => page.pops.push(x));
+    await page.evaluate(() => window.COSMO_NOTE_KIT.openRemind('new'));
+    await page.waitForFunction(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'rem'));
+    let win = null;
+    for (let i = 0; i < 80 && !win; i++) {
+      for (const x of page.pops) if (!x.isClosed() && await x.evaluate(() => window.name).catch(() => '') === 'cosmoRemBar') win = x;
+      if (!win) await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.ok(win, 'in a window of its own');
+    await win.waitForTimeout(150);
+    const shown = (await page.evaluate(() => window.__main)).filter(([w, s]) => w === 'show' && s.bar === 'rem').pop()[1];
+    const want = await win.evaluate(() => { const p = document.querySelector('#remPop'); return { w: p.offsetWidth, h: p.offsetHeight, rm: parseFloat(p.style.getPropertyValue('--rm-h')) }; });
+    assert.ok(want.w === 340 && want.h === want.rm + 12, `whole there: its own size, not the note's (${JSON.stringify(want)})`);
+    assert.equal(await win.evaluate(() => { const r = document.querySelector('#remPop .rmd'); return r.scrollHeight - r.clientHeight; }), 0, 'nothing to scroll');
+    assert.ok(shown.w - shown.inset.l - shown.inset.r === want.w && shown.h - shown.inset.t - shown.inset.b === want.h, `its window has the panel's size (${JSON.stringify(shown)})`);
+    await win.evaluate(() => document.querySelector('#remPop .rm-mode [data-mode="at"]').click());
+    assert.equal(await win.evaluate(() => document.querySelector('#remPop .rm-mode button.on').dataset.mode), 'at', 'its buttons work there');
     await page.close();
   }
 

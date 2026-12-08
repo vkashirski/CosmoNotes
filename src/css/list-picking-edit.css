@@ -52,10 +52,10 @@
 .card.cut.sel { opacity: .7; }
 
 /* ---------- 1.1.15: rows of colour circles that scroll sideways (swatchStrip in list.js) ----------
-   Same circle sizes as before; the row is as wide as the old one (Settings: 9 circles, group panel and the
-   selection bar: 8) and scrolls: drag it, use the mouse wheel, or the arrows on a side with more colours. */
+   Same circle sizes as before; the row is as wide as the old one (Settings: 9 circles, the selection bar: 8)
+   and scrolls: drag it, use the mouse wheel, or the arrows on a side with more colours. */
 .swstrip { --sz: 28px; --gap: 8px; --n: 9; --stripbg: var(--card); position: relative; width: calc(var(--n) * var(--sz) + (var(--n) - 1) * var(--gap)); max-width: 100%; }
-.swstrip.small, .bulkpop .swstrip { --sz: 24px; --gap: 6px; --n: 8; }
+.bulkpop .swstrip { --sz: 24px; --gap: 6px; --n: 8; }
 /* Settings and the Edit sheet: every colour shows at once. When the window is too narrow they carry on in the
    next line, like text does (no scrolling, no arrows) */
 .swstrip.wide { width: 100%; }

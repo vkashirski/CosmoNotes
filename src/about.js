@@ -9,7 +9,7 @@
  * Keep each item short: one or two plain sentences.
  */
 window.COSMO_ABOUT = {
-  LAST_UPDATED: '2026-12-07',
+  LAST_UPDATED: '2026-12-08',
 
   FEATURES: [
     {
@@ -33,7 +33,7 @@ window.COSMO_ABOUT = {
         'Tick a whole app, or just one folder or file in it. No note can show over a game in exclusive full screen.',
         'Teams is one app: tick all of it, or just one chat.',
         'Make a note see-through. It can turn solid while your mouse is over it.',
-        'Roll a note up to just its top bar.',
+        'Roll a note up to just its top bar. Its menus open just under it.',
         'Minimise and maximise buttons next to the X. Double-click the top bar to maximise.',
         'A small note keeps its title. The buttons that don’t fit go into the » button.',
         'Right-click menus have the app’s colours, and you can use them with the arrow keys.',
@@ -44,16 +44,17 @@ window.COSMO_ABOUT = {
         'Evening colours: light notes turn a softer shade in the evening, so they don’t glare. Pick the times in Settings.',
         'Three fonts for each note: Handwritten, Rounded or Medieval. A font change keeps the size of the text and the boxes.',
         'An optional title on the top bar, in the note’s font or its own.',
-        'Rename a note from its top bar: click the pencil next to the title. Changed your mind? Click the arrow that follows.',
+        'Rename a note from its top bar: click the pencil next to the title. Undo takes it back.',
         'Ctrl + mouse wheel zooms a note. Ctrl + 0 goes back to 100%.',
         'Shows when a note was last edited. The ⋯ menu shows when it was made.',
+        'In a small note the ⋯ menu scrolls. “More” at its bottom shows there is more below.',
       ],
     },
     {
       title: 'Reminders',
       items: [
         'Add a reminder to a note: Add → Reminder, or right-click it in All notes. A note can have several.',
-        'A reminder can stand on its own: click the clock by New note, or right-click an empty spot in All notes.',
+        'A reminder can stand on its own: click the clock by New note, or right-click an empty spot in All notes or CosmoNotes in the tray.',
         'It pops up in the corner of your screen with Snooze and Done. Lock it to keep its message behind your PIN.',
         'Done ones wait under Past 30 days in Reminders for a month. Click one to set it again.',
         'Set it in a while (In) or at a time (At). A new one starts on In.',
@@ -62,6 +63,7 @@ window.COSMO_ABOUT = {
         'Want a surprise? Tap the gift by Set reminder. No one sees it until it goes off, not even you.',
         'The chip at the bottom of a note shows its next reminder. Click it to change it.',
         'In a small note the reminder panel scrolls. “More” at its bottom shows there is more below.',
+        'Drag the reminder panel by its grip to move it, also out of the note.',
         'At its time the note pops up on the screen you’re using. It glows, wobbles and plays a calm sound. Snooze or Done.',
         'Missed one while the PC was off? It shows when CosmoNotes starts.',
         'A reminder can carry a message. It can also hide its note until it goes off: turn on Let reminders hide notes in Settings.',
@@ -95,6 +97,7 @@ window.COSMO_ABOUT = {
         'Hold Shift for straight lines, squares and circles.',
         'Draw “Over” the text, or “Behind” it like marker on paper.',
         'Toolbars and menus can be dragged anywhere, also out of the note. Near its side they stick to it.',
+        'Drag one back over the note and the note shows an outline: let go there to put it back inside.',
         'Undo and Redo (Ctrl+Z, Ctrl+Y) work on drawing and text.',
         'Pause drawing to type, or “Clear all” to start over.',
         'Drawings stay where you put them. You get a warning before anything could move.',
@@ -127,7 +130,7 @@ window.COSMO_ABOUT = {
         'Sketches: a small drawing pad that becomes a picture.',
         'Links, tables, numbered lists and dividers.',
         'The Add button opens a row of everything you can add, over the bottom bar.',
-        'Right-click in the text → Add, at the top of the menu, for all of these without the button.',
+        'Right-click in the text → Add, at the top of the menu, for all of these without the button. Its list opens beside the menu.',
       ],
     },
     {
@@ -183,7 +186,7 @@ window.COSMO_ABOUT = {
         'Group look in that bar changes the picked groups themselves: look, colour and name font.',
         'Move picked cards out of a group, or cut (Ctrl+X) or copy (Ctrl+C) them and paste in another group (Ctrl+V).',
         'Ctrl+Z undoes a move or paste in the list. Ctrl+Y does it again.',
-        'Note design in that bar changes the colour, see-through, fonts and effects of them all.',
+        'Note design, in that bar or on a right-click, changes the colour, see-through, fonts and effects of them all.',
         'Moving to the Bin asks first. Shift+click skips the question.',
         'Closed a note by mistake? Ctrl+Shift+T here, or the tray’s “Reopen closed note”, opens it again.',
         'Sort by last edited or date made, newest or oldest first.',
@@ -200,7 +203,7 @@ window.COSMO_ABOUT = {
         'Every group wears a label with its name and how many notes. The name can have its own font.',
         'Name, lock or ungroup a group, or bin all its notes.',
         '“New note” inside an open group puts the note there.',
-        'Group settings has two parts: This group (its card) and Notes inside (every note in it).',
+        'Group settings change only the group’s card. Pick a group to change every note in it with Note design.',
         'New notes can get one colour, or a random one from several.',
       ],
     },
@@ -225,6 +228,7 @@ window.COSMO_ABOUT = {
         'What you type is kept until it is sent, even if CosmoNotes closes.',
         'Your reports show under the choices, with where each one is.',
         'Click a report to see what you sent.',
+        'Click a picture in a report to see it bigger. You can zoom in and copy it.',
       ],
     },
   ],

@@ -1,7 +1,9 @@
 'use strict';
 // The drawing and text toolbars outside the note (main/ink-geometry.js): each in a small window of its own, stuck to a
 // side of the note when dropped within 12 px of it (and following the note), loose further away, always on the screen,
-// hidden while the note is rolled up, on top with a pinned note, and back inside when dropped on the note.
+// hidden while the note is rolled up, on top with a pinned note, and back inside when dropped on the note. 1.4.65: the
+// pop-ups (Note settings…) show on a rolled-up note, nothing dropped on one goes in, and main tells the note while letting go
+// would put one back inside (ink:over, the drop hint).
 const assert = require('assert');
 const app = require('./helpers/app');
 
@@ -131,6 +133,42 @@ const app = require('./helpers/app');
   L['ink:drag'](ev(w), { x: 400 + 340 + 4 - 12, y: 300 + 300 - 60 - 8, px: 900, py: 560, ...tsize });
   assert.equal(w.textState.side, 'right');
   assert.ok(tc2.bounds.y + 8 + 168 > 300 + 300, 'it goes past the bottom corner instead of stopping there');
+  L['ink:hide'](ev(w), 'text');
+
+  // ---- 1.4.65: the pop-ups (Note settings…) show on a rolled-up note; the toolbars still hide. Dragging one back over the
+  // note: main says when letting go puts it back inside (ink:over, the same rule as the drop); a rolled-up note keeps it out
+  const msize = { bar: 'menu', w: 284, h: 300, inset: { l: 12, t: 8, r: 12, b: 14 } };
+  const menuChild = barWin('cosmoMenuBar');
+  w.setBounds({ x: 400, y: 300, width: 340, height: 300 }); w.emit('move');
+  L['ink:show'](ev(w), { mode: 'dock', side: 'bottom', off: 80, ...msize });
+  L['ink:drag'](ev(w), { x: 1200, y: 600, px: 1300, py: 620, ...size }); // the drawing toolbar outside too
+  assert.ok(menuChild.visible && inkChild.visible);
+  await H['note:update'](ev(w), { rolled: true });
+  assert.equal(w.bounds.height, 34);
+  assert.equal(menuChild.visible, true, 'Note settings outside stays while rolled up');
+  assert.equal(inkChild.visible, false, 'a toolbar hides while rolled up');
+  assert.equal(menuChild.bounds.y + 8, 300 + 34 + 4, 'stuck under the note, it follows it up');
+  const overs = () => w.webContents.sentArgs.filter(([ch]) => ch === 'ink:over').map(([, d]) => d);
+  w.webContents.sentArgs = [];
+  L['ink:drag'](ev(w), { x: 450, y: 290, px: 500, py: 310, ...msize });
+  assert.deepEqual(overs(), [], 'over a rolled-up note: no hint');
+  dropped = await H['ink:drop'](ev(w), { bar: 'menu', px: 500, py: 310 });
+  assert.equal(dropped.inside, false, 'dropped on a rolled-up note: it stays outside');
+  assert.equal(menuChild.visible, true);
+  L['ink:show'](ev(w), { bar: 'tags', mode: 'free', dx: 0, dy: 40, ...msize });
+  await H['note:update'](ev(w), { rolled: false });
+  assert.ok(menuChild.visible && inkChild.visible, 'unrolled: both show');
+  w.webContents.sentArgs = [];
+  L['ink:drag'](ev(w), { x: 450, y: 390, px: 500, py: 410, ...msize });
+  L['ink:drag'](ev(w), { x: 460, y: 400, px: 510, py: 420, ...msize });
+  assert.deepEqual(overs(), [{ bar: 'menu', on: true }], 'over the note: the hint shows (told once)');
+  L['ink:drag'](ev(w), { x: 1200, y: 400, px: 1250, py: 420, ...msize });
+  assert.deepEqual(overs().pop(), { bar: 'menu', on: false }, 'off the note: it goes');
+  L['ink:drag'](ev(w), { x: 450, y: 390, px: 500, py: 410, ...msize });
+  dropped = await H['ink:drop'](ev(w), { bar: 'menu', px: 500, py: 410 });
+  assert.equal(dropped.inside, true); assert.deepEqual(overs().pop(), { bar: 'menu', on: false }, 'let go: the hint goes');
+  assert.equal(menuChild.visible, false);
+  L['ink:hide'](ev(w)); menuChild.close();
   console.log('ok');
   process.exit(0);
 })();

@@ -35,6 +35,19 @@ const cheap = (o) => (o && o.N > FAST_N ? { ...o, N: FAST_N } : o);
 crypto.scrypt = (pw, salt, len, o, cb) => (typeof o === 'function' ? scrypt0(pw, salt, len, o) : scrypt0(pw, salt, len, cheap(o), cb));
 crypto.scryptSync = (pw, salt, len, o) => scryptSync0(pw, salt, len, cheap(o));
 
+// ---- app pins ask PowerShell which program each main window is (main/app-pin.js, 1.4.68): never a real one here.
+// E.__programs = [{ h: '<hwnd>', n: 'ProcessName', d: 'Description' }] is the answer; unset = PowerShell failed.
+const cp = require('child_process');
+const execFile0 = cp.execFile;
+cp.execFile = function (file, args, opts, cb) {
+  if (!/powershell/i.test(String(file))) return execFile0.apply(this, arguments);
+  const done = typeof opts === 'function' ? opts : cb;
+  E.__psCalls = (E.__psCalls || 0) + 1;
+  const list = E.__programs;
+  setImmediate(() => (list ? done(null, JSON.stringify(list), '') : done(new Error('no PowerShell'), '', '')));
+  return { kill() {} };
+};
+
 const waited = [];
 
 const DATA = () => process.env.FAKE_DATA;

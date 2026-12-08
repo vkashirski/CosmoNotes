@@ -91,10 +91,9 @@ module.exports = async ({ page, step }) => {
   await step('rename group', async () => { await setVal('#groupName', 'Home sweet'); await press('#groupName', 'Enter'); await page.clock.runFor(400); });
   await step('take a note out (card button)', () => click('#cards .card button[title^="Take out of the group"]'));
   await step('group settings', () => click('#btnGroupSettings'));
-  for (const s of ['#gStyles button', '#gColors button', '#gNoteColors button', '#gFont button']) {
+  for (const s of ['#gStyles button', '#gColors button', '#gNameFont button']) {
     for (let k = 0; k < 3; k++) await step(`panel ${s} ${k}`, () => click(`${s} >> nth=${k}`));
   }
-  await step('panel inner', () => check('#gInner'));
   await step('panel lock', () => click('#gLock'));
   await step('panel lock ok', () => modalOk(['pw1234']));
   await step('relock group button', () => click('#btnRelockGroup'));

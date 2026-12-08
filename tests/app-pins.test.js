@@ -1,6 +1,6 @@
 'use strict';
 // App pins (1.4.5, main/app-pin.js): a note pinned over some apps mirrors its app: on top while one of them is in front,
-// on screen just above its app while another app is in front, minimised (in the taskbar) while it is closed or minimised. Here: reading window titles (app + workspace / file, browsers get no parts; 1.4.47: " | " too, Teams), store.js cleaning pinApps
+// on screen just above its app while another app is in front, minimised (in the taskbar) while it is closed or minimised. Here: reading window titles (app + workspace / file, browsers get no parts; 1.4.47: " | " too, Teams), 1.4.68: an app is its program (PowerShell's main windows, other windows by their title's ending; the title gives only the parts; rules saved before still match), store.js cleaning pinApps
 // (unpinning forgets them, a whole app covers its parts, not an edit), the watch (only while such a note is open; our own
 // windows are skipped; front = the first window left), minimise / show (the window stays open; a click on it in the taskbar brings it back until the focus leaves), a peek (opened from the list,
 // Bring notes to front, until another window comes in front), a ringing reminder and a focused note show, a list that
@@ -34,6 +34,21 @@ const app = require('./helpers/app');
   const vs = P.parseTitle('main.js - CosmoNotes - Visual Studio Code');
   assert.ok(P.matches({ app: 'visual studio code', part: null }, vs) && P.matches({ app: 'Visual Studio Code', part: 'cosmonotes' }, vs), 'an app, any case; its workspace');
   assert.ok(!P.matches({ app: 'Visual Studio Code', part: 'ShopWebsite' }, vs) && !P.matches({ app: 'Excel', part: null }, vs) && !P.matches({ app: 'Excel', part: null }, null));
+  // 1.4.68: a window of a known program: the title gives only its parts, however the app writes it
+  const TEAMS = { exe: 'ms-teams', name: 'Microsoft Teams' };
+  const wo = (x, prog = TEAMS) => { const r = P.windowOf(x, prog); return [r.app, r.part, r.segs.join('|')]; };
+  assert.deepEqual(wo('Chat | Ann Lee | Microsoft Teams'), ['Microsoft Teams', 'Ann Lee', 'Chat|Ann Lee'], 'Teams as 1.4.47 expected it');
+  assert.deepEqual(wo('Chat ｜ Refinement team ｜ Microsoft Teams'), ['Microsoft Teams', 'Chat ｜ Refinement team ｜ Microsoft Teams', 'Chat ｜ Refinement team ｜ Microsoft Teams'], 'a title that doesn’t split is one part: still Teams');
+  assert.deepEqual(wo('Microsoft Teams'), ['Microsoft Teams', null, ''], 'just the app’s name: no part');
+  assert.deepEqual(wo('DevHealthRoster', { exe: 'mstsc', name: 'Remote Desktop Connection' }), ['Remote Desktop Connection', 'DevHealthRoster', 'DevHealthRoster'], 'a title with no app name in it: one part');
+  assert.deepEqual(wo('Budget.xlsx - Excel', { exe: 'excel', name: 'Microsoft Excel' }), ['Microsoft Excel', 'Budget.xlsx', 'Budget.xlsx'], 'the title’s own app name dropped');
+  assert.deepEqual(wo('Search - Google Chrome', { exe: 'chrome', name: 'Google Chrome' }), ['Google Chrome', null, ''], 'a browser: no parts');
+  const odd = { ...P.windowOf('Chat ｜ Refinement team ｜ Microsoft Teams', TEAMS), t: P.parseTitle('Chat ｜ Refinement team ｜ Microsoft Teams') };
+  assert.ok(P.matches({ app: 'Microsoft Teams', exe: 'ms-teams', part: null }, odd), 'the whole of Teams, whatever its title');
+  assert.ok(P.matches({ app: 'Microsoft Teams', exe: 'ms-teams', part: 'Chat ｜ Refinement team ｜ Microsoft Teams' }, odd), 'that chat: the whole title');
+  assert.ok(!P.matches({ app: 'Microsoft Teams', exe: 'teams', part: null }, odd) && !P.matches({ app: 'Microsoft Teams', exe: 'ms-teams', part: 'Bo' }, odd), 'another program, another chat: no');
+  assert.ok(P.matches({ app: 'Chat ｜ Refinement team ｜ Microsoft Teams', part: null }, odd) && P.matches({ app: 'Microsoft Teams', part: null }, odd), 'a rule saved before (no exe): by its title, or by the app’s name');
+  assert.ok(!P.matches({ app: 'Microsoft Teams', exe: 'ms-teams', part: null }, P.parseTitle('Chat | Bo | Microsoft Teams')), 'a rule with exe never matches a window whose program isn’t known');
 
   // ---- store.js: cleaned, kept only while pinned, a whole app covers its parts
   const c = (n) => normalize({ id: 'x', ...n }).pinApps;
@@ -43,6 +58,10 @@ const app = require('./helpers/app');
   assert.deepEqual(c({ pinned: true }), [], 'an older note: none');
   assert.deepEqual(c({ pinned: true, pinApps: [{ app: 'Chat | Ann Lee | Microsoft Teams', part: null }, { app: 'Calendar | Microsoft Teams' }] }),
     [{ app: 'Microsoft Teams', part: 'Ann Lee' }, { app: 'Microsoft Teams', part: 'Calendar' }], '1.4.47: a whole Teams title saved before is that app with that chat or page');
+  assert.deepEqual(c({ pinned: true, pinApps: [{ app: 'Microsoft Teams', exe: 'MS-Teams', part: 'A | B' }, { app: 'Microsoft Teams', exe: 'ms-teams' }, { app: 'Excel', exe: '' }] }),
+    [{ app: 'Microsoft Teams', part: null, exe: 'ms-teams' }, { app: 'Excel', part: null }], '1.4.68: the program kept (lower case), the whole app covers its chats, no " | " splitting with it, an empty one dropped');
+  assert.deepEqual(c({ pinned: true, pinApps: [{ app: 'Teams', exe: 'ms-teams' }, { app: 'Teams', part: 'X' }] }),
+    [{ app: 'Teams', part: null, exe: 'ms-teams' }, { app: 'Teams', part: 'X' }], 'a rule with exe and one without are different apps');
 
   // ---- a note pinned over VS Code: ShopWebsite
   const id = await app.newNote({ html: '<p>SQL tips</p>' });
@@ -220,11 +239,47 @@ const app = require('./helpers/app');
   // ---- pin:apps: the open apps once each, A to Z, with their parts (none for a browser); our windows left out
   E.__sources = [{ id: `window:${hw(w4)}:0`, name: 'SQL tips' }, VS2, XL, CHROME, VS, { id: 'window:555:0', name: 'b.xlsx - excel' }];
   const apps = await H['pin:apps'](ev(w4));
-  assert.deepEqual(apps, [{ app: 'Excel', parts: ['b.xlsx', 'Budget.xlsx'] }, { app: 'Google Chrome', parts: [] }, { app: 'Visual Studio Code', parts: ['Other', 'ShopWebsite'] }]);
+  assert.deepEqual(apps, [{ app: 'Excel', exe: null, parts: ['b.xlsx', 'Budget.xlsx'], was: {} }, { app: 'Google Chrome', exe: null, parts: [], was: {} }, { app: 'Visual Studio Code', exe: null, parts: ['Other', 'ShopWebsite'], was: {} }], 'PowerShell can’t tell the programs: by title, as before');
   E.__sourcesFail = true;
   assert.equal(await H['pin:apps'](ev(w4)), null, 'can’t be read: null (the note says so)');
   E.__sourcesFail = false;
   assert.equal(await H['pin:apps']({ sender: {} }), null, 'only a note window asks');
+
+  // ---- 1.4.68: the programs. Windows names each program's main window (PowerShell, asked only for a window not seen
+  // before); another window of that program is known by how its main window's title ends
+  const T1 = { id: 'window:701:0', name: 'Chat ｜ Refinement team ｜ Microsoft Teams' };
+  const T2 = { id: 'window:701:0', name: 'Calendar ｜ Microsoft Teams' };
+  const C1 = { id: 'window:702:0', name: 'a.js - Shop - Visual Studio Code' };
+  const C2 = { id: 'window:703:0', name: 'b.js - Blog - Visual Studio Code' };
+  const RDP = { id: 'window:704:0', name: 'DevHealthRoster' };
+  E.__programs = [{ h: '701', n: 'ms-teams', d: 'Microsoft Teams' }, { h: '702', n: 'Code', d: 'Visual Studio Code' }, { h: '704', n: 'mstsc', d: 'Remote Desktop Connection' }];
+  let ps = E.__psCalls || 0;
+  E.__sources = [{ id: `window:${hw(w4)}:0`, name: 'SQL tips' }, T1, C1, C2, RDP, CHROME];
+  const apps2 = await H['pin:apps'](ev(w4));
+  assert.equal(E.__psCalls, ps + 1, 'new windows: PowerShell asked once');
+  assert.deepEqual(apps2.map((a) => [a.app, a.exe, a.parts]), [['Google Chrome', null, []], ['Microsoft Teams', 'ms-teams', ['Chat ｜ Refinement team ｜ Microsoft Teams']],
+    ['Remote Desktop Connection', 'mstsc', ['DevHealthRoster']], ['Visual Studio Code', 'code', ['Blog', 'Shop']]], 'one Teams, whatever its title; the second VS Code window by its title’s ending');
+  assert.deepEqual(apps2[1].was, { 'chat ｜ refinement team ｜ microsoft teams': 'Chat ｜ Refinement team ｜ Microsoft Teams' }, 'a rule saved before named this chat by its whole title');
+  assert.deepEqual(apps2[3].was, { 'visual studio code': null }, 'and VS Code by its title’s ending: the whole app');
+  ps = E.__psCalls;
+  await H['pin:apps'](ev(w4)); E.__sources = [T2, CHROME]; await H['pin:apps'](ev(w4));
+  assert.equal(E.__psCalls, ps, 'the same windows (a new title is the same window): not asked again');
+  // the note follows Teams as a whole, whatever chat or page is open
+  await H['note:update'](ev(w4), { pinApps: [{ app: 'Microsoft Teams', exe: 'ms-teams', part: null }] });
+  await front(T1); assert.ok(w4.isVisible() && w4.top, 'Teams in front (a chat): on top');
+  await front(T2); assert.ok(w4.isVisible() && w4.top, 'another page of Teams: still on top');
+  await front(CHROME, T2); assert.ok(w4.isVisible() && !w4.top && w4.above === T2.id, 'behind Chrome: just above Teams');
+  await front(CHROME); assert.ok(!w4.isVisible(), 'Teams closed: gone');
+  // a rule saved before (a whole title) still means that window
+  await H['note:update'](ev(w4), { pinApps: [{ app: 'Chat ｜ Refinement team ｜ Microsoft Teams', part: null }] });
+  await front(T1); assert.ok(w4.isVisible() && w4.top, 'an old rule: its chat in front');
+  await front(T2); assert.ok(!w4.isVisible(), 'another Teams page: not that chat');
+  // VS Code's main window (the one Windows names) minimised, out of the list: the others are VS Code all the same
+  E.__programs = [{ h: '711', n: 'Code', d: 'Visual Studio Code', t: 'x.js - Hidden - Visual Studio Code' }];
+  E.__sources = [{ id: 'window:712:0', name: 'y.js - Shown - Visual Studio Code' }, { id: 'window:713:0', name: 'z.js - Other - Visual Studio Code' }];
+  const apps3 = await H['pin:apps'](ev(w4));
+  assert.deepEqual(apps3.map((a) => [a.app, a.exe, a.parts]), [['Visual Studio Code', 'code', ['Other', 'Shown']]], 'one VS Code with its workspaces, its main window minimised');
+  E.__programs = undefined;
 
   // ---- a hidden locked note: it may be pinned over apps (a kind of pin), the list doesn't get the names
   await H['lock:set'](null, { current: '', next: '1234', kind: 'pin' });

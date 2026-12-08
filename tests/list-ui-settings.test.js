@@ -651,15 +651,35 @@ const path = require('path');
   await ui.click('#setNav [data-sec="feedback"]');
   assert.ok(!(await ui.visible('#fbView')), 'Feedback in the sidebar again returns too');
   // ---- dev mode (main/feedback-dev.js): with a dev-secret.json, All reports: every issue in the repo, straight from GitHub
-  const devGh = http.createServer((req, res) => {
+  const devIssues = [
+        { id: 912, number: 12, title: 'Tray icon blurry', state: 'open', labels: [{ name: 'bug' }], created_at: '2026-11-30T10:00:00Z', comments: 2, status: { category: 'started', id: 3 },
+          body: '### What happened\n\nIt is blurry.\n\n![Picture 1](https://github.com/me/fb/blob/main/reports/2026-11/a-1.png?raw=true)\n\n---\nReply to: a@b.co  \nSent from CosmoNotes 1.4.48' },
+        { id: 911, number: 11, title: 'Dark paper', state: 'closed', state_reason: 'completed', labels: [{ name: 'enhancement' }], created_at: '2026-11-29T10:00:00Z', comments: 0, body: 'Old one' },
+  ];
+  const PLANNING = [{ id: 1, name: 'Backlog', category: 'backlog' }, { id: 2, name: 'Todo', category: 'planned' }, { id: 3, name: 'In progress', category: 'started' },
+    { id: 8, name: 'In review', category: 'started' }, { id: 5, name: 'Done', category: 'completed' }, { id: 6, name: 'Not planned', category: 'not_planned' },
+    { id: 7, name: 'Duplicate', category: 'duplicate' }];
+  const devPatches = [];
+  const devGh = http.createServer(async (req, res) => {
+    let raw = ''; for await (const c of req) raw += c;
     const u = new URL(req.url, 'http://x');
     if (u.pathname === '/repos/me/fb/issues') {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify(u.searchParams.get('page') !== '1' ? [] : [
-        { number: 12, title: 'Tray icon blurry', state: 'open', labels: [{ name: 'bug' }], created_at: '2026-11-30T10:00:00Z', comments: 2, status: { category: 'started', id: 3 },
-          body: '### What happened\n\nIt is blurry.\n\n![Picture 1](https://github.com/me/fb/blob/main/reports/2026-11/a-1.png?raw=true)\n\n---\nReply to: a@b.co  \nSent from CosmoNotes 1.4.48' },
-        { number: 11, title: 'Dark paper', state: 'closed', state_reason: 'completed', labels: [{ name: 'enhancement' }], created_at: '2026-11-29T10:00:00Z', comments: 0, body: 'Old one' },
-      ]));
+      res.end(JSON.stringify(u.searchParams.get('page') !== '1' ? [] : devIssues));
+      return;
+    }
+    if (u.pathname === '/repos/me/fb/planning-statuses') { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(PLANNING)); return; }
+    const one = u.pathname.match(/^\/repos\/me\/fb\/issues\/(\d+)$/);
+    if (one && req.method === 'PATCH') { // GitHub sets the status by name and opens / closes the issue to match
+      const body = JSON.parse(raw);
+      devPatches.push(body);
+      const i = devIssues.find((x) => x.number === Number(one[1]));
+      const st = PLANNING.find((x) => x.name === body.status);
+      i.status = { id: st.id, name: st.name, category: st.category };
+      i.state = ['completed', 'not_planned', 'duplicate'].includes(st.category) ? 'closed' : 'open';
+      i.state_reason = i.state === 'closed' ? st.category : null;
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(i));
       return;
     }
     if (u.pathname.startsWith('/repos/me/fb/contents/')) { res.writeHead(200); res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')); return; }
@@ -698,12 +718,96 @@ const path = require('path');
   assert.equal(await ui.count('#fbViewPics img'), 1, 'its picture, from the repo');
   assert.match(await ui.text('#fbViewFoot'), /Reply to: a@b\.co\nSent from CosmoNotes 1\.4\.48/);
   assert.ok(!(await ui.visible('#fbViewText')) && !(await ui.visible('#fbViewOld')));
+  // words to read can be selected and copied (list-base.css); what you press can't
+  const dragOver = async (q) => {
+    const b = await (await page.$(q)).boundingBox();
+    await page.mouse.move(b.x + 1, b.y + Math.min(6, b.height / 2));
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width - 1, b.y + b.height - Math.min(6, b.height / 2), { steps: 5 });
+    await page.mouse.up();
+    return page.evaluate(() => String(getSelection()).trim());
+  };
+  assert.equal(await dragOver('#fbViewParts .fbvpart p'), 'It is blurry.', 'a report\'s words can be selected');
+  assert.match(await dragOver('#fbViewFoot'), /Reply to: a@b\.co/, 'its details line too');
+  assert.match(await dragOver('#fbViewMeta'), /^#12 · Bug/, 'and its meta line');
+  const selectable = (q) => page.$eval(q, (e) => getComputedStyle(e).userSelect);
+  assert.equal(await selectable('#fbViewTitle'), 'text');
+  assert.equal(await selectable('#fbBack'), 'none', 'a button is not');
+  assert.equal(await selectable('#setNav button'), 'none', 'nor the sidebar');
+  assert.equal(await selectable('.tabs'), 'none', 'nor the tabs');
+  // a report's picture: a click makes it bigger (fitted, never stretched); Bigger / Smaller / Fit; Copy; Esc closes
+  await ui.click('#fbViewPics img');
+  await ui.settle(100);
+  assert.ok(await ui.visible('#picView'), 'a click on a report\'s picture shows it bigger');
+  assert.equal(await page.getAttribute('#pvImg', 'src'), await page.getAttribute('#fbViewPics img', 'src'), 'the same picture');
+  assert.equal(await ui.text('#pvFit'), '100%', 'a small picture isn\'t stretched to fit');
+  assert.ok(!(await ui.visible('#pvPrev')), 'one picture: no Previous / Next');
+  await ui.click('#pvIn');
+  assert.equal(await ui.text('#pvFit'), '125%', 'Bigger');
+  await page.keyboard.press('+');
+  assert.equal(await ui.text('#pvFit'), '156%', 'and + too');
+  await page.keyboard.press('-');
+  await ui.click('#pvOut');
+  assert.equal(await ui.text('#pvFit'), '100%', 'Smaller, and -');
+  await page.keyboard.press('+');
+  await ui.click('#pvFit');
+  assert.equal(await ui.text('#pvFit'), '100%', 'Fit goes back');
+  const appE = require('./helpers/app').E;
+  const clipped = async () => { for (let i = 0; i < 40 && !appE.__clip; i++) await ui.settle(50); return appE.__clip; };
+  appE.__clip = null;
+  await ui.click('#pvCopy');
+  await clipped();
+  assert.ok(appE.__clip && !appE.__clip.isEmpty(), 'Copy puts the picture on the clipboard');
+  assert.equal(await ui.text('#toast'), 'Picture copied');
+  await page.keyboard.press('Escape');
+  assert.ok(!(await ui.visible('#picView')) && await ui.visible('#fbView'), 'Esc closes it; the report stays');
+  appE.__clip = null;
+  await page.dispatchEvent('#fbViewPics img', 'contextmenu', { clientX: 10, clientY: 10 });
+  assert.deepEqual(await page.$$eval('#ctx .mi', (b) => b.map((x) => x.textContent)), ['Make bigger', 'Copy picture'], 'right-click a picture');
+  await ui.click('#ctx .mi:nth-child(2)');
+  await clipped();
+  assert.ok(appE.__clip && !appE.__clip.isEmpty(), 'Copy picture from its menu');
+  // 1.4.61: the status is a button; its menu sets it in GitHub, and the open report and the list show GitHub's answer
+  assert.equal(await ui.count('#fbViewStat button.fbstat.s-inprogress'), 1, 'in dev mode the status is a button');
+  await ui.click('#fbViewStat .fbstat');
+  assert.deepEqual(await page.$$eval('#ctx .mi', (xs) => xs.map((x) => x.textContent.trim())),
+    ['Received', 'Planned', 'Being worked on', 'Almost done', 'Done', 'Not planned', 'Already reported'], 'every status, in GitHub’s order');
+  assert.equal(await page.$eval('#ctx .mi:disabled', (x) => x.textContent.trim()), 'Being worked on', 'the one it has can’t be picked');
+  assert.equal(await ui.count('#ctx .mi .fbdot.s-done'), 1, 'each with its colour');
+  await page.$$eval('#ctx .mi', (xs) => xs.find((x) => x.textContent.trim() === 'Almost done').click());
+  await ui.settle(300);
+  assert.deepEqual(devPatches.pop(), { status: 'In review' }, 'GitHub gets its own name for it');
+  assert.equal(await ui.text('#fbViewStat .fbstat'), 'Almost done', 'the open report shows it');
+  assert.ok(await page.$eval('#fbViewStat .fbstat', (x) => x.classList.contains('s-inreview') && !x.classList.contains('busy')));
   await ui.click('#fbViewGh');
   await ui.settle(50);
   assert.equal(require('./helpers/app').E.__opened, 'https://github.com/me/fb/issues/12', 'Open in GitHub');
   await ui.click('#fbBack');
   assert.ok(await ui.visible('#fbDev') && !(await ui.visible('#fbView')), 'Back: All reports again');
   assert.ok(await ui.visible('#fbDevBtn'), 'and the Dev button (hidden while one report shows)');
+  assert.equal(await dragOver('#fbDevList .fbrep[data-n="12"] .fbrepmain b'), 'Tray icon blurry', 'a report\'s title in the list can be selected');
+  await ui.settle(50);
+  assert.ok(!(await ui.visible('#fbView')), 'and picking its words doesn\'t open it');
+  await page.evaluate(() => getSelection().removeAllRanges());
+  assert.equal(await ui.text('#fbDevList .fbrep[data-n="12"] .fbstat'), 'Almost done', 'and so does the list');
+  // from the list: Done closes it (Open shows one less); Already reported asks which report it repeats
+  await ui.click('#fbDevList .fbrep[data-n="12"] .fbstat');
+  assert.ok(await ui.visible('#ctx') && await ui.visible('#fbDev') && !(await ui.visible('#fbView')), 'the menu, not the report');
+  await page.$$eval('#ctx .mi', (xs) => xs.find((x) => x.textContent.trim() === 'Done').click());
+  await ui.settle(300);
+  assert.equal(await ui.text('#fbDevShow [data-v="all"]'), 'All (2)');
+  assert.equal(await ui.text('#fbDevShow [data-v="open"]'), 'Open (0)', 'Done closed it');
+  assert.equal(await ui.text('#fbDevList .fbrep[data-n="12"] .fbstat'), 'Done');
+  await ui.click('#fbDevList .fbrep[data-n="11"] .fbstat');
+  await page.$$eval('#ctx .mi', (xs) => xs.find((x) => x.textContent.trim() === 'Already reported').click());
+  await ui.settle(100);
+  assert.equal(await ui.modalTitle(), 'Already reported');
+  await ui.modalOk(['11']);
+  assert.equal(await page.textContent('#mErr'), 'There is no report with that number.', 'not itself');
+  await ui.modalOk(['#12']);
+  await ui.settle(300);
+  assert.deepEqual(devPatches.pop(), { status: 'Duplicate', duplicate_issue_id: 912 });
+  assert.equal(await ui.text('#fbDevList .fbrep[data-n="11"] .fbstat'), 'Already reported');
   await ui.click('#fbDevBtn');
   assert.ok(!(await ui.visible('#fbDev')) && await ui.visible('#fbPick') && await ui.visible('#fbReports'), 'Dev again: back to what everyone sees');
   assert.equal(await ui.count('#fbDevBtn.on, #fbDevBtn[aria-pressed="true"]'), 0);

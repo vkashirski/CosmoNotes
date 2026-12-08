@@ -259,15 +259,12 @@ const assert = require('assert');
   await ui.click(side('settings'));
   assert.ok(await ui.visible('#viewSettings'));
   await ui.section('feedback');
+  // 1.4.61 (the owner's wish): the settings search is always there, whatever Feedback shows (1.4.47 hid it in a form)
   assert.ok(await ui.visible('#sq'), 'Feedback\u2019s choices: the settings search is there');
   await ui.click('#fbPick [data-kind="bug"]');
-  assert.ok(await page.isHidden('#sq'), 'inside a report or a request: no settings search');
-  await ui.section('general');
-  assert.ok(await ui.visible('#sq'), 'another section has it, even with the form still open in Feedback');
-  await ui.section('feedback');
-  assert.ok(await page.isHidden('#sq'), 'back to the open form: hidden again');
+  assert.ok(await ui.visible('#sq'), 'inside a request: still there');
   await ui.click('#fbBack');
-  assert.ok(await ui.visible('#sq'), 'back to the choices: there again');
+  assert.ok(await ui.visible('#sq'), 'back to the choices: there');
   await ui.key('Escape');
   assert.ok(await page.isHidden('#viewSettings') && await ui.visible('#sideList'), 'Esc: back to the notes');
   const rows = await page.$$eval('#sideList .sitem', (xs) => xs.map((x) => x.dataset.side));

@@ -1,7 +1,11 @@
 /* ---------- right-click menu ---------- */
-.ctx {
-  position: fixed;
-  z-index: 40;
+/* 1.4.71: #ctx holds one list (.cpane) per level, a sub-menu beside its line (menus-voice-ink.js lay); #ctx itself is
+   only their box */
+.ctx { position: fixed; z-index: 40; }
+.ctx[hidden] { display: none; }
+.ctx .cpane {
+  position: absolute; left: 0; top: 0;
+  width: max-content;
   min-width: 170px;
   padding: 5px;
   border-radius: 11px;
@@ -9,24 +13,23 @@
   box-shadow: 0 10px 28px rgba(60,40,10,.25), 0 1px 3px rgba(0,0,0,.12);
   animation: popin .1s ease-out;
 }
-.ctx[hidden] { display: none; }
+/* one list alone is in the flow, so #ctx takes its size by itself (its window is sized from #ctx: with every list placed
+   absolutely, #ctx had no width until a sub-menu opened and the menu showed cut off) */
+.ctx .cpane:only-child { position: relative; }
 .ctx .mi { padding: 6px 9px; font-size: 12.5px; }
 .ctx .sep { height: 1px; margin: 4px 6px; background: var(--pop-soft2); }
 /* 1.4.18: the note's one menu (menus-voice-ink.js showMenu): the right-click menus and a small note's ». Lines may have a
-   picture, a tick (on) or › (a sub-menu); .hot = the line ↑ ↓ are on. It opens in a see-through window of its own
-   (body.inkbar-out), like the toolbars outside */
+   picture, a tick (on) or › (a sub-menu; .open while its sub-menu shows); .hot = the line ↑ ↓ are on. It opens in a
+   see-through window of its own (body.inkbar-out), like the toolbars outside */
 .ctx .mi { white-space: nowrap; }
 .ctx .mi > i { width: 16px; flex: none; }
 .ctx .mi .mtick, .ctx .mi .msub { margin-left: auto; width: 15px; height: 15px; color: var(--pop-ink2); }
-.ctx .mi.hot { background: var(--pop-soft); }
-.ctx .mback { color: var(--pop-mute); }
+.ctx .mi.hot, .ctx .mi.open { background: var(--pop-soft); }
 /* 1.4.21: Add ▸'s lines have the Add panel's pictures (in their colours; as wide as the other lines' pictures) */
 .ctx .mi > .ic { width: 18px; height: 18px; margin: -1px; flex: none; border-radius: 5px; display: grid; place-items: center; background: var(--tc); }
 .ctx .mi > .ic svg { width: 12px; height: 12px; color: #4A3D2A; }
-body.inkbar-out #ctx {
-  position: absolute; left: 12px !important; top: 8px !important; right: auto !important; bottom: auto !important;
-  box-shadow: 0 4px 12px rgba(60,40,10,.26), 0 1px 3px rgba(0,0,0,.12);
-}
+body.inkbar-out #ctx { position: absolute; left: 12px !important; top: 8px !important; right: auto !important; bottom: auto !important; }
+body.inkbar-out #ctx .cpane { box-shadow: 0 4px 12px rgba(60,40,10,.26), 0 1px 3px rgba(0,0,0,.12); }
 
 /* ---------- recording ---------- */
 #recbar {

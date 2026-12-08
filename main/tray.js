@@ -6,7 +6,7 @@ const { broadcastSettings } = require('./settings');
 const { notifyList } = require('./list-notify');
 const { bringToFront, createNote, reopenClosed } = require('./note-window');
 const { hasClosed, onClosedChange } = require('./closed-notes');
-const { showList } = require('./list-window');
+const { newReminder, showList } = require('./list-window');
 const { onPanicChange, panicNow, reopenPanicked } = require('./panic');
 const updater = require('./updater');
 const { showUpdate } = require('./ipc-update');
@@ -39,13 +39,16 @@ function syncLoginItem() {
 // 1.4.54: the taskbar button's right-click menu (Windows' jump list) has New note. It starts CosmoNotes with --new-note: a
 // running CosmoNotes gets that as a second start (main.js 'second-instance'), a closed one makes the note as it starts.
 // Its icon is a file outside app.asar (resources\icon.ico, as the shortcuts': the exe has Electron's own icon).
+// 1.4.67: New reminder too (--new-reminder): the list with a new reminder of its own.
 const NEW_NOTE = '--new-note';
+const NEW_REMINDER = '--new-reminder';
 function setJumpList() {
   if (process.platform !== 'win32' || typeof app.setUserTasks !== 'function') return;
-  const args = app.isPackaged ? NEW_NOTE : `"${app.getAppPath()}" ${NEW_NOTE}`; // (npm start: electron.exe runs this folder)
+  const args = (flag) => (app.isPackaged ? flag : `"${app.getAppPath()}" ${flag}`); // (npm start: electron.exe runs this folder)
   const icon = app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : WIN_ICON;
+  const task = (flag, title, description) => ({ program: process.execPath, arguments: args(flag), iconPath: icon, iconIndex: 0, title, description });
   try {
-    app.setUserTasks([{ program: process.execPath, arguments: args, iconPath: icon, iconIndex: 0, title: 'New note', description: 'Write a new note' }]);
+    app.setUserTasks([task(NEW_NOTE, 'New note', 'Write a new note'), task(NEW_REMINDER, 'New reminder', 'Set a new reminder')]);
   } catch { /* the taskbar menu just lacks it */ }
 }
 
@@ -69,6 +72,7 @@ function buildTray() {
   updateShown = updateLine();
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'New note', click: () => createNote() },
+    { label: 'New reminder', click: newReminder }, // 1.4.67: a reminder of its own, in the list
     { label: 'All notes', click: showList },
     { label: 'Bring notes to front', click: () => bringToFront({ unroll: true }) },
     { label: 'Reopen closed note', enabled: hasClosed(), click: () => reopenClosed() }, // 1.3.30, like a browser's closed tabs
@@ -92,4 +96,4 @@ function updateLine() {
   if (u.state === 'installing') return 'Installing the update…';
   return '';
 }
-module.exports = { NEW_NOTE, buildTray, comeBack, setJumpList, setStartup, syncLoginItem };
+module.exports = { NEW_NOTE, NEW_REMINDER, buildTray, comeBack, setJumpList, setStartup, syncLoginItem };

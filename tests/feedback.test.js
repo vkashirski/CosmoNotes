@@ -402,7 +402,7 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   assert.equal((await H['feedback:send'](L, feat)).error, 'closed');
 
   // ---------------------------------------------------------------- dev mode: All reports (main/feedback-dev.js)
-  // On only with a dev-secret.json holding a GitHub token; then main reads every issue straight from GitHub (read only).
+  // On only with a dev-secret.json holding a GitHub token; then main reads every issue straight from GitHub, and sets a status.
   const dev = require('../main/feedback-dev');
   // the status of an issue = the relay's statusOf, for every kind of issue
   const looks = [{ state: 'open' }, { state: 'closed', state_reason: 'completed', milestone: { title: '1.4.50' } }, { state: 'closed', state_reason: 'not_planned' },
@@ -426,10 +426,40 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
     created_at: '2026-11-30T10:00:00Z', comments: 0, body: k === 0 ? issue.body.replace(/me\/feedback/g, 'me/fb') : 'Hand made' }));
   ghIssues[1].state = 'closed'; ghIssues[1].state_reason = 'completed';
   ghIssues.splice(2, 0, { number: 999, title: 'a pull request', state: 'open', pull_request: {}, labels: [] });
-  const devServer = http.createServer((req, res) => {
-    devAsks.push({ url: req.url, auth: req.headers.authorization, accept: req.headers.accept });
+  ghIssues.forEach((i) => { i.id = 5000 + i.number; });
+  // its issue statuses (GET planning-statuses), and an issue's PATCH: GitHub sets the status by name and opens / closes it
+  const PLANNING = [{ id: 1, name: 'Backlog', category: 'backlog' }, { id: 2, name: 'Todo', category: 'planned' }, { id: 3, name: 'In progress', category: 'started' },
+    { id: 8, name: 'In review', category: 'started' }, { id: 5, name: 'Done', category: 'completed' }, { id: 6, name: 'Not planned', category: 'not_planned' },
+    { id: 7, name: 'Duplicate', category: 'duplicate' }];
+  const patches = [];
+  let noStatuses = false; let readOnly = false; let ignoreStatus = false;
+  const devServer = http.createServer(async (req, res) => {
+    let raw = ''; for await (const c of req) raw += c;
+    devAsks.push({ url: req.url, auth: req.headers.authorization, accept: req.headers.accept, method: req.method });
     if (devDown) { res.writeHead(devDown); res.end('{}'); return; }
     const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/repos/me/fb/planning-statuses') {
+      res.writeHead(noStatuses ? 404 : 200, { 'content-type': 'application/json' });
+      res.end(noStatuses ? '{}' : JSON.stringify(PLANNING));
+      return;
+    }
+    const one = u.pathname.match(/^\/repos\/me\/fb\/issues\/(\d+)$/);
+    if (one && req.method === 'PATCH') {
+      if (readOnly) { res.writeHead(403); res.end('{}'); return; }
+      const body = JSON.parse(raw);
+      patches.push({ n: Number(one[1]), body });
+      const i = ghIssues.find((x) => x.number === Number(one[1]));
+      const st = PLANNING.find((x) => x.name === body.status);
+      if (!i || !st || (st.category === 'duplicate' && !ghIssues.some((x) => x.id === body.duplicate_issue_id))) { res.writeHead(422); res.end('{}'); return; }
+      if (!ignoreStatus) {
+        i.status = { id: st.id, name: st.name, category: st.category };
+        i.state = ['completed', 'not_planned', 'duplicate'].includes(st.category) ? 'closed' : 'open';
+        i.state_reason = i.state === 'closed' ? st.category : null;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(i));
+      return;
+    }
     if (u.pathname === '/repos/me/fb/issues') {
       const page = Number(u.searchParams.get('page'));
       res.writeHead(200, { 'content-type': 'application/json' });
@@ -475,6 +505,44 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   assert.deepEqual((await H['feedback:dev-issue'](L, 129)).parts, [{ head: '', text: 'Hand made' }]);
   assert.equal(await H['feedback:dev-issue'](L, 4242), null);
   assert.equal(await H['feedback:dev-issue'](note, 130), null);
+  // setting a status (1.4.61): by GitHub's name for it, from planning-statuses (asked once); the answer is GitHub's issue
+  assert.deepEqual(await H['feedback:dev-status'](note, 130, 'todo'), { error: 'failed' }, 'a note window can’t set one');
+  let ds = await H['feedback:dev-status'](L, 130, 'todo');
+  assert.deepEqual([ds.ok, ds.row.n, ds.row.status, ds.row.open], [true, 130, 'todo', true], 'Planned = GitHub’s Todo');
+  assert.deepEqual(patches.pop(), { n: 130, body: { status: 'Todo' } }, 'only the status goes to GitHub, by its name');
+  assert.equal(devAsks.filter((a) => a.url.endsWith('/planning-statuses')).length, 1);
+  assert.equal((await H['feedback:dev-status'](L, 130, 'inreview')).row.status, 'inreview');
+  assert.equal(patches.pop().body.status, 'In review', 'In review by its id: In progress shares its category');
+  assert.equal((await H['feedback:dev-status'](L, 130, 'inprogress')).row.status, 'inprogress');
+  assert.equal(patches.pop().body.status, 'In progress');
+  assert.equal(devAsks.filter((a) => a.url.endsWith('/planning-statuses')).length, 1, 'the names are asked once');
+  ds = await H['feedback:dev-status'](L, 130, 'done');
+  assert.deepEqual([ds.row.status, ds.row.open], ['done', false], 'Done closes it (GitHub does)');
+  assert.equal((await H['feedback:dev-list'](L)).issues.find((r) => r.n === 130).status, 'done', 'and the list shows it');
+  assert.equal((await H['feedback:dev-status'](L, 130, 'backlog')).row.open, true, 'Received opens it again');
+  // Already reported needs the report it repeats: its GitHub id goes along
+  patches.length = 0;
+  assert.deepEqual(await H['feedback:dev-status'](L, 128, 'duplicate'), { error: 'dupof' }, 'no report given');
+  assert.deepEqual(await H['feedback:dev-status'](L, 128, 'duplicate', 128), { error: 'dupof' }, 'not itself');
+  assert.deepEqual(await H['feedback:dev-status'](L, 128, 'duplicate', 4242), { error: 'dupof' }, 'not one that isn’t there');
+  assert.equal(patches.length, 0, 'none of those went to GitHub');
+  ds = await H['feedback:dev-status'](L, 128, 'duplicate', 127);
+  assert.deepEqual([ds.row.status, ds.row.open], ['duplicate', false]);
+  assert.deepEqual(patches.pop().body, { status: 'Duplicate', duplicate_issue_id: 5127 }, 'the original by its GitHub id');
+  assert.deepEqual(await H['feedback:dev-status'](L, 128, 'gone'), { error: 'failed' }, 'Removed is not a status to set');
+  // GitHub says no, or leaves it as it was
+  ignoreStatus = true;
+  ds = await H['feedback:dev-status'](L, 127, 'todo');
+  assert.deepEqual([ds.error, ds.row.status], ['kept', 'backlog'], 'GitHub kept the old status: says so, shows GitHub’s');
+  ignoreStatus = false;
+  readOnly = true;
+  assert.deepEqual(await H['feedback:dev-status'](L, 127, 'todo'), { error: 'write' }, 'a read-only token');
+  readOnly = false;
+  noStatuses = true;
+  dev.setSecretFiles([secretFile]); // a new start: the names are asked again
+  await H['feedback:dev-list'](L);
+  assert.deepEqual(await H['feedback:dev-status'](L, 127, 'todo'), { error: 'nostatus' }, 'a repo with no issue statuses');
+  noStatuses = false;
   // GitHub says no: why, and what was known stays
   devDown = 401;
   dl = await H['feedback:dev-list'](L, true);

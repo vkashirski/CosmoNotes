@@ -291,7 +291,7 @@
 .pwmsg { font: 800 12px var(--ui); }
 .pwmsg.bad { color: var(--danger); }
 .pwmsg.good { color: #2E8B4A; }
-code { display: block; padding: 8px 10px; margin-bottom: 10px; border-radius: 9px; background: var(--soft); font: 700 11.5px Consolas, monospace; overflow-wrap: anywhere; user-select: text; color: var(--ink2); }
+code { display: block; padding: 8px 10px; margin-bottom: 10px; border-radius: 9px; background: var(--soft); font: 700 11.5px Consolas, monospace; overflow-wrap: anywhere; color: var(--ink2); }
 /* 1.4.1: reminders on a card (cards.js remIcon): a small clock, red while one rings; faded when a reminder hides the note
    (it only shows then with Settings → Reminders → Show hidden notes, or the reminders filter) */
 .card .rem { flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--accent); display: grid; place-items: center; cursor: pointer; }

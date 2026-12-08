@@ -1,5 +1,5 @@
 'use strict';
-const { BAR_FRAMES, BAR_KINDS, SHOWS_ROLLED, barKind, inkSpot } = require('./ink-geometry');
+const { BAR_FRAMES, BAR_KINDS, FOCUSABLE, SHOWS_ROLLED, barKind, inkSpot } = require('./ink-geometry');
 const { hardenContents } = require('./web');
 const { S } = require('./state');
 
@@ -29,10 +29,16 @@ function placeInk(win, kind = 'ink') {
   const c = win[`${k}Win`];
   if (!c || c.isDestroyed() || !win[`${k}State`] || win.isDestroyed()) return;
   c.setBounds(inkSpot(win, k));
-  const n = S.store.get(win.noteId);
   // (1.4.5: not while app pins hide the note: its moves while it fades out would bring the toolbar back)
-  // (1.4.18: the » menu shows on a rolled-up note too: SHOWS_ROLLED)
-  if (win[`${k}Out`] && !(n && n.rolled && !SHOWS_ROLLED.has(k)) && !win.isMinimized() && !win.appHidden && !c.isVisible()) c.showInactive();
+  if (win[`${k}Out`] && !hidesRolled(win, k) && !win.isMinimized() && !win.appHidden && !c.isVisible()) {
+    c.showInactive();
+    if (win.barTop === k) win.barTop = null; // (shown again: it has to be brought up again: liftBar)
+  }
+}
+// a toolbar hides while its note is rolled up; the » menu and the pop-ups show (SHOWS_ROLLED, 1.4.18 / 1.4.65)
+function hidesRolled(win, k) {
+  const n = S.store.get(win.noteId);
+  return !!(n && n.rolled) && !SHOWS_ROLLED.has(k);
 }
 // ------------------------------------------------------------------ which of a note's windows is on top (1.4.18)
 // The window touched last is on top (the owner's wish). A note's windows outside it (toolbars, menus) always stay above
@@ -44,17 +50,34 @@ function liftBars(win, kind = null) {
   const k = kind && BAR_KINDS.includes(kind) ? kind : null;
   const c = k && win[`${k}Win`];
   if (c && !c.isDestroyed()) c.liftedAt = ++lifts;
-  const up = BAR_KINDS.map((x) => win[`${x}Win`]).filter((w) => w && !w.isDestroyed() && w.isVisible());
-  up.sort((a, b) => (a.liftedAt || 0) - (b.liftedAt || 0));
-  for (const w of up) w.moveTop();
+  const up = BAR_KINDS.filter((x) => win[`${x}Win`] && !win[`${x}Win`].isDestroyed() && win[`${x}Win`].isVisible());
+  up.sort((a, b) => (win[`${a}Win`].liftedAt || 0) - (win[`${b}Win`].liftedAt || 0));
+  for (const x of up) win[`${x}Win`].moveTop();
+  win.barTop = up.length ? up[up.length - 1] : null;
 }
-// kind left out: both toolbars
+// 1.4.66: a press while the note or one of its windows has the focus. Its windows are already in their order over it, so
+// only the one pressed comes up, and only when it isn't on top already (win.barTop). One that can take the focus
+// (FOCUSABLE) came up by itself with the click. liftBars moved every one of them on every press: with Note settings and
+// Manage tags outside, each click made them all twitch (the owner saw it).
+function liftBar(win, kind) {
+  const k = kind && BAR_KINDS.includes(kind) ? kind : null;
+  const c = k && win[`${k}Win`];
+  if (!c || c.isDestroyed() || !c.isVisible()) return;
+  c.liftedAt = ++lifts;
+  if (win.barTop === k) return;
+  win.barTop = k;
+  if (!(FOCUSABLE.has(k) && c.isFocused())) c.moveTop();
+}
+// the note or one of its windows outside it has the focus (its family is in front)
+const familyFocused = (win) => win.isFocused() || BAR_KINDS.some((x) => win[`${x}Win`] && !win[`${x}Win`].isDestroyed() && win[`${x}Win`].isFocused());
+// kind left out: every one of the note's windows outside it. on: the ones outside show where they may (a rolled-up note:
+// only SHOWS_ROLLED; 1.4.65: the callers used to pass !rolled, which hid the » menu and the pop-ups too); off: all hide.
 function showInk(win, on, kind = null) {
   for (const k of kind ? [barKind(kind)] : BAR_KINDS) {
     const c = win[`${k}Win`];
     if (!c || c.isDestroyed()) continue;
-    if (on && win[`${k}Out`]) placeInk(win, k);
+    if (on && win[`${k}Out`]) { if (hidesRolled(win, k)) c.hide(); else placeInk(win, k); }
     else if (!on) c.hide();
   }
 }
-module.exports = { liftBars, placeInk, showInk, watchInkBar };
+module.exports = { familyFocused, liftBar, liftBars, placeInk, showInk, watchInkBar };

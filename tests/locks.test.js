@@ -136,7 +136,7 @@ const app = require('./helpers/app');
   const gBefore = JSON.stringify(S.store.groups.get(g2));
   await H['groups:rename'](null, g2, 'New name');
   await H['groups:update'](null, g2, { style: 'folder', color: 'red' });
-  assert.equal(await H['groups:apply'](null, g2, { color: 'mint' }), 0, 'its notes aren’t recoloured');
+  assert.equal(await H['list:apply'](null, [c], { color: 'mint' }), 0, 'its notes aren’t recoloured');
   await H['groups:dissolve'](null, g2);
   assert.equal(await H['list:favorite'](null, [g2, g1], true), 0, 'no favourite (nor for a group inside it)');
   assert.equal(JSON.stringify(S.store.groups.get(g2)), gBefore, 'the group is unchanged');

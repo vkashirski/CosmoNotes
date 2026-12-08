@@ -336,9 +336,8 @@ body.dark #editSheet { background: transparent; }
 .shint.warn { color: var(--danger); }
 #sPanicKeyRow[hidden] { display: none; }
 
-/* 1.4.34: Settings → Feedback (list/feedback.js). 1.4.47 (the owner's wish): no settings search while a request or a
-   report is open (the form, or one of Your reports: the choices #fbPick are hidden then). Its choices page keeps it. */
-#viewSettings:has(.setsec[data-sec="feedback"].on #fbPick[hidden]) .setsearch { display: none; }
+/* 1.4.34: Settings → Feedback (list/feedback.js). The settings search stays above it whatever Feedback shows (1.4.61,
+   the owner's wish: it was hidden in a form, a report and All reports from 1.4.47 on). */
 .fb .seg { align-self: flex-start; }
 .fb [hidden] { display: none !important; }
 .fb .fbbox { height: auto; min-height: 64px; padding: 8px 11px; line-height: 1.45; resize: vertical; font-weight: 600; }
@@ -394,12 +393,35 @@ body.dark #editSheet { background: transparent; }
 .fbrepmain b { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 800 13.5px var(--ui); }
 .fbrepmain small, .fbrepstat small { display: block; color: var(--mute); font: 700 12px var(--ui); margin-top: 2px; }
 .fbrepstat { display: flex; flex-direction: column; align-items: flex-end; text-align: right; flex: none; }
-.fbstat { padding: 2px 10px; border-radius: 99px; font: 800 12px/18px var(--ui); font-style: normal; background: var(--soft); color: var(--ink); }
-.fbstat.s-todo { background: #DCE6FF; color: #24408E; }
-.fbstat.s-inprogress { background: #FFE9B8; color: #7A4B00; }
-.fbstat.s-inreview { background: #D6F2DC; color: #1F6B33; }
-.fbstat.s-done { background: #2F9E55; color: #fff; }
-.fbstat.s-notplanned, .fbstat.s-duplicate, .fbstat.s-gone { background: transparent; color: var(--mute); box-shadow: inset 0 0 0 1.5px var(--soft2); }
+/* 1.4.61 (the owner's wish): every status has its own colour, in light and dark themes alike. 1.4.62 (his pick): Done
+   is the only green. Received = a hollow sky-blue ring, Planned blue, Being worked on amber, Almost done violet, Done
+   solid green; Not planned grey, Already reported and Removed a grey ring. --st-bg / --st-fg / --st-ring paint the chip, --st-dot the dot in its menu. */
+.fbstat, .fbdot { --st-bg: transparent; --st-fg: var(--mute); --st-ring: var(--soft2); --st-dot: transparent; }
+:is(.fbstat, .fbdot).s-backlog { --st-fg: #0D6E8C; --st-ring: #4FB3D3; }
+:is(.fbstat, .fbdot).s-todo { --st-bg: #DCE6FF; --st-fg: #24408E; --st-ring: transparent; --st-dot: #4A6FD8; }
+:is(.fbstat, .fbdot).s-inprogress { --st-bg: #FFE2A8; --st-fg: #7A4B00; --st-ring: transparent; --st-dot: #E8A21E; }
+:is(.fbstat, .fbdot).s-inreview { --st-bg: #E6DEFF; --st-fg: #4B2E99; --st-ring: transparent; --st-dot: #8B6FE0; }
+:is(.fbstat, .fbdot).s-done { --st-bg: #2F9E55; --st-fg: #fff; --st-ring: transparent; --st-dot: #2F9E55; }
+:is(.fbstat, .fbdot).s-notplanned { --st-bg: var(--soft); --st-ring: transparent; --st-dot: var(--soft2); }
+body.dark :is(.fbstat, .fbdot).s-backlog { --st-fg: #9ADCF0; --st-ring: #4AA8C8; }
+body.dark :is(.fbstat, .fbdot).s-todo { --st-bg: rgba(110, 150, 255, .22); --st-fg: #B4C8FF; --st-dot: #7D9BFF; }
+body.dark :is(.fbstat, .fbdot).s-inprogress { --st-bg: rgba(255, 186, 60, .22); --st-fg: #FFD27A; --st-dot: #F2B33D; }
+body.dark :is(.fbstat, .fbdot).s-inreview { --st-bg: rgba(160, 130, 255, .25); --st-fg: #CDBEFF; --st-dot: #A58CFF; }
+body.dark :is(.fbstat, .fbdot).s-done { --st-bg: #3BAE63; --st-fg: #fff; --st-dot: #3BAE63; }
+.fbstat { padding: 2px 10px; border: 0; border-radius: 99px; font: 800 12px/18px var(--ui); font-style: normal;
+  background: var(--st-bg); color: var(--st-fg); box-shadow: inset 0 0 0 1.5px var(--st-ring); white-space: nowrap; }
+.fbstat.s-gone { text-decoration: line-through; }
+/* dev mode: the chip is a button; its menu sets the status in GitHub (list/feedback.js statusMenu) */
+button.fbstat { display: inline-flex; align-items: center; gap: 4px; padding-right: 7px; cursor: pointer; transition: filter .15s, transform .16s cubic-bezier(.23, 1, .32, 1); }
+button.fbstat::after { content: ''; width: 5px; height: 5px; margin: -3px 1px 0 1px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); opacity: .7; }
+button.fbstat:hover { filter: brightness(.95) saturate(1.1); }
+body.dark button.fbstat:hover { filter: brightness(1.15); }
+button.fbstat:active { transform: scale(.97); }
+button.fbstat:focus-visible { outline: 2px solid #E8C547; outline-offset: 1px; }
+button.fbstat.busy { opacity: .55; cursor: progress; }
+.fbdot { display: block; width: 11px; height: 11px; margin: auto; border-radius: 50%; background: var(--st-dot); box-shadow: inset 0 0 0 2px var(--st-ring); }
+.fbdot { --st-ring: var(--mute); } /* Already reported, Removed: a ring the menu shows in every theme */
+.fbdot.s-notplanned { --st-dot: var(--mute); box-shadow: none; }
 
 .fbrep { cursor: pointer; border-radius: 10px; margin: 0 -8px; padding-left: 8px; padding-right: 8px; }
 .fbrep:hover, .fbrep:focus-visible { background: var(--soft); outline: none; }
@@ -412,7 +434,25 @@ body.dark #editSheet { background: transparent; }
 .fbvpart h5 { margin: 0 0 4px; font: 800 13px var(--ui); color: var(--ink); }
 .fbvpart p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 600 13.5px/1.5 var(--ui); color: var(--ink); }
 .fbview .fbpics { padding-top: 10px; border-top: 1px solid var(--soft); }
-.fbview .fbpic img { height: 120px; max-width: 260px; }
+.fbview .fbpic img { height: 120px; max-width: 260px; cursor: zoom-in; }
+/* a report's picture, bigger (list/feedback.js "pictures, bigger"): below the title bar (it stays a drag area), under the
+   right-click menu (40) and the toast */
+.picview { position: fixed; inset: 44px 0 0; z-index: 39; display: flex; flex-direction: column; background: rgba(28,24,20,.86); animation: fadein .12s ease-out; }
+.picview[hidden] { display: none; }
+.pvstage { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 16px; }
+.pvstage.big { place-items: start; cursor: grab; } /* bigger than the window: drag to look around */
+.pvstage.moving { cursor: grabbing; }
+.pvstage img { display: block; max-width: none; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.45); background: #fff; }
+.pvstage.big img { margin: auto; }
+.pvbar { flex: none; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 12px 12px; color: #fff; }
+.pvb { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 34px; height: 34px; padding: 0 9px; border: 0; border-radius: 10px; background: rgba(255,255,255,.12); color: #fff; font: 800 12.5px var(--ui); cursor: pointer; }
+.pvb:hover { background: rgba(255,255,255,.22); }
+.pvb:disabled { opacity: .35; cursor: default; background: rgba(255,255,255,.12); }
+.pvb[hidden], .pvn[hidden], .pvsep[hidden] { display: none; }
+.pvz { min-width: 58px; font-variant-numeric: tabular-nums; }
+.pvn { min-width: 44px; text-align: center; font: 800 12.5px var(--ui); font-variant-numeric: tabular-nums; }
+body:has(.picview:not([hidden])) .toast { bottom: 64px; } /* above its buttons */
+.pvsep { width: 1px; height: 20px; margin: 0 6px; background: rgba(255,255,255,.25); }
 /* dev mode: All reports (list/feedback.js; only with a dev-secret.json) */
 .fbdevhead { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .fbdevhead h4 { flex: 1; margin: 0; display: flex; align-items: center; gap: 8px; }

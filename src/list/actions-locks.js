@@ -3,9 +3,9 @@
 // (src/list.js until 1.1.28; the parts load in order from list.html. How they share names: ai-context/splitting-code.md)
 (() => {
   const K = window.COSMO_LIST_KIT;
-  const { V, S, $, $$, COLORS, COLOR_NAMES, SWATCH, GCOLORS, GNAMES, ICON, navBack, h, plural, swatchStrip, load,
-    live, groupById, chainOf, notesInTree, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE, lockedOnes,
-    isShut, knownTags, render, modal, toast, openEditMany } = K;
+  const { V, S, $, $$, GCOLORS, GNAMES, ICON, navBack, h, plural, load,
+    groupById, chainOf, notesInTree, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE, lockedOnes,
+    isShut, knownTags, render, modal, toast } = K;
   // defined in a later part:
   const clearSearch = K.later('clearSearch');
   // ================================================================ actions (with confirmations)
@@ -230,23 +230,9 @@
     if ($('#viewNotes').classList.contains('gstuck')) $('#viewNotes').scrollTop = 0;
   }
   function closePanel() { $('#groupPanel').hidden = true; $('#btnGroupSettings').classList.remove('on'); }
-  // which paper colour / font the notes in the group share (shown as selected), given the "inside too" box
-  function panelScope(g) {
-    return $('#gInner').checked ? notesInTree(g.id) : live().filter((n) => n.groupId === g.id);
-  }
-  function shared(notes, key) {
-    const vals = new Set(notes.map((n) => n[key]));
-    return vals.size === 1 ? [...vals][0] : null;
-  }
+  // 1.4.70 (the owner's wish): the panel is only about the group's own card. Notes are changed together by picking them
+  // (Ctrl+click) and right-click → Note design (picking.js bulkMenu → openEditMany), a picked group counting for its notes.
   function paintPanel(g) {
-    const scope = panelScope(g);
-    const font = shared(scope, 'font');
-    const color = shared(scope, 'color');
-    $$('#gFont button').forEach((b) => b.classList.toggle('on', b.dataset.font === font));
-    $$('#gNoteColors .sw').forEach((b) => b.classList.toggle('on', b.dataset.color === color));
-    $('#gNotesCount').textContent = plural(scope.length, 'note');
-    $('#gNoteDesign').disabled = !scope.some((n) => !isShut('note', n));
-    $('#gMixed').textContent = scope.length && (!font || !color) ? 'Notes inside use different ' + [!color && 'colours', !font && 'fonts'].filter(Boolean).join(' and ') + '.' : '';
     $$('#gStyles button').forEach((b) => b.classList.toggle('on', b.dataset.style === (g.style || 'stack')));
     $('#gStyles').style.setProperty('--gc', GCOLORS[g.color] || GCOLORS.kraft);
     $$('#gColors .sw').forEach((b) => b.classList.toggle('on', b.dataset.gc === (g.color || 'kraft')));
@@ -257,21 +243,9 @@
     for (const [k, v] of Object.entries(GCOLORS)) {
       $('#gColors').append(h('button', { class: 'sw', 'data-gc': k, title: GNAMES[k], style: `background:${v}`, onclick: () => S.groups.update(V.openGroup, { color: k }) }));
     }
-    for (const c of COLORS) {
-      $('#gNoteColors').append(h('button', { class: 'sw', 'data-color': c, title: `Make every note ${COLOR_NAMES[c]}`, style: `background:${SWATCH[c]}`, onclick: () => massEdit({ color: c }) }));
-    }
-    swatchStrip($('#gNoteColors'));
   })();
-  async function massEdit(patch) {
-    const count = await S.groups.apply(V.openGroup, patch, $('#gInner').checked);
-    toast(count ? `Changed ${plural(count, 'note')}` : 'No notes to change');
-  }
   $$('#gStyles button').forEach((b) => b.addEventListener('click', () => S.groups.update(V.openGroup, { style: b.dataset.style })));
   $$('#gNameFont button').forEach((b) => b.addEventListener('click', () => S.groups.update(V.openGroup, { titleFont: b.dataset.font })));
-  $('#gInner').addEventListener('change', () => { const g = groupById(V.openGroup); if (g) paintPanel(g); });
-  $$('#gFont button').forEach((b) => b.addEventListener('click', () => massEdit({ font: b.dataset.font })));
-  // 1.4.15: the rest of the notes' design (see-through, effects…) in the same pop-up as for picked notes
-  $('#gNoteDesign').addEventListener('click', () => { const g = groupById(V.openGroup); if (g) openEditMany(panelScope(g).filter((n) => !isShut('note', n))); });
   $('#gLock').addEventListener('click', () => { const g = groupById(V.openGroup); if (g) (g.locked ? unlockGroup(g) : lockGroup(g)); });
   $('#gUngroup').addEventListener('click', () => { const g = groupById(V.openGroup); if (g) dissolveGroup(g); });
   $('#gTrash').addEventListener('click', () => { const g = groupById(V.openGroup); if (g) trashGroup(g); });

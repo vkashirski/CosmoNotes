@@ -6,6 +6,184 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.4.69 – 8 December 2026
+
+A rename from the top bar is a step of the note's Undo; the pencil no longer turns into an undo arrow (the owner: the arrow
+stayed too long, and the bottom bar already has Undo, which should be on after a rename).
+
+- **Why:** the arrow (1.4.26) was a second, separate undo that lived 8 s on a timer, outside the note's one Undo history,
+  so the bottom bar's Undo and Ctrl+Z didn't know a rename and stayed greyed out.
+- **How (`src/note/top-bar.js`):** `endRename` adds the rename as one of our own steps (`ownStep`, panels part: `undo` /
+  `redo` set the title through `#titleInput`, as a rename does). It takes its place among the text's steps, so typing after
+  a rename is undone first; Redo puts the new title back. The arrow, its timer (`UNDO_MS`, `stopUndo`), the `.undo` class,
+  its picture and CSS, and the "Undo rename" line in » are gone. Locking empties the rename steps (the title is a secret
+  field; `lockWatch`), as it does the drawing's undo list.
+- Tests: note-ui-bar.test.js (Undo on after a rename, Undo / Redo, in order with typing, Ctrl+Z, no step for Esc or the
+  same title, none kept through a lock).
+
+## 1.4.68 – 8 December 2026
+
+Pin over knows an app by its program, not its title (the owner: Teams still showed each chat as an app of its own after
+1.4.47, so a note couldn't be pinned over all of Teams).
+
+- **Why:** every app writes its title its own way. 1.4.47 split Teams' titles at " | ", but real Teams titles didn't
+  split (not seen here which characters they use), so any title rule is a guess about each app.
+- **How (`main/app-pin.js`):** PowerShell's `Get-Process` (main windows only: `MainWindowHandle`, `ProcessName`,
+  `Description`; no `Add-Type`, so Constrained Language Mode allows it) runs only when a window shows up that hasn't been
+  asked about (`learnPrograms`, `asked`), and its answer is kept per window (`programs`). Another window of a program
+  is known by how its main window's title ends (`tails`; `MainWindowTitle` comes with the answer, so this works while
+  that main window is minimised: VS Code stays one app). The title gives only the parts (`windowOf`): a title that
+  doesn't split is one part (Remote Desktop's "DevHealthRoster" is now a part of Remote Desktop Connection). Unknown
+  program (PowerShell failed, no main window seen): by title, as before (`parseTitle`).
+- **Rules:** `note.pinApps` rules get `exe` (lower case; store.js `cleanPinApps` keeps it; no " | " splitting with it).
+  A rule without one (saved before) still matches by title. `pin:apps` gives each app `exe` and `was` (how an old rule
+  named it), so the note's list (`src/note/pin-apps.js` `resolve`) shows an old rule under its app and saves it with the
+  app's `exe` at the next tick.
+- **Not confirmed on a real PC:** that PowerShell runs (Smart App Control, the work laptop's policy), its time, the
+  program names and descriptions Teams and others give.
+
+## 1.4.67 – 8 December 2026
+
+New reminder in the tray's right-click and the taskbar button's right-click (jump list), the owner's wish.
+
+- Tray: **New reminder** under New note (`main/tray.js`). Taskbar: a second task, `--new-reminder` (`NEW_REMINDER`),
+  handled at start and as a second start in `main.js`.
+- Both call `main/list-window.js` `newReminder`: shows the list, then sends `list:new-reminder` (after `did-finish-load`
+  when the list is still loading). The list (`list/events.js`) opens `openSoloSheet(null)` once its first `list:get` is in,
+  so the panel has the real settings.
+
+## 1.4.66 – 8 December 2026
+
+Note settings and Manage tags outside the note no longer twitch at every click (the owner saw it: open Note settings, then
++ Add for Manage tags; each click on either made the windows over the note jump).
+
+- **The cause:** every press sends `win:touch`, and `touchNote` moved the note up and then every visible window outside it,
+  one `moveTop` each (`liftBars`, 1.4.18), even when nothing needed to move. With two windows out, each click re-stacked
+  them all.
+- **Now** (main/note-window.js `touchNote`, ink-window.js `liftBar`, `familyFocused`): while the note or one of its windows
+  has the focus, only the window pressed comes up, and only when it isn't on top already (`win.barTop`, set by `liftBars`
+  and `liftBar`, cleared when a window is shown again in `placeInk`). One that takes the focus (`FOCUSABLE` in
+  ink-geometry.js: `menu`, `tags`) is never moved there: Windows raised it with the click. When another app is in front,
+  the full re-stack runs as before. A press in the note itself while it has the focus moves nothing.
+- Tests: windows.test.js (with the focus: the top one pressed moves nothing, another one only itself, a focused Note
+  settings nothing; without it, all in order).
+- Needs a check on Windows: clicking between Note settings and Manage tags outside the note.
+
+## 1.4.65 – 8 December 2026
+
+Note settings and the other pop-ups work on a rolled-up note, and dragging one back over its note shows where it will land
+(the owner's wish: a soft outline inside the note, the pop-up see-through).
+
+- **Rolled up:** `SHOWS_ROLLED` (main/ink-geometry.js) now holds the pop-ups too (`menu`, `fx`, `ck`, `tags`, besides
+  `more`); only the two toolbars hide while rolled up. `showInk(win, true)` decides that itself (`hidesRolled`,
+  ink-window.js): `setRolled` and the app-pin fade passed `!n.rolled`, which hid every window outside the note, the » menu
+  included. `openPop` on a rolled-up note calls the pop-up's `startOutside()` (ink-out.js): outside at once, where it was
+  outside last time, or else stuck to the note's bottom (`dock`, lined up with its right edge). Rolling up closes only the
+  pop-ups inside the note (`closePops(true)`); one outside stays open.
+- **Dropping:** `dropsIn(win, px, py)` (ink-geometry.js) is the one rule for "letting go puts it back inside": over the
+  note and the note not rolled up (nothing goes into a rolled-up note). `ink:drop` uses it.
+- **The hint:** `ink:drag` tells the note `ink:over` `{ bar, on }` when `dropsIn` changes (`tellOver`, ipc-ink.js; off again
+  on drop and hide); preload `ink.onOver`. The note shows `#dropHint` (note.html; an inset accent outline, 3 px inside the
+  edge, note-popups-find.css) and gives the dragged toolbar or pop-up `.drop-ghost` (50 % see-through); `dropHint`
+  (ink-out.js) clears both on drop, stop and comeBack. It works for the toolbars too (same drag).
+- Tests: toolbars.test.js (pop-ups shown on a rolled-up note, a toolbar hidden, no hint and no drop into a rolled-up note,
+  `ink:over` on / off / on drop); note-ui-bar.test.js (Note settings on a rolled-up note opens in its window, docked under
+  the note at its right edge; the outline and see-through follow `onOver`; one outside stays open when unrolling; one
+  inside closes when rolling up).
+- Needs a check on Windows: the windows outside a rolled-up note, and the hint while dragging.
+
+## 1.4.64 – 8 December 2026
+
+A report's pictures can be seen bigger and copied (the owner's wish), in Your reports and All reports.
+
+- `list.html` `#picView` (below the 44 px title bar, so the window still moves; z-index 39, under `#ctx` and the toast,
+  which moves up while it shows): `#pvStage` (`#pvImg`) and a bar: `#pvPrev` / `#pvN` / `#pvNext` (only with more than
+  one picture), `#pvOut` / `#pvFit` (the zoom in %, a click fits) / `#pvIn`, `#pvCopy`, `#pvX`. Styles: list-settings-fx.css.
+- `src/list/feedback.js` "pictures, bigger": a click on a picture in `#fbViewPics` opens it (`showPic`), fitted to the
+  window and never stretched (`pvFitNow`: at most 100 %). Bigger / Smaller (buttons, + / -, the wheel) zoom by 1.25×
+  around the mouse, from 10 % to 800 % (`pvZoom` keeps the point under the mouse); 0 or Fit goes back; a double-click
+  switches between fitted and 2× (at least 100 %). Bigger than the window: drag to look around (`.big`). Left / Right
+  go through the report's pictures. Esc, X, or a click beside the picture closes it; leaving the report or Settings too
+  (`pvAway`). While it shows its keys come first (a capture listener); the window's card shortcuts don't run.
+- Copy (`copyPic`): Copy, Ctrl+C (with no words selected) or right-click a picture → Copy picture: the data: picture is
+  drawn on a canvas and sent as a PNG to main's `clip:image` (as a note's Copy image); a GIF goes along, so a note it is
+  pasted into gets it moving. A picture's right-click menu also has Make bigger.
+- About → Feedback: one line for it.
+- Tests: list-ui-settings.test.js (an open dev report: the picture opens bigger, 100 % for a small one, Bigger / + /
+  Smaller / - / Fit, Copy and the toast, Esc, its right-click menu).
+
+## 1.4.63 – 8 December 2026
+
+Words to read can be selected and copied (the owner's wish): Settings (Feedback, a report, All reports, About…), the
+list's pop-ups and the Bin's line, a note's pop-up hints.
+
+- Cause: `body { user-select: none }` (list-base.css, note-base.css) made every word in a window unselectable, and only
+  a few spots had been let out one by one (the feature list, What's new, the data folder's path). Now one rule in
+  list-base.css lets out whole areas, `.setpane`, `.mbox:not(.rbox)`, `.bintip`, `.version`, and keeps what you press
+  inside them unselectable (buttons, folds' titles, segments, switches, pictures). The one-by-one `user-select: text`
+  lines are gone (`.fgroup li`, `.mbox .news …`, `code`). Tabs, cards, the sidebar and bars stay unselectable. The
+  reminders and tags sheets (`.rbox`) stay as they were. Note window: `.hint` (a pop-up's lines, the "are you sure?" text).
+- `src/list/events.js` "Picking words": a press that drags across words inside something you can click (a report in Your
+  reports / All reports, a setting's label) ends without the click, so it neither opens the report nor flips the switch.
+- Tests: list-ui-settings.test.js (a report's words, details and meta line select with the mouse; buttons, the sidebar
+  and tabs don't; a drag over a report's title in All reports selects it and doesn't open it).
+
+## 1.4.62 – 8 December 2026
+
+Report statuses: Done is the only green (the owner's pick, option A with a sky-blue Received).
+
+- `list-settings-fx.css` (`--st-*`, light and `body.dark`): Received is a hollow sky-blue ring (was green), Almost done
+  violet (was light green). Planned, Being worked on, Done and the greys are unchanged. The menu dots follow.
+- `src/news.js`: 1.4.61's colour line no longer names the old Received colour.
+
+## 1.4.61 – 7 December 2026
+
+Feedback (the owner's wishes): the settings search is always there; in dev mode a report's status is set from the app;
+every status has its own colour.
+
+- Settings search: the 1.4.47 rule that hid `.setsearch` while Feedback's choices were hidden (a form, a report, and
+  since 1.4.53 All reports too) is gone (`list-settings-fx.css`), so the search shows whatever Feedback shows.
+- Dev mode, setting a status: `main/feedback-dev.js` `setStatus` (`feedback:dev-status(n, state, of)`, list window only;
+  preload `feedback.devStatus`). It asks `GET /repos/{repo}/planning-statuses` once per run (`statusNames`: the app's
+  state → GitHub's status name by category, In review vs In progress by `IN_REVIEW`), then `PATCH /issues/{n}` with
+  `{ status: name }` (Duplicate: plus `duplicate_issue_id`, the GitHub id of the report it repeats; GitHub opens or
+  closes the issue to match). GitHub's answer replaces the issue in the cache. Errors: `write` (401 / 403: the token
+  needs Issues: write), `nostatus` (planning-statuses 404), `dupof`, `kept` (GitHub left the old status; its row comes
+  back), `repo`, `offline`, `failed`. The token still goes only to `api.github.com`.
+- `src/list/feedback.js`: in All reports and in an open dev report the status chip is a `<button>` (`statChip`); its
+  menu (`statusMenu`, the list's `#ctx`, a `.fbdot` per status, the current one disabled) calls `setStatus`. Already
+  reported asks for the report's number in a pop-up. While it sends the chip is `.busy`; then the list and the open
+  report show GitHub's answer; a failure says why in a toast (`DEV_STATUS_LINE`). The menu closes when Settings scrolls.
+  "Your reports" stays read only.
+- Status colours (`list-settings-fx.css`, `--st-bg` / `--st-fg` / `--st-ring` / `--st-dot`, light and `body.dark`):
+  Received a hollow green ring, Planned blue, Being worked on amber, Almost done light green, Done solid green, Not
+  planned grey, Already reported and Removed a grey ring (Removed struck through).
+- Tests: feedback.test.js (setting each status by GitHub's name, names asked once, Duplicate's id, refusals, kept,
+  no statuses), list-ui-settings.test.js (the menu in a report and in the list, Done closes it, Already reported asks),
+  list-ui-tabs.test.js (the search stays in a Feedback form).
+
+## 1.4.60 – 7 December 2026
+
+Feedback: each person can send up to 10 reports an hour (the owner's wish), instead of 5 a day.
+
+- `feedback-worker/worker.mjs`: the per-IP count is per clock hour (UTC): KV key `ip:<YYYY-MM-DDTHH>:<hash>`, kept 2
+  hours; the limit is `PER_IP_HOUR` (default 10, replaces `PER_IP_DAY`), and a refused report's `retryAfter` runs to the
+  next hour (`untilNextHour`), so Submit in the app counts down to it. The whole-day count (`PER_DAY`, 50) is unchanged.
+  `wrangler.toml` and the README's variables table say `PER_IP_HOUR = 10`.
+- `src/list/feedback.js`: the limit line says "That’s 10 reports this hour. Try again later." instead of "…today".
+- `src/about.js` FEATURES: "Send up to 10 reports an hour."
+- Takes effect only once the new `worker.mjs` is deployed to Cloudflare (Edit code → paste → Deploy), with the
+  `PER_IP_DAY` variable replaced by `PER_IP_HOUR` = `10` (or deleted: 10 is the default).
+- Tests: feedback.test.js (10 an hour by default, the 11th waits until the next hour, the next hour counts afresh).
+
+## 1.4.59 – 7 December 2026
+
+What's new only shows up by itself after an update (the owner's wish): Settings → About has no What's new row any more.
+
+- list.html: `#newsRow` / `#btnNews` gone (and `#newsRow[hidden]` in `list-cards.css`). list/settings-menus.js: `renderAbout`
+  no longer touches it; `showNews` needs a `from` (no `from`: nothing). `src/news.js`: `latest` gone (only About used it).
+- Tests: release.test.js (no row, no `latest`), list-ui-settings.test.js (About has no row).
+
 ## 1.4.58 – 6 December 2026
 
 Settings' switches say what turning them on does (the owner's wish): a switch's name starts with a verb.

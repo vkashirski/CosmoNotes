@@ -15,18 +15,25 @@
   // links, voice notes, tables, and the text's Cut / Copy / Paste / spelling / Add ▸ that main used to show as Windows'
   // menu) and a small note's » (top-bar.js). It opens in a see-through window of its own (barOut, kind 'more'), so it
   // shows whole on the smallest and on a rolled-up note; if that window can't open, inside the note. The keyboard stays in
-  // the note: ↑ ↓ pick a line, Enter does it, → / ← go into a sub-menu and back, Esc or any other key closes it; so do a
+  // the note: ↑ ↓ pick a line, Enter does it, → / ← open a sub-menu and close it, Esc or any other key closes it; so do a
   // click anywhere else (panels.js), the note losing the focus, and hideCtx().
+  // 1.4.71 (the owner's wish): a sub-menu (Add ▸) opens beside its line, to the right, or to the left when there is no room
+  // on the right (the screen's edge; inside the note, the note's), instead of taking the menu's place. #ctx holds one list
+  // (.cpane) per level, placed by `lay`; the first list never moves: the menu's window grows (and moves when a sub-menu
+  // opens on the left or higher up) in one step (barOut moveBy). A sub-menu opens on a click, → or Enter, or when the
+  // mouse rests on its line; resting on another line closes it.
   // showMenu(items, at, { owner }): items = [{ label, run, icon (an svg), checked (true / false: a line that can be
   // ticked), danger, disabled, sub: [items] } | '-'], at(w, h) = where its top-left goes (px from the note's top-left).
   // owner: the button that opened it (aria-expanded; a press on it doesn't close it, so it can close it itself).
   const ctx = $('#ctx');
   let ctxOut = null; // its window (menuOut)
   let ctxOwner = null;
-  let ctxStack = []; // the lists shown, a sub-menu's last
+  let panes = []; // the lists shown: [{ el, from (the line that opened it) }], a sub-menu's last
+  let rest = { line: null, timer: 0 }; // the line the mouse rests on (a sub-menu opens or closes after REST ms)
+  const REST = 220;
+  const GAP = 2; // px between a list and its sub-menu
   const TICK = '<svg class="mtick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   const MORE = '<svg class="msub" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
-  const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>';
   const ctxOpen = () => !ctx.hidden;
   // 1.4.21: its window is made once and kept (hidden while the menu is shut), so a right-click shows it at once. It is made
   // ahead of time too, so the first right-click is quick: only while the note doesn't have the focus (it opens in the
@@ -43,15 +50,21 @@
   function hideCtx() {
     if (ctx.hidden) return;
     ctx.hidden = true;
-    ctxStack = [];
+    clearTimeout(rest.timer);
+    rest = { line: null, timer: 0 };
+    panes = [];
     if (ctxOut) ctxOut.stop(); // back into the note; its window hides (kept for next time)
     if (ctxOwner) ctxOwner.setAttribute('aria-expanded', 'false');
     ctxOwner = null;
   }
-  function fillCtx(items, back = null) {
-    ctx.textContent = '';
-    const pics = !!back || items.some((it) => it && it.icon);
-    const line = (it, run) => {
+  // one list: its lines and separators
+  function makePane(items, depth) {
+    const pane = document.createElement('div');
+    pane.className = 'cpane';
+    pane.setAttribute('role', 'menu');
+    const pics = items.some((it) => it && it.icon);
+    for (const it of items) {
+      if (it === '-') { const s = document.createElement('div'); s.className = 'sep'; pane.appendChild(s); continue; }
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'mi' + (it.danger ? ' danger' : '');
@@ -65,39 +78,120 @@
       words.textContent = it.label;
       b.append(words);
       if (it.checked) b.insertAdjacentHTML('beforeend', TICK);
-      if (it.sub) b.insertAdjacentHTML('beforeend', MORE);
+      if (it.sub) { b.insertAdjacentHTML('beforeend', MORE); b.setAttribute('aria-haspopup', 'menu'); }
+      b.dataset.sub = it.sub ? '1' : '';
       b.addEventListener('mousedown', (ev) => ev.preventDefault()); // the note keeps its text selection
-      b.addEventListener('mousemove', () => hot(b));
-      b.addEventListener('click', run);
-      ctx.appendChild(b);
-      return b;
-    };
-    if (back) {
-      const b = line({ label: back }, () => { ctxStack.pop(); fillCtx(...ctxStack[ctxStack.length - 1]); });
-      b.classList.add('mback');
-      b.firstChild.replaceWith(document.createRange().createContextualFragment(BACK));
-      const s = document.createElement('div'); s.className = 'sep'; ctx.appendChild(s);
-    }
-    for (const it of items) {
-      if (it === '-') { const s = document.createElement('div'); s.className = 'sep'; ctx.appendChild(s); continue; }
-      const b = line(it, () => {
-        if (it.sub) { ctxStack.push([it.sub, it.label]); fillCtx(it.sub, it.label); return; }
+      b.addEventListener('mousemove', () => { hot(b); restOn(b, it, depth); });
+      b.addEventListener('click', () => {
+        if (it.sub) { openSub(b, it.sub, depth); return; }
         hideCtx();
         it.run();
       });
-      b.dataset.sub = it.sub ? '1' : '';
+      pane.appendChild(b);
     }
+    return pane;
   }
-  const lines = () => [...ctx.querySelectorAll('.mi:not(:disabled)')];
+  // the mouse rests on a line: after REST ms its sub-menu opens, or (another line) the sub-menu of this list closes
+  function restOn(b, it, depth) {
+    if (rest.line === b) return;
+    clearTimeout(rest.timer);
+    rest = { line: b, timer: setTimeout(() => {
+      if (ctx.hidden || !b.isConnected) return;
+      if (it.sub) openSub(b, it.sub, depth);
+      else if (panes.length > depth + 1) closeFrom(depth + 1);
+    }, REST) };
+  }
+  function openSub(b, items, depth) {
+    clearTimeout(rest.timer);
+    if (panes[depth + 1] && panes[depth + 1].from === b) return;
+    closeFrom(depth + 1, false);
+    const el = makePane(items, depth + 1);
+    panes.push({ el, from: b });
+    b.classList.add('open');
+    b.setAttribute('aria-expanded', 'true');
+    ctx.appendChild(el);
+    lay();
+  }
+  // close the lists from level i on
+  function closeFrom(i, again = true) {
+    if (i < 1 || panes.length <= i) return;
+    for (const p of panes.splice(i)) {
+      p.el.remove();
+      p.from.classList.remove('open');
+      p.from.setAttribute('aria-expanded', 'false');
+    }
+    if (again) lay();
+  }
+  // where each list goes, from the first one's top-left (px): a sub-menu beside its line, on the side it went before while
+  // it fits in `lim` (the room: px in this view, from where the first list is), else on the side with more room; never
+  // past the top or bottom. #ctx gets the size of them all, the lists their places in it; returns where the first list is
+  // in #ctx (it is left or above the others when a sub-menu opens on the left or higher up).
+  function arrange(lim) {
+    const pos = [{ x: 0, y: 0 }];
+    let side = 1;
+    for (let i = 1; i < panes.length; i++) {
+      const prev = pos[i - 1];
+      const pw = panes[i - 1].el.offsetWidth;
+      const w = panes[i].el.offsetWidth;
+      const h = panes[i].el.offsetHeight;
+      const roomR = lim.r - (prev.x + pw + GAP);
+      const roomL = prev.x - GAP - lim.l;
+      if (side > 0 ? roomR < w && roomL > roomR : roomL < w && roomR > roomL) side = -side;
+      const top = parseFloat(getComputedStyle(panes[i].el).paddingTop) || 0; // its first line lines up with the one that opened it
+      const y = prev.y + panes[i].from.offsetTop - top;
+      pos.push({ x: side > 0 ? prev.x + pw + GAP : prev.x - GAP - w, y: Math.max(lim.t, Math.min(y, lim.b - h)) });
+    }
+    const minX = Math.min(...pos.map((p) => p.x));
+    const minY = Math.min(...pos.map((p) => p.y));
+    let W = 0;
+    let H = 0;
+    panes.forEach((p, i) => {
+      const x = pos[i].x - minX;
+      const y = pos[i].y - minY;
+      p.el.style.left = `${x}px`;
+      p.el.style.top = `${y}px`;
+      W = Math.max(W, x + p.el.offsetWidth);
+      H = Math.max(H, y + p.el.offsetHeight);
+    });
+    ctx.style.width = `${W}px`;
+    ctx.style.height = `${H}px`;
+    return { x: -minX, y: -minY };
+  }
+  // after a sub-menu opened or closed: the lists placed again, the first one stays where it is on the screen
+  function lay() {
+    if (ctx.hidden || !panes.length) return;
+    const view = ctx.ownerDocument.defaultView || window;
+    const out = !!(ctxOut && ctxOut.isOut());
+    const box = ctx.getBoundingClientRect();
+    // (from its offsets: a list's pop-in animation moves and scales its box for a moment)
+    const first = { left: box.left + panes[0].el.offsetLeft, top: box.top + panes[0].el.offsetTop };
+    // the room, from the first list's top-left: the screen it is on (outside), or the note (inside)
+    const sc = view.screen;
+    const lim = out
+      ? { l: sc.availLeft - view.screenX, t: sc.availTop - view.screenY, r: sc.availLeft + sc.availWidth - view.screenX, b: sc.availTop + sc.availHeight - view.screenY }
+      : { l: 4, t: 4, r: innerWidth - 4, b: innerHeight - 4 };
+    for (const k of ['l', 'r']) lim[k] -= first.left;
+    for (const k of ['t', 'b']) lim[k] -= first.top;
+    const at = arrange(lim);
+    const dx = Math.round(first.left - at.x - box.left);
+    const dy = Math.round(first.top - at.y - box.top);
+    if (out) ctxOut.moveBy(dx, dy);
+    else { ctx.style.left = `${box.left + dx}px`; ctx.style.top = `${box.top + dy}px`; }
+  }
   function hot(b) { for (const x of ctx.querySelectorAll('.mi.hot')) x.classList.remove('hot'); if (b) b.classList.add('hot'); }
+  const paneOf = (b) => panes.findIndex((p) => p.el.contains(b));
+  const lines = (i) => [...panes[i].el.querySelectorAll('.mi:not(:disabled)')];
   function showMenu(items, at, { owner = null } = {}) {
     if (!items.some((it) => it !== '-')) return;
     hideCtx();
-    ctxStack = [[items, null]];
-    fillCtx(items);
+    ctx.textContent = '';
+    panes = [{ el: makePane(items, 0), from: null }];
+    ctx.appendChild(panes[0].el);
     ctx.hidden = false;
     ctx.style.left = '';
     ctx.style.top = '';
+    ctx.style.width = ''; // one list alone is in the flow (CSS .cpane:only-child): #ctx takes its size by itself
+    ctx.style.height = '';
     ctxOwner = owner;
     if (owner) owner.setAttribute('aria-expanded', 'true');
     if (menuOut() && ctxOut.showAt(at)) return;
@@ -107,17 +201,22 @@
   }
   // the right-click menus: at the mouse
   const showCtx = (x, y, items) => showMenu(items, () => ({ x, y }));
+  // the keys work in the list of the line they are on (none yet: the last list opened)
   document.addEventListener('keydown', (e) => {
     if (!ctxOpen()) return;
-    const all = lines();
-    const at = all.indexOf(ctx.querySelector('.mi.hot'));
+    const now = ctx.querySelector('.mi.hot');
+    const d = now ? Math.max(0, paneOf(now)) : panes.length - 1;
+    const all = lines(d);
+    const at = all.indexOf(now);
     const k = e.key;
     const n = all.length;
-    if (k === 'ArrowDown') hot(all[at < 0 ? 0 : (at + 1) % n]);
-    else if (k === 'ArrowUp') hot(all[at < 0 ? n - 1 : (at - 1 + n) % n]);
-    else if ((k === 'Enter' || k === ' ') && at >= 0) all[at].click();
-    else if (k === 'ArrowRight' && at >= 0 && all[at].dataset.sub) { all[at].click(); hot(lines()[1]); }
-    else if (k === 'ArrowLeft' && ctxStack.length > 1) ctx.querySelector('.mback').click();
+    const into = () => { all[at].click(); if (panes[d + 1]) hot(lines(d + 1)[0]); };
+    const move = (b) => { hot(b); if (panes[d + 1] && panes[d + 1].from !== b) closeFrom(d + 1); };
+    if (k === 'ArrowDown') move(all[at < 0 ? 0 : (at + 1) % n]);
+    else if (k === 'ArrowUp') move(all[at < 0 ? n - 1 : (at - 1 + n) % n]);
+    else if ((k === 'Enter' || k === ' ') && at >= 0) { if (all[at].dataset.sub) into(); else all[at].click(); }
+    else if (k === 'ArrowRight' && at >= 0 && all[at].dataset.sub) into();
+    else if (k === 'ArrowLeft' && d > 0) { const from = panes[d].from; closeFrom(d); hot(from); }
     else if (k === 'Escape') hideCtx();
     else { if (!['Shift', 'Control', 'Alt', 'Meta'].includes(k)) hideCtx(); return; } // anything else: the menu goes, the key works as usual
     e.preventDefault();

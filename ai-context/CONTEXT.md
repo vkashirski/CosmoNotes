@@ -1,6 +1,6 @@
 # CosmoNotes – context for AI assistants and developers
 
-**Last updated: 7 December 2026 · App version 1.4.60**
+**Last updated: 8 December 2026 · App version 1.4.71**
 
 `CLAUDE.md` comes first (rules, commands, the areas' rules, which topic file to open, the release checklist). This file
 is the map: what the app is and where each piece of code lives. Keep the "Last updated" line above current on every
@@ -46,7 +46,7 @@ main/              (grep a function name here; files only require() files below 
   list-visibility  hidden-in-list rules, unlockedForNow, pushLook
   note-window      openNoteWindow, createNote, duplicateNote, bringToFront, enforcePinned, touchNote
   list-window      showList, themes
-  tray             buildTray, start with Windows, pause effects, the taskbar button's New note (setJumpList, 1.4.54)
+  tray             buildTray, start with Windows, pause effects, the taskbar button's New note / New reminder (setJumpList, 1.4.54/1.4.67)
   recordings       voice recordings on disk while made, finished on close / lock / quit, recovered after a crash
   move-history     Undo / Redo of moves and pastes in the list
   evening · panic · closed-notes   evening colours' one clock · the panic button and its shortcut · "Reopen closed note"

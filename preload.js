@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld('sticky', {
     size: (s) => ipcRenderer.send('ink:size', s),
     drop: (p) => inv('ink:drop', p),
     hide: (bar) => ipcRenderer.send('ink:hide', bar), // bar: 'text' for the text toolbar (1.1.16)
+    onOver: (cb) => ipcRenderer.on('ink:over', (e, d) => cb(d)), // 1.4.65: { bar, on }: letting go now puts it back inside
   },
 
   // list window
@@ -102,6 +103,7 @@ contextBridge.exposeInMainWorld('sticky', {
     bringToFront: () => inv('list:bring-front'),
     onChanged: (cb) => ipcRenderer.on('notes:changed', () => cb()),
     onNav: (cb) => ipcRenderer.on('list:nav', (e, dir) => cb(dir)), // mouse back / forward buttons
+    onNewReminder: (cb) => ipcRenderer.on('list:new-reminder', () => cb()), // 1.4.67: the tray's / taskbar's New reminder
     onEvening: (cb) => ipcRenderer.on('list:evening', (e, p) => cb(p)), // 1.3.27: evening colours on the cards
     setLocked: (id, locked, pw) => inv('list:set-locked', id, !!locked, pw),
     favorite: (ids, on) => inv('list:favorite', ids, !!on),
@@ -130,7 +132,6 @@ contextBridge.exposeInMainWorld('sticky', {
     dissolve: (groupId) => inv('groups:dissolve', groupId),
     rename: (groupId, name) => inv('groups:rename', groupId, name),
     update: (groupId, patch) => inv('groups:update', groupId, patch),
-    apply: (groupId, patch, includeInner) => inv('groups:apply', groupId, patch, !!includeInner),
     moveUp: (id) => inv('groups:move-up', id),
     moveTo: (id, groupId) => inv('groups:move-to', id, groupId),
     trash: (groupId) => inv('groups:trash', groupId),
@@ -200,5 +201,6 @@ contextBridge.exposeInMainWorld('sticky', {
     report: (n) => inv('feedback:report', n), // one sent report, to look back at
     devList: (force) => inv('feedback:dev-list', force), // dev mode only (dev-secret.json): every issue in the feedback repo
     devIssue: (n) => inv('feedback:dev-issue', n), // one of them: its words and pictures
+    devStatus: (n, state, of) => inv('feedback:dev-status', n, state, of), // sets its status in GitHub (of: Duplicate's original)
   },
 });

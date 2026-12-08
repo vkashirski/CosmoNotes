@@ -1,14 +1,12 @@
 'use strict';
 const { app, ipcMain } = require('electron');
-const { checklistMarks, cardRuns, pictureWords, picturePlace, lineCount, FONTS, overrideCounts } = require('../store');
+const { checklistMarks, cardRuns, pictureWords, picturePlace, lineCount, overrideCounts } = require('../store');
 const { eveOnFor, evePhase } = require('./evening');
 const { shortcutError } = require('./panic');
-const { PAPER } = require('./constants');
-const { isLocked, viewOf } = require('./locks');
+const { isLocked } = require('./locks');
 const { lockInfo } = require('./settings');
 const crypt = require('./crypt');
 const { notifyList } = require('./list-notify');
-const { applyState } = require('./note-state');
 const { groupOpenInList, groupShut, hiddenInList, hideNewlyLocked, revealedNow, seenTags, unlockedForNow } = require('./list-visibility');
 const { showList } = require('./list-window');
 const { recorded, recordCopy, undoMove, redoMove, moveHistory } = require('./move-history');
@@ -221,24 +219,6 @@ function registerGroupIpc() {
     }
     if (count) notifyList();
     return count;
-  });
-  // change colour / font of every note in a group (and the groups inside it)
-  ipcMain.handle('groups:apply', (e, groupId, patch = {}, includeInner = true) => {
-    const clean = {};
-    if (PAPER[patch.color]) clean.color = patch.color;
-    if (FONTS.includes(patch.font)) clean.font = patch.font;
-    if (!Object.keys(clean).length || !S.store.groups.has(groupId) || groupShut(groupId)) return 0;
-    const notes = includeInner ? S.store.notesInTree(groupId) : S.store.all().filter((n) => n.groupId === groupId && !n.deletedAt);
-    for (const n of notes) {
-      S.store.update(n.id, clean);
-      const win = wins.get(n.id);
-      if (win && !win.isDestroyed()) {
-        applyState(win, n);
-        win.webContents.send('note:look', viewOf(n, win));
-      }
-    }
-    notifyList();
-    return notes.length;
   });
   ipcMain.handle('groups:trash', (e, groupId) => {
     const notes = S.store.notesInTree(groupId);

@@ -40,8 +40,7 @@ no loose `store` / `listWin` / `quitting` / `listUnlockedAll` is left.
     `list:restore`, `list:destroy`, `list:empty-bin`, `list:bring-front`, `list:set-locked`, `list:favorite`, `list:apply`,
     `list:edit` (the Edit sheet: title + colour; Edit design: also `opacity` and `fx`, neither an edit; `fxKeys` changes only those effect settings), `list:unlock-all` / `list:lock-all` (the Locked tab),
     `groups:make`, `groups:move-up`, `groups:move-to`, `groups:ungroup` (= move-up for a note),
-    `groups:make-from`, `groups:dissolve`, `groups:rename`, `groups:update` (name/style/color), `groups:apply` (mass edit
-    colour/font), `groups:trash`, `groups:set-locked`, `groups:reveal`, `groups:hide`, `settings:set`,
+    `groups:make-from`, `groups:dissolve`, `groups:rename`, `groups:update` (name/style/color), `groups:trash`, `groups:set-locked`, `groups:reveal`, `groups:hide`, `settings:set`,
     `backups:list`, `backups:now`, `backups:restore`, `backups:open-folder`, `data:open-folder`, `app:locale` (both windows: the PC's region format for a typed reminder date), `stt:status`, `stt:use`,
     `stt:download`, `stt:download-cancel`, `stt:remove`, `stt:test` (Settings → Voice to text), `update:status`,
     `update:check`, `update:install`, `update:cancel`, `update:open-page` (Settings → About, below),
@@ -308,10 +307,21 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   `raised(win)`, `win.moveTop()`, then `liftBars(win, kind)` (ink-window.js) moves its visible outside windows up in their
   `liftedAt` order (stamped when made and when touched), the touched one last. A note pinned over apps gets a peek while
   it doesn't have the focus. Nothing is saved, nothing takes the focus, so a hidden locked note may do it too.
+- **Only when it has to (1.4.66):** while the note or one of its outside windows has the focus (`familyFocused`), the note
+  is in front and its windows are over it in order, so `touchNote` only calls `liftBar(win, kind)`: the one pressed moves
+  up if it isn't `win.barTop` already, and not at all if it can take the focus (`FOCUSABLE`: Note settings, Manage tags,
+  the reminders panel; Windows raised it with the click). The full `moveTop` of the note and `liftBars` runs only when another app is in front.
+  Moving every window on every press made Note settings and Manage tags outside the note twitch at each click.
 - A new window outside a note: a kind in `BAR_FRAMES` / `BAR_KINDS` (ink-geometry.js); made with `barOut`, it touches by
   itself. The note's menu is one (`'more'`: » and every right-click menu, `showMenu`): placed with `showAt`, shown
   on a rolled-up note too (`SHOWS_ROLLED`). The text's right-click lines come from main by id (`note:ctx`, main/web.js);
   the one picked goes back (`note:ctx-act` → `runCtx`, only ids of the last menu): no native menu in a note window.
+  1.4.71: a sub-menu opens beside its line (`lay`); the first list stays put on the screen, so a sub-menu on the left or
+  higher up moves the window: `barOut` `moveBy(dx, dy)` sends its new place and size in one `ink.show` (not the size
+  first: the window grew from its old corner, then jumped). The reminders panel is one too (`'rem'`, 1.4.71).
+- **Make a pop-up's window before showing it (1.4.71):** a window opened (`window.open`) in the same step as a pop-up
+  goes from hidden to shown makes Chromium skip that step's ResizeObserver calls, so nothing that watches the pop-up's
+  size hears it open ("More" in Note settings and the reminders panel). `openPop` calls `out.warm()` first, then shows it.
 
 ## App pins
 
@@ -328,12 +338,19 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   come first. The first one left is the app in front. Nothing native (a `.node` module or koffi would be an unsigned DLL,
   and PowerShell's `Add-Type` is blocked in Constrained Language Mode, both Smart App Control trouble). Not confirmed on
   a real PC yet: the order, the cost. Another app's always-on-top window counts as in front.
-- **Titles only** (no program name): `parseTitle` takes the last part after " - " / " – " / " — " / " | " (1.4.47: Teams writes
-  "Chat | Ann Lee | Microsoft Teams", so Teams is one app with its chats as parts; store.js `cleanPinApps` turns an older
-  rule that was a whole Teams title into that app + chat) as the app and the one
-  before it as its workspace / file (VS Code: `file - folder - app`, Excel: `file - app`); a rule's part matches any part of
-  the title. Browsers (`BROWSERS`) get no parts. An app whose title doesn't end with its name (some games, JetBrains IDEs)
-  is listed under the wrong name; ticking it still works while that title stays.
+- **An app is its program (1.4.68), the title gives only its parts:** every app writes its title its own way (1.4.47's
+  " | " split for Teams failed on real titles), so the app is never worked out from the title when the program is known.
+  PowerShell `Get-Process` (main windows only: `MainWindowHandle` → `ProcessName`, `Description`; no `Add-Type`, so
+  Constrained Language Mode allows it; ~0.5 s) runs only when a window shows up that hasn't been asked about
+  (`learnPrograms`, `asked`); answers are kept per window (`programs`). A program's other windows are known by how its
+  main window's title ends (`tails`, from `MainWindowTitle` too: works while that window is minimised). `windowOf` cuts the title into parts without the app's name; a title that doesn't
+  split is one part. A rule with `exe` matches that program and a part anywhere in the title (or the whole title).
+  Unknown program (PowerShell failed or blocked, no main window seen yet): the window and the old rules (no `exe`) go by
+  `parseTitle` as before (the last part after " - " / " – " / " — " / " | " is the app; store.js `cleanPinApps` still
+  turns a pre-1.4.47 whole Teams title into app + chat). `pin:apps` gives each app `exe` and `was` (how an old rule
+  named it) so `src/note/pin-apps.js` `resolve` shows an old rule under its app and saves it with `exe` at the next
+  tick. Browsers (`BROWSERS`, `BROWSER_EXES`) get no parts. Tests never start PowerShell: tests/helpers/app.js answers
+  for it from `E.__programs`.
 - **The watch** is on only while an open note is pinned over apps (`sync`, called by `changed()` from `applyPatch`,
   `openNoteWindow` and a window's `closed`), and its clock (every `POLL_MS`, 0.5 s) ticks only while the focus is in
   another app (`focusMoved` on the app's `browser-window-focus` / `-blur`): reading the list made every note's drag
@@ -427,7 +444,7 @@ Setup and the relay's settings: `feedback-worker/README.md`.
   `vkashirski/CosmoNotesFeedback`), in the data folder (the installed app and `npm start` both use it), or in the app's
   folder when not packaged. It is in `.gitignore` and not in `build.files`: it never ships, never reaches GitHub. Read
   on every ask (no restart needed); no file = nothing goes online. Main sends the token only to `api.github.com` and
-  never to a window (only the list window may ask). Read only: every issue (100 a page, up to 10 pages, pull requests
+  never to a window (only the list window may ask). It reads every issue (100 a page, up to 10 pages, pull requests
   left out; asked again after 2 minutes or on Refresh; offline or refused, the last list stays with a line saying
   why), one issue's words split into the relay's `### ` parts and its `---` details line (`readBody`), its pictures
   from the repo's contents (only links into the same repo; once per run). Status = the relay's `statusOf`, copied
@@ -435,3 +452,11 @@ Setup and the relay's settings: `feedback-worker/README.md`.
   (`setSecretFiles`; `tests/helpers/app.js` gives it none, so the owner's real file is never read in a test) and server
   (`setApi`). The list shows it under "Your reports" (Open / All, Refresh); a click opens the same `#fbView`, with
   `#fbViewParts`, `#fbViewFoot` and "Open in GitHub".
+- **Dev mode sets statuses** (1.4.61, `setStatus`, `feedback:dev-status(n, state, of)`): the one thing it writes. The
+  status chip in All reports and in an open dev report is a button; its menu sends one of `CATEGORY_OF`'s states. Main
+  turns it into GitHub's status name (`statusNames`: `GET planning-statuses` once per run, by category, In review vs In
+  progress by `IN_REVIEW`; a 404 = the repo has no statuses: `nostatus`) and sends `PATCH /issues/{n}` with
+  `{ status }` only (GitHub opens or closes the issue to match); Duplicate also sends `duplicate_issue_id`, the GitHub
+  id of the report it repeats (the list asks for its number). GitHub's answer replaces the issue in the cache, and
+  the list shows it, also when GitHub kept the old status (`kept`). A 401 / 403 = `write`: the token needs Issues:
+  write; reading still works without it. "Your reports" never sets anything.

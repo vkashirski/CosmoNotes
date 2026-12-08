@@ -124,7 +124,7 @@ body.ct * { pointer-events: none !important; }
 body.ct #btnCt { pointer-events: auto !important; }
 body.ct #bar { -webkit-app-region: no-drag; }
 body.ct #bar > :not(#btnCt, #title) { opacity: .3; }
-body.ct #bar > #btnRename:not(.undo) { opacity: 0; } /* 1.4.26: no pencil while the mouse goes through */
+body.ct #bar > #btnRename { opacity: 0; } /* 1.4.26: no pencil while the mouse goes through */
 #title {
   flex: 0 1 auto; min-width: 0; /* 1.4.26: as wide as its words; .barfill takes the rest of the bar (a drag area too) */
   padding: 0 6px;
@@ -143,11 +143,9 @@ body:not(.has-title):not(.rolled) #title { flex: 0 0 0; padding: 0; }
 /* 1.4.26: rename from the bar (src/note/top-bar.js). 1.4.29: the pencil shows only while the mouse is over the bar. The bar is a
    drag area, so the page never sees the mouse there: main tells it (main/bar-hover.js) and the body gets `bar-hover` */
 #btnRename { width: 22px; opacity: 0; transition: opacity .15s, background .12s; }
-body.bar-hover #btnRename, #btnRename:focus-visible, #btnRename.undo { opacity: .72; }
+body.bar-hover #btnRename, #btnRename:focus-visible { opacity: .72; }
 #btnRename:hover { opacity: 1; }
 #btnRename svg { width: 14px; height: 14px; }
-#btnRename .i-undo, #btnRename.undo .i-pen { display: none; }
-#btnRename.undo .i-undo { display: block; }
 #titleEdit {
   -webkit-app-region: no-drag;
   flex: 1 1 auto; min-width: 60px; height: 24px; margin: 0 2px; padding: 0 6px;

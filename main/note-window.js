@@ -6,7 +6,7 @@ const { paperOf } = require('./evening');
 const { isLocked, viewOf } = require('./locks');
 const { fitBounds, visibleOnSomeDisplay } = require('./display');
 const { hardenContents } = require('./web');
-const { liftBars, watchInkBar } = require('./ink-window');
+const { familyFocused, liftBar, liftBars, watchInkBar } = require('./ink-window');
 const { notifyList } = require('./list-notify');
 const { applyState, raised, setRolled, titleOf } = require('./note-state');
 const { groupOpenInList, openForNow } = require('./list-visibility');
@@ -260,12 +260,17 @@ function bringToFront({ unroll = false } = {}) {
 // tells main when it is pressed (win:touch, main/ipc-notes.js), and main brings it up: the note, then its windows
 // outside it, the one touched (kind) on top (liftBars). Only the order changes: nothing is saved, and no window gets the
 // focus. A note pinned over apps comes up until another app comes in front (appPin.peek, as for Bring to front).
+// 1.4.66: while the note or one of its windows has the focus, only the window pressed comes up, and only if it has to.
 function touchNote(win, kind = null) {
   if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return;
   const n = S.store.get(win.noteId);
   if (!n) return;
   raised(win);
   if (appPin.appPinned(n) && !win.isFocused()) appPin.peek(win);
+  // 1.4.66: the note or one of its windows has the focus: it is in front already, and its windows outside it are over it
+  // in their order. Only the one pressed comes up, if it isn't on top yet (liftBar). Bringing everything up on every press
+  // made the windows outside it twitch.
+  if (familyFocused(win)) { liftBar(win, kind); return; }
   win.moveTop();
   liftBars(win, kind);
 }

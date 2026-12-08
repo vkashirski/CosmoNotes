@@ -7,8 +7,8 @@ const { WELCOME_HTML } = require('./main/constants');
 const { migrateOldData } = require('./main/migrate');
 const { spellLanguages } = require('./main/settings');
 const { bringToFront, createNote, enforcePinned, openNoteWindow, refitAll } = require('./main/note-window');
-const { showList } = require('./main/list-window');
-const { NEW_NOTE, buildTray, comeBack, setJumpList, syncLoginItem } = require('./main/tray');
+const { newReminder, showList } = require('./main/list-window');
+const { NEW_NOTE, NEW_REMINDER, buildTray, comeBack, setJumpList, syncLoginItem } = require('./main/tray');
 const { reopenPanicked, stopShortcut, syncShortcut } = require('./main/panic');
 const { startEveningClock } = require('./main/evening');
 const { registerIpc } = require('./main/ipc');
@@ -78,11 +78,13 @@ function start() {
 
   const atLogin = process.argv.includes('--startup');
   const newNote = process.argv.includes(NEW_NOTE); // 1.4.54: started by the taskbar's New note
+  const newRem = process.argv.includes(NEW_REMINDER); // 1.4.67: ... or its New reminder
   // 1.4.1: not a note one of its reminders hides until it goes off (main/reminders.js)
   const toOpen = S.store.all().filter((n) => n.open && !n.deletedAt && !REMIND.hiddenNow(n.reminders));
   for (const n of toOpen) openNoteWindow(n, { focus: false });
   const back = reopenPanicked(); // 1.3.27: notes the panic button closed before CosmoNotes quit
   if (newNote) createNote();
+  else if (newRem) newReminder();
   else if (!atLogin && toOpen.length === 0 && !back) showList();
   startReminders(); // 1.4.1: what went off while CosmoNotes was closed (main/reminders.js)
 
@@ -100,6 +102,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (e, argv = []) => {
     if (!S.store) return;
     if (argv.includes(NEW_NOTE)) { createNote(); return; } // 1.4.54: the taskbar's New note: just the note
+    if (argv.includes(NEW_REMINDER)) { newReminder(); return; } // 1.4.67: its New reminder: the list with a new one
     bringToFront();
     comeBack(); // the list, and (1.3.27) the notes the panic button closed
   });

@@ -23,7 +23,17 @@
   // (api.touch), which brings it and its note up, on top of the others; so does showing it (the newest opened is on top).
   // 1.4.21: keep = its window is made once and only hidden when it closes (the note's menu: a new window and its styles
   // for every right-click made the menu slow); warm() makes it ahead of time.
+  // 1.4.65: dragged back over the note, while letting go would put it back inside (main decides, with the same rule as the
+  // drop: ink:over), the note shows a soft outline just inside its edge (#dropHint) and the dragged one goes see-through
+  // (.drop-ghost). Both go when it's let go, dragged off the note, put away or the note is rolled up (nothing goes in then).
+  const outEls = {}; // kind → its toolbar or pop-up
+  function dropHint(kind, on) {
+    document.getElementById('dropHint').hidden = !on;
+    if (outEls[kind]) outEls[kind].classList.toggle('drop-ghost', on);
+  }
+  if (api.ink.onOver) api.ink.onOver((d) => { if (d && outEls[d.bar]) dropHint(d.bar, !!d.on); });
   function barOut({ el, kind, frame, title, key, mover, onEsc = null, keep = false }) {
+    outEls[kind] = el;
     const PAD = { l: 12, t: 8, r: 12, b: 14 }; // room around the toolbar in its window (for its shadow)
     const INSET = PAD; // where the visible toolbar starts in its window
     let w = null; // its window
@@ -118,6 +128,12 @@
         if (!open()) return;
         if (saved && moveOut()) showOut(saved);
       },
+      // 1.4.65: opened on a rolled-up note (no room inside): outside at once, where it was outside last time, or else stuck
+      // under the note, lined up with its right edge (main keeps it there when the note moves or unrolls)
+      startOutside() {
+        if (!moveOut()) return;
+        showOut(saved || ((bw) => ({ mode: 'dock', side: 'bottom', off: Math.round(innerWidth - bw) })));
+      },
       // 1.4.18: outside at once, its visible box's top-left at place(w, h) → { x, y } (px from the note's top-left);
       // false: its window can't open
       showAt(place) {
@@ -126,11 +142,18 @@
         showOut((bw, bh) => { const p = place(bw, bh); return { mode: 'free', dx: Math.round(p.x - INSET.l), dy: Math.round(p.y - INSET.t) }; });
         return true;
       },
+      // 1.4.71: already outside: its window moves by dx, dy (px) and takes its new size, in one step (the note's menu, when
+      // a sub-menu opens beside it: the window's size alone would follow a moment later, and it grew from its old corner)
+      moveBy(dx, dy) {
+        if (!isOut || !alive()) return;
+        api.ink.show({ mode: 'free', dx: Math.round(w.screenX - window.screenX + dx), dy: Math.round(w.screenY - window.screenY + dy), ...size() });
+      },
       // the toolbar closes: it goes back into the note (hidden), and its window closes (keep: is only hidden).
       // A kept window is hidden only once it has drawn itself empty: Windows shows a window's last picture when it comes
       // back, so the menu used to flicker (the old menu at its old size, nothing, then the new one). Opened again before
       // that (isOut), it stays.
       stop() {
+        dropHint(kind, false);
         if (isOut) {
           moveIn();
           if (keep && alive() && w.document.visibilityState === 'visible') hideDrawn();
@@ -151,6 +174,7 @@
       grab: (cx, cy) => ({ x: cx, y: cy }),
       dragTo(x, y, px, py) { api.ink.drag({ x, y, px, py, ...size() }); },
       async drop(px, py, grab) {
+        dropHint(kind, false);
         const r = await api.ink.drop({ bar: kind, px, py });
         if (r && r.inside) {
           // back on the note: inside it again, under the pointer
@@ -164,6 +188,7 @@
         } else if (r && r.state) remember(r.state);
       },
       comeBack() {
+        dropHint(kind, false);
         if (!isOut) return;
         moveIn();
         remember(null);
@@ -179,8 +204,9 @@
   const textMove = movable($('#textPop'), { key: 'textBarPos', out: textOut });
   // 1.1.16: the ⋯ menu (note settings) and the Effects pop-up: dragged by their grip, inside or out of the note.
   // The menu's window can take the keyboard (for its title field); Esc there closes it.
-  // 1.3.21: the Checklists pop-up too ('ck'; 1.4.26: Other settings); 1.4.30: Manage tags ('tags')
-  for (const [id, kind, frame, title] of [['#menu', 'menu', 'cosmoMenuBar', 'Note settings'], ['#fxPop', 'fx', 'cosmoFxBar', 'Effects'], ['#ckPop', 'ck', 'cosmoCkBar', 'Other settings'], ['#tagPop', 'tags', 'cosmoTagBar', 'Manage tags']]) {
+  // 1.3.21: the Checklists pop-up too ('ck'; 1.4.26: Other settings); 1.4.30: Manage tags ('tags'); 1.4.71: the reminders
+  // panel ('rem', the owner's wish)
+  for (const [id, kind, frame, title] of [['#menu', 'menu', 'cosmoMenuBar', 'Note settings'], ['#fxPop', 'fx', 'cosmoFxBar', 'Effects'], ['#ckPop', 'ck', 'cosmoCkBar', 'Other settings'], ['#tagPop', 'tags', 'cosmoTagBar', 'Manage tags'], ['#remPop', 'rem', 'cosmoRemBar', 'Reminders']]) {
     const el = $(id);
     const po = { out: null, move: null };
     po.out = barOut({ el, kind, frame, title, key: `${kind}PopOut`, mover: () => po.move, onEsc: () => closePop(id) });

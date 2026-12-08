@@ -15,10 +15,16 @@ const { S } = require('./state');
 // The ⋯ menu ('menu') and the Effects pop-up ('fx') can go outside too (1.1.16, same rules), and the Checklists pop-up ('ck', 1.3.21), and Manage tags ('tags', 1.4.30).
 // 1.4.18: a small note's » menu ('more', src/note/top-bar.js) is one too: it opens just under its button, never moves, and
 // shows on a rolled-up note as well (SHOWS_ROLLED: it is the top bar's own menu).
-const BAR_FRAMES = { cosmoInkBar: 'ink', cosmoTextBar: 'text', cosmoMenuBar: 'menu', cosmoFxBar: 'fx', cosmoCkBar: 'ck', cosmoTagBar: 'tags', cosmoMoreBar: 'more' };
-const BAR_KINDS = ['ink', 'text', 'menu', 'fx', 'ck', 'tags', 'more'];
-const BAR_TITLES = { ink: 'Drawing', text: 'Text', menu: 'Note settings', fx: 'Effects', ck: 'Checklists', tags: 'Manage tags', more: 'More buttons' };
-const SHOWS_ROLLED = new Set(['more']);
+// 1.4.65: the pop-ups (Note settings, Effects, Other settings, Manage tags) show on a rolled-up note too: one opened there
+// goes straight outside, under the note (src/note/ink-out.js below), and one already outside stays. Only the two toolbars
+// hide while it's rolled up. A rolled-up note has no room inside, so nothing dropped on it goes in (dropsIn).
+// 1.4.71: the reminders panel ('rem') too: a pop-up like Note settings (its time box and message need the keyboard)
+const BAR_FRAMES = { cosmoInkBar: 'ink', cosmoTextBar: 'text', cosmoMenuBar: 'menu', cosmoFxBar: 'fx', cosmoCkBar: 'ck', cosmoTagBar: 'tags', cosmoMoreBar: 'more', cosmoRemBar: 'rem' };
+const BAR_KINDS = ['ink', 'text', 'menu', 'fx', 'ck', 'tags', 'more', 'rem'];
+const BAR_TITLES = { ink: 'Drawing', text: 'Text', menu: 'Note settings', fx: 'Effects', ck: 'Checklists', tags: 'Manage tags', more: 'More buttons', rem: 'Reminders' };
+const SHOWS_ROLLED = new Set(['more', 'menu', 'fx', 'ck', 'tags', 'rem']);
+// the ones that can take the focus (their fields need the keyboard): Windows brings them up itself when they're clicked
+const FOCUSABLE = new Set(['menu', 'tags', 'rem']);
 const barKind = (k) => (BAR_KINDS.includes(k) ? k : 'ink');
 const INK_GAP = 4; // px between the note and a toolbar stuck to it
 const INK_SNAP = 12; // px: this close to a side, it sticks (1.1.20: was 40, it grabbed toolbars and menus from too far away)
@@ -29,7 +35,7 @@ function inkBarOptions(win, kind = 'ink') {
     width: 320, height: 200, show: false,
     frame: false, transparent: true, backgroundColor: '#00000000', hasShadow: false,
     resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
-    skipTaskbar: true, focusable: kind === 'menu' || kind === 'tags', // clicking it never takes the focus from the note (the menu: its title field needs the keyboard; 1.4.30: Manage tags its fields)
+    skipTaskbar: true, focusable: FOCUSABLE.has(kind), // clicking it never takes the focus from the note (the menu: its title field needs the keyboard; 1.4.30: Manage tags its fields)
     alwaysOnTop: !!(n && n.pinned),
     parent: win, // stays above its note, and goes with it when the note is minimised or closed
     title: BAR_TITLES[barKind(kind)],
@@ -91,6 +97,17 @@ function nearNote(win, st, dx, dy) {
   const vy = clampN(b.y + dy + st.inset.t, a.y, a.y + a.height - v.h);
   return { x: Math.round(vx - st.inset.l), y: Math.round(vy - st.inset.t) };
 }
+// 1.4.65: letting go at the pointer (px, py, screen) puts it back inside the note: over the note, and the note not rolled
+// up. The one rule for both the drop (ink:drop) and the hint shown while dragging (ink:drag → ink:over), so the hint shows
+// only when letting go really puts it back.
+function dropsIn(win, px, py) {
+  const n = S.store.get(win.noteId);
+  if (!n || n.rolled) return false;
+  const b = win.getBounds();
+  const x = Number(px);
+  const y = Number(py);
+  return x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
+}
 // while dragging: stick to a side when close to it
 function snapInk(win, p) {
   const st = { ...cleanInkSize(p) };
@@ -119,4 +136,4 @@ function snapInk(win, p) {
   if (cands.length) return { ...st, mode: 'dock', side: cands[0].side, off: Math.round(cands[0].off) };
   return { ...st, mode: 'free', x: Math.round(x), y: Math.round(y) };
 }
-module.exports = { BAR_FRAMES, BAR_KINDS, SHOWS_ROLLED, barKind, cleanInkSize, fromNote, inkBarOptions, inkSpot, nearNote, snapInk };
+module.exports = { BAR_FRAMES, BAR_KINDS, FOCUSABLE, SHOWS_ROLLED, barKind, cleanInkSize, dropsIn, fromNote, inkBarOptions, inkSpot, nearNote, snapInk };

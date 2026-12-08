@@ -67,4 +67,13 @@ function showList() {
   });
   S.listWin.loadFile(path.join(__dirname, '..', 'src', 'list.html'));
 }
-module.exports = { LIST_THEMES, paintListFrame, showList };
+// 1.4.67: the tray's and the taskbar's New reminder: the list, with a new reminder of its own open (list/events.js)
+function newReminder() {
+  showList();
+  const wc = S.listWin && !S.listWin.isDestroyed() ? S.listWin.webContents : null;
+  if (!wc) return;
+  const send = () => wc.send('list:new-reminder');
+  if (wc.isLoading && wc.isLoading()) wc.once('did-finish-load', send);
+  else send();
+}
+module.exports = { LIST_THEMES, newReminder, paintListFrame, showList };

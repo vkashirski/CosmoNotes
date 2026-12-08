@@ -213,7 +213,7 @@ if (mode === 'restart') process.argv.push('--startup');
     await call('groups:make', null, ids[3], gid); await call('groups:make', null, gid, gid); await call('groups:make', null, 'nope', ids[0]);
     if (gid2) await call('groups:make', null, gid2, gid);
     await call('groups:rename', null, gid, 'Folder A'); await call('groups:update', null, gid, { name: 'Folder B', style: 'folder', color: 'sky', evil: 1 });
-    await call('groups:make-from', null, [ids[4]], gid); await call('groups:apply', null, gid, { color: 'rose', font: 'round' }, true); await call('groups:apply', null, gid, { color: 'nope' }, false); await call('groups:apply', null, gid, { color: 'plum' }, false);
+    await call('groups:make-from', null, [ids[4]], gid);
     await call('groups:move-to', null, ids[3], null); await call('groups:move-to', null, ids[3], gid); await call('groups:move-up', null, ids[3]); await call('groups:ungroup', null, ids[0]); await call('groups:move-to', null, 'zzz', gid);
     const gm = await call('groups:make-from', null, [ids[0], ids[1], ids[2]], null); await call('groups:make-from', null, [], null); await call('groups:make-from', null, [gid], gid);
     await call('groups:set-locked', null, gm, true, undefined); await call('list:get', null);

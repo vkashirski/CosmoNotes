@@ -51,13 +51,11 @@ const app = require('./helpers/app');
   for (let i = 0; i < 20; i++) n = await H['note:update'](ev(w), { html: `<div>Typing ${i}</div>`, text: `Typing ${i}` });
   assert.equal(n.ink.s.length, 300, 'drawing kept');
   assert.deepEqual(n.ink.s[5].p.slice(0, 4), [0, 5, 1.2, 5.5], 'drawing unchanged');
-  // a group recolour keeps it too
+  // a recolour from the list keeps it too
   const other = await app.newNote();
-  const g = await H['groups:make'](null, id, other);
-  await H['groups:apply'](null, g, { color: 'blue' }, true);
+  await H['list:apply'](null, [id], { color: 'blue' });
   assert.equal((await app.card(id)).color, 'blue');
-  assert.equal((await H['note:get'](ev(w))).ink.s.length, 300, 'drawing kept after a group recolour');
-  await H['groups:dissolve'](null, g);
+  assert.equal((await H['note:get'](ev(w))).ink.s.length, 300, 'drawing kept after a recolour from the list');
   // dashed / dotted lines are kept (with where an erased piece's pattern carries on, 1.1.14); anything else is solid
   await H['note:update'](ev(w), { ink: { s: [
     { t: 'pen', c: '#E5484D', w: 4, l: 'a', d: 'dot', p: [1, 1, 20, 20] },

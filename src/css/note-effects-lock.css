@@ -141,6 +141,18 @@ body.maxed #btnMax .i-restore { display: block; }
   width: clamp(260px, 40vw, calc(100vw - 8px));
   max-height: calc(100vh - 42px);
 }
+/* 1.4.71: "More" at the bottom of Note settings while it has more below (panels.js moreBelow; like the reminders panel's).
+   It sits over the last rows (sticky, its height taken back by its margin), so nothing moves; outside the note it shows
+   whole, so it never shows there */
+.popmore { position: sticky; bottom: -10px; z-index: 2; display: flex; justify-content: flex-end; align-items: flex-end; height: 30px; margin: -30px -10px 0; padding: 0 8px 6px 0;
+  background: linear-gradient(transparent, var(--pop-bg) 85%); pointer-events: none; opacity: 0; transition: opacity 140ms ease; }
+.more-below > .popmore { opacity: 1; }
+.popmore button { display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 10px 0 7px; border: 0; border-radius: 999px; background: var(--pop-pick); color: var(--pop-pickfg);
+  font: 800 11.5px var(--ui); box-shadow: 0 2px 6px rgba(60,40,10,.22); cursor: pointer; }
+.more-below > .popmore button { pointer-events: auto; }
+.popmore svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+body.inkbar-out .popmore { display: none; }
+@media (prefers-reduced-motion: reduce) { .popmore { transition: none; } }
 /* 1.1.13: the paper corner curl never sits on top of the Add button: it hides at once when the bottom bar shows
    (also while a pop-up or the text toolbar keeps the bar visible), and only comes back after the bar has faded */
 .corner { transition: opacity .12s .2s; }
