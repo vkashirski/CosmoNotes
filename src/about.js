@@ -9,7 +9,7 @@
  * Keep each item short: one or two plain sentences.
  */
 window.COSMO_ABOUT = {
-  LAST_UPDATED: '2026-12-08',
+  LAST_UPDATED: '2026-12-10',
 
   FEATURES: [
     {
@@ -170,10 +170,11 @@ window.COSMO_ABOUT = {
         'Nine colour themes for this window, light and dark.',
         'Two layouts: tabs at the top, or a sidebar with your places, groups and tags. Pick one in Settings → General.',
         'In the sidebar, drop a card on a group to move it there. Click a tag to find its notes everywhere.',
-        'The sidebar shows groups inside groups. Double-click a group to open or close it.',
+        'The sidebar shows groups inside groups. Click a group to open it with them. Click it again to close.',
         'Drag the sidebar’s edge to make it wider or narrower. Double-click the edge to reset it.',
         'Drag places, groups and tags in the sidebar to put them in order. Or right-click: Move up, Move down.',
-        'Right-click a group in the sidebar to change its name and icon.',
+        'Right-click a group in the sidebar to change its name, icon and colour.',
+        'Right-click a note and pick Add to sidebar. It shows under Shortcuts. Click it to open the note.',
         'Settings in the sidebar: “Back to notes” at the bottom goes back. So does Esc.',
         'Right-click a note or group for quick actions.',
         'Right-click → Note design… changes a note’s title, title font, colour and effects right in the list.',
@@ -181,7 +182,9 @@ window.COSMO_ABOUT = {
         'Favourites: click the star on a card. The Favourites tab shows them all.',
         'Pin a group as a tab: right-click it → Pin as tab, or drag it onto the tabs.',
         'The pencil by the tabs edits them. Drag a tab to move it, add groups, hide Locked.',
-        'Right-click a tab → Edit title. Pick its name, its icon, or both. Groups have 40 icons.',
+        'Right-click the empty space by the tabs or in the sidebar to show or hide Locked.',
+        'Right-click a tab or group → Edit. Pick its name, icon and colour, and how strong the colour shows.',
+        'Groups have 40 icons. A tab can show its icon, its name, or both.',
         'Ctrl+click picks several cards. A bar then opens, stars, groups, locks or bins them at once.',
         'Group look in that bar changes the picked groups themselves: look, colour and name font.',
         'Move picked cards out of a group, or cut (Ctrl+X) or copy (Ctrl+C) them and paste in another group (Ctrl+V).',
@@ -201,9 +204,9 @@ window.COSMO_ABOUT = {
         'Inside a group, its bar with the back button stays at the top while you scroll.',
         'Four looks for a group (paper stack, folder, envelope, notebook) in 8 colours.',
         'Every group wears a label with its name and how many notes. The name can have its own font.',
-        'Name, lock or ungroup a group, or bin all its notes.',
+        'Name, lock or ungroup a group, or delete it. Its notes go to the Bin, and it says how many.',
         '“New note” inside an open group puts the note there.',
-        'Group settings change only the group’s card. Pick a group to change every note in it with Note design.',
+        'Edit → Card changes only the group’s card. Pick a group to change every note in it with Note design.',
         'New notes can get one colour, or a random one from several.',
       ],
     },

@@ -83,6 +83,7 @@
     tag: '<svg viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>', // 1.4.10: tags
     through: '<svg viewBox="0 0 24 24"><path d="M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z"/></svg>',
     x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    side: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M5.5 8.5h1M5.5 12h1"/></svg>', // 1.4.80: Add to sidebar
     warn: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
   };
 
@@ -356,6 +357,8 @@
     return out;
   }
   const pinnedTab = (gid) => tabsNow().some((t) => t.group === gid);
+  // 1.4.80: a note added to the sidebar (settings.sideNotes, list/events.js "the notes added to the sidebar")
+  const sideNoted = (id) => Array.isArray(V.state.settings.sideNotes) && V.state.settings.sideNotes.includes(id);
   // the tab being looked at: 'notes' | 'favs' | 'locks' | 'bin' | 'settings' | 'g:<group id>'
   const tabKey = () => (V.tab === 'notes' && V.tabRoot ? `g:${V.tabRoot}` : V.tab);
 
@@ -375,5 +378,5 @@
     sizeNow, themeNow, ICON, cardsTabNow, navBack, sel, h, when, full, plural, tilt, swatchStrip, load, live, noteById,
     groupById, childGroups, chainOf, subtreeIds, notesInTree, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE,
     isShut, noteShown, groupShown, lockedOnes, favourites, tagsOfNote, tagsOfGroup, finding, noteFits, groupFits, knownTags,
-    sortPrefs, sortItems, tabsNow, pinnedTab, tabKey });
+    sortPrefs, sortItems, tabsNow, pinnedTab, sideNoted, tabKey });
 })();

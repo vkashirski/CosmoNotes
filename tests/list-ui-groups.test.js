@@ -1,7 +1,8 @@
 'use strict';
 // Groups in the notes list, in a real browser (tests/helpers/list-ui.js): opening a group and its sub-groups, the crumbs and the
 // back button, a new note made inside the open group, renaming from the header, how a group card moves under the mouse,
-// the group settings panel (look, colour, name font, ungroup, bin; several notes through picking), drag & drop (note onto note, into a group, up a level; never a group inside itself),
+// Edit (1.4.73: Edit title and the group settings in one pop-up; the bar's button opens its Card page: look, colour, name
+// font, ungroup, delete; several notes through picking), the group menu (Edit…, no Open group / Select / Cut / Copy), drag & drop (note onto note, into a group, up a level; never a group inside itself),
 // the mouse's back / forward buttons, and a locked group asking for the password.
 const assert = require('assert');
 
@@ -81,10 +82,9 @@ const assert = require('assert');
     });
     assert.deepEqual(st, { scrolled: true, stuck: true, under: true, back: true }, 'scrolled down: the bar sticks under the search row, Back still clickable: ' + JSON.stringify(st));
     await ui.click('#btnGroupSettings');
-    assert.ok(await page.evaluate(() => document.getElementById('viewNotes').scrollTop === 0 && !document.getElementById('groupPanel').hidden), 'its settings open where they are: at the top');
+    assert.ok(await page.evaluate(() => { const p = document.getElementById('tePop'); const r = p.getBoundingClientRect(); return !p.hidden && r.top >= 0 && r.bottom <= innerHeight + 1; }), 'its Edit pop-up opens in sight, the bar still stuck');
     await ui.click('#btnGroupSettings');
-    await page.waitForTimeout(150);
-    assert.ok(!(await page.evaluate(() => document.getElementById('viewNotes').classList.contains('gstuck'))), 'at the top: not stuck');
+    assert.ok(await page.isHidden('#tePop'), 'the button closes it again');
     await page.setViewportSize(vp);
   }
   await ui.click(ui.groupKey(KITCHEN));
@@ -114,17 +114,19 @@ const assert = require('assert');
   await ui.type('#groupName', 'Home sweet home');
   assert.equal((await ui.get()).groups.find((g) => g.id === HOME).name, 'Home sweet home', 'the new name is saved');
 
-  // ---- the group settings panel
+  // ---- Edit at its Card page (1.4.73: the group settings panel is gone; the bar's button opens Edit there)
   await ui.click('#btnGroupSettings');
-  assert.ok(await ui.visible('#groupPanel'));
+  assert.ok(await ui.visible('#tePop'));
+  assert.ok(await ui.visible('#tePop .eppage[data-page="card"]') && await page.isHidden('#tePop .eppage[data-page="title"]'), 'at its Card page');
+  assert.ok(await page.$eval('#tePages [data-p="card"]', (b) => b.classList.contains('on')), 'Card shown as picked');
   await ui.click('#gStyles button[data-style="envelope"]');
-  await ui.click('#gColors [data-color="sky"], #gColors button >> nth=5');
+  await ui.click('#gColors button >> nth=5');
   let g = (await ui.get()).groups.find((x) => x.id === HOME);
   assert.equal(g.style, 'envelope', 'its look is saved');
   assert.notEqual(g.color, 'lilac', 'its colour is saved');
   // 1.4.70 (the owner's wish): the panel is only about the group's card; no part for the notes inside
-  assert.ok(await page.$eval('#groupPanel', (x) => !!x.querySelector('#gStyles') && !!x.querySelector('#gColors') && !!x.querySelector('#gNameFont')), 'look, colour and name font');
-  assert.equal(await ui.count('#groupPanel .gsec, #groupPanel .gsech, #gNoteColors, #gFont, #gInner, #gNoteDesign, #gNotesCount, #gMixed'), 0, 'no Notes inside part');
+  assert.ok(await page.$eval('#tePop', (x) => !!x.querySelector('#gStyles') && !!x.querySelector('#gColors') && !!x.querySelector('#gNameFont')), 'look, colour and name font');
+  assert.equal(await ui.count('#groupPanel, #tePop .gsec, #tePop .gsech, #gNoteColors, #gFont, #gInner, #gNoteDesign, #gNotesCount, #gMixed'), 0, 'no panel, no Notes inside part');
   assert.ok(!(await page.getAttribute('#btnGroupSettings', 'title')).includes('notes'), 'its button says nothing about the notes');
   // the name's own font (1.4.14): on the card's label and in the group's bar; one size for every font
   assert.equal(g.titleFont, 'hand', 'Handwritten until changed');
@@ -135,8 +137,14 @@ const assert = require('assert');
   assert.equal(await page.$eval('#groupName', (i) => i.dataset.font), 'medieval', 'the group’s bar uses it');
   await ui.click('#gNameFont button[data-font="round"]');
   assert.equal(await page.$eval('#groupName', (i) => getComputedStyle(i).fontSize), '20px', 'the same size in every font');
-  if (await ui.visible('#groupPanel')) await ui.key('Escape');
-  assert.ok(!(await ui.visible('#groupPanel')), 'Escape closes the panel');
+  assert.equal(await page.$eval('#gTrash', (b) => b.textContent.trim()), 'Delete group…', 'its Delete group button');
+  // its Title page: the name, icon and tab colour of the same group
+  await ui.click('#tePages [data-p="title"]');
+  assert.ok(await ui.visible('#teName') && await page.isHidden('#gStyles'), 'Title: the name and icon');
+  assert.equal(await page.inputValue('#teName'), 'Home sweet home', 'with the group’s name');
+  await ui.click('#tePages [data-p="card"]');
+  if (await ui.visible('#tePop')) await ui.key('Escape');
+  assert.ok(!(await ui.visible('#tePop')), 'Escape closes it');
   // several notes at once: pick them (Ctrl+click), right-click → Note design; a picked group counts for every note in it
   await ui.click(ui.noteKey(A), { ctrlKey: true }); await ui.click(ui.groupKey(KITCHEN), { ctrlKey: true });
   await ui.menu(ui.noteKey(A), 'Note design…');
@@ -191,9 +199,26 @@ const assert = require('assert');
   assert.ok(!(await ui.modalOpen()) && (await shown()).includes(F), 'the right one: the group opens');
   await ui.click('#btnBack');
 
-  // ---- ungroup and bin a group, both ask first
+  // ---- 1.4.73 (the owner's wishes): the group menu. Edit… (Edit title and Group settings in one), then Tags, favourites,
+  // its tab; no Open group, Select, Cut or Copy; Delete group at the bottom
+  await ui.rclick(ui.groupKey(HOME));
+  const gm = await ui.menuLabels();
+  assert.deepEqual(gm.slice(0, 4), ['Edit…', 'Tags…', 'Add to favourites', 'Pin as tab'], 'Edit…, Tags…, favourites, then its tab: ' + gm.join(' | '));
+  assert.ok(!gm.some((l) => /Open group|Select|Cut|Copy|Edit title|Group settings|Move its notes/.test(l)), 'none of the old lines');
+  assert.equal(gm[gm.length - 1], 'Delete group…', 'Delete group at the bottom');
+  await ui.key('Escape');
+  await ui.menu(ui.groupKey(HOME), 'Pin as tab');
+  await ui.rclick(ui.groupKey(HOME));
+  assert.deepEqual((await ui.menuLabels()).slice(2, 4), ['Add to favourites', 'Remove from tabs'], 'Remove from tabs under Add to favourites');
+  await ui.key('Escape');
+  await ui.H['settings:set']({}, { listTabs: [] });
+  await ui.menu(ui.groupKey(HOME), 'Edit…');
+  assert.ok(await ui.visible('#tePop .eppage[data-page="title"]'), 'Edit… opens at its Title page');
+  await ui.key('Escape');
+
+  // ---- ungroup and delete a group, both ask first
   await ui.menu(ui.groupKey(HOME), 'Ungroup…');
-  assert.ok(/Ungroup/.test(await ui.modalTitle()));
+  assert.equal(await ui.modalTitle(), 'Are you sure you want to ungroup “Home sweet home”?', 'Ungroup asks, with its name');
   await ui.modalCancel();
   assert.ok((await ui.get()).groups.some((x) => x.id === HOME), 'cancelled: still a group');
   await ui.menu(ui.groupKey(HOME), 'Ungroup…');
@@ -289,7 +314,7 @@ const assert = require('assert');
   for (const n of (await ui.get()).notes.filter((x) => x.deletedAt && x.title === 'Milk')) await ui.H['list:destroy']({}, n.id);
   await ui.settle();
   // a group can't be pasted inside itself; Escape forgets what was cut
-  await ui.menu(ui.groupKey(KITCHEN), 'Cut (Ctrl+X)');
+  await ui.click(ui.groupKey(KITCHEN), { ctrlKey: true }); await ui.key('Control+x'); // (1.4.73: a group's menu has no Cut)
   await ui.click(ui.groupKey(KITCHEN));
   await ui.key('Control+v');
   assert.ok(/inside itself/.test(await ui.text('#toast')), 'not inside itself');
@@ -306,8 +331,13 @@ const assert = require('assert');
   d = await ui.get();
   assert.ok(d.notes.find((n) => n.id === A).groupId === null && d.notes.find((n) => n.id === B).groupId === null, 'one Ctrl+Z: both back');
 
-  await ui.menu(ui.groupKey(KITCHEN), 'Move its notes to Bin…');
-  assert.ok(/Move all 2 notes in “Kitchen” to the Bin\?/.test(await ui.modalTitle()), 'it says how many notes');
+  await ui.menu(ui.groupKey(KITCHEN), 'Delete group…');
+  assert.equal(await ui.modalTitle(), 'Delete “Kitchen”?', 'Delete group asks, with its name');
+  assert.ok(/^2 notes will go to the Bin\./.test(await ui.text('#mText')), 'and says how many notes go to the Bin');
+  assert.equal(await ui.text('#mOk'), 'Delete group');
+  await ui.modalCancel();
+  assert.ok(!(await ui.get()).notes.find((n) => n.id === C).deletedAt, 'cancelled: nothing moved');
+  await ui.menu(ui.groupKey(KITCHEN), 'Delete group…');
   await ui.modalOk();
   d = await ui.get();
   assert.ok(d.notes.find((n) => n.id === C).deletedAt && d.notes.find((n) => n.id === made.id).deletedAt, 'its notes are in the Bin');

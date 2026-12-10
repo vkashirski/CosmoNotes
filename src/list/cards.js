@@ -14,7 +14,7 @@
     renderSettings = K.later('renderSettings'), hideCtx = K.later('hideCtx'), noteMenu = K.later('noteMenu'),
     groupMenu = K.later('groupMenu'), paintFxPause = K.later('paintFxPause'), trashNote = K.later('trashNote'),
     paintLockBar = K.later('paintLockBar'), openGroupView = K.later('openGroupView'),
-    closePanel = K.later('closePanel'), paintPanel = K.later('paintPanel'), newNote = K.later('newNote'),
+    paintEditPop = K.later('paintEditPop'), newNote = K.later('newNote'),
     clearSearch = K.later('clearSearch'), openRemindSheet = K.later('openRemindSheet'), paintTabs = K.later('paintTabs'),
     paintSide = K.later('paintSide'), openSoloSheet = K.later('openSoloSheet'), soloMenu = K.later('soloMenu');
   const R = window.COSMO_REMIND;
@@ -494,7 +494,7 @@
     const crumbs = $('#crumbs');
     crumbs.innerHTML = '';
     const crumb = (label, gid, current) => {
-      const el = h(current ? 'span' : 'button', { class: 'crumb' + (current ? ' cur' : ''), onclick: current ? null : () => { V.openGroup = gid; clearSearch(); closePanel(); render(true); } }, label);
+      const el = h(current ? 'span' : 'button', { class: 'crumb' + (current ? ' cur' : ''), onclick: current ? null : () => { V.openGroup = gid; clearSearch(); render(true); } }, label);
       if (!current) dropTarget(el, () => canMove(V.drag, gid), (d) => moveInto(d, gid), () => 'Move here');
       return el;
     };
@@ -513,7 +513,6 @@
     $('#gIcon').classList.toggle('own', !!own);
     $('#groupHead').style.setProperty('--gc', GCOLORS[g.color] || GCOLORS.kraft);
     $('#btnRelockGroup').hidden = !chain.some((c) => c.locked);
-    paintPanel(g);
   }
 
   // A background refresh (a note was edited, opened, closed…) keeps every card whose data didn't
@@ -643,7 +642,8 @@
     const g = V.tab === 'notes' && V.openGroup ? groupById(V.openGroup) : null;
     $('#groupHead').hidden = !g;
     $('#tip').textContent = '';
-    if (g) renderGroupHeader(g); else closePanel();
+    if (g) renderGroupHeader(g);
+    paintEditPop(); // 1.4.73: Edit (list/events.js) shows the group or tab as it is now, or closes when it is gone
 
     if (!liveNotes.length && !(V.remOnly && V.tab !== 'favs' && V.tab !== 'locks')) { // (1.4.55: the Reminders view has reminders of their own)
       els.push(emptyState('No notes yet', 'Your first sticky note is one click away.', true));

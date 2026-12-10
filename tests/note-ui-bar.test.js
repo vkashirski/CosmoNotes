@@ -450,24 +450,21 @@ const assert = require('assert');
 
   // ---- 1.4.71: Note settings shows "More" at its bottom while it has more below (like the reminders panel); a click goes
   // down; at the bottom, on a tall note, or outside the note it doesn't show
-  const moreOn = (pg) => pg.evaluate(() => { const m = document.querySelector('#menu'); const b = m.querySelector('.popmore'); return m.classList.contains('more-below') && Number(getComputedStyle(b).opacity) > 0.5; });
+  // waits until More is shown (or gone): it fades in .14 s, and a busy test runner can take far longer than a fixed sleep
+  const moreIs = (pg, on) => pg.waitForFunction((want) => { const m = document.querySelector('#menu'); const b = m.querySelector('.popmore'); return (m.classList.contains('more-below') && Number(getComputedStyle(b).opacity) > 0.5) === want; }, on, { timeout: 5000 }).then(() => true, () => false);
   page = await openNote({ html: '<p>x</p>' }, 360, 260, catchMain);
   await settle(page);
   await page.evaluate(() => document.querySelector('#btnMenu').click());
   await settle(page);
-  await page.waitForTimeout(200);
-  assert.ok(await moreOn(page), 'a small note: More shows');
+  assert.ok(await moreIs(page, true), 'a small note: More shows');
   const h0 = await page.evaluate(() => document.querySelector('#menu').scrollHeight);
   assert.equal(await page.evaluate(() => document.querySelector('#menu > .popmore') === document.querySelector('#menu').lastElementChild), true, 'it is the last thing in it');
   await page.evaluate(() => document.querySelector('#menu .popmore button').click());
-  await page.waitForTimeout(500);
-  assert.ok(await page.evaluate(() => document.querySelector('#menu').scrollTop > 0), 'a click on More goes down');
+  assert.ok(await page.waitForFunction(() => document.querySelector('#menu').scrollTop > 0, null, { timeout: 5000 }).then(() => true, () => false), 'a click on More goes down');
   await page.evaluate(() => { const m = document.querySelector('#menu'); m.scrollTop = m.scrollHeight; });
-  await page.waitForTimeout(250);
-  assert.ok(!(await moreOn(page)), 'at the bottom it goes');
+  assert.ok(await moreIs(page, false), 'at the bottom it goes');
   await page.setViewportSize({ width: 360, height: 900 });
-  await page.waitForTimeout(250);
-  assert.ok(!(await moreOn(page)), 'a tall note: nothing more below, no More');
+  assert.ok(await moreIs(page, false), 'a tall note: nothing more below, no More');
   assert.equal(await page.evaluate(() => document.querySelector('#menu').scrollHeight), (await page.evaluate(() => document.querySelector('#menu').clientHeight)), 'and it adds no room of its own');
   assert.ok(h0 > 0);
   await page.close();

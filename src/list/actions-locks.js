@@ -3,11 +3,11 @@
 // (src/list.js until 1.1.28; the parts load in order from list.html. How they share names: ai-context/splitting-code.md)
 (() => {
   const K = window.COSMO_LIST_KIT;
-  const { V, S, $, $$, GCOLORS, GNAMES, ICON, navBack, h, plural, load,
+  const { V, S, $, $$, ICON, navBack, h, plural, load,
     groupById, chainOf, notesInTree, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE, lockedOnes,
     isShut, knownTags, render, modal, toast } = K;
   // defined in a later part:
-  const clearSearch = K.later('clearSearch');
+  const clearSearch = K.later('clearSearch'), closeEditPop = K.later('closeEditPop');
   // ================================================================ actions (with confirmations)
   async function trashNote(n, skipAsk) {
     if (noteIsLocked(n)) { toast(LOCKED_NO_DELETE); return; }
@@ -55,29 +55,30 @@
   }
   async function dissolveGroup(g) {
     const ok = await modal({
-      title: `Ungroup “${g.name || 'Group'}”?`,
+      title: `Are you sure you want to ungroup “${g.name || 'Group'}”?`,
       text: 'Everything inside moves up one level. No notes are deleted.',
       okLabel: 'Ungroup',
       icon: ICON.ungroup,
     });
     if (!ok) return;
     if (V.openGroup && (V.openGroup === g.id || isInside(V.openGroup, g.id))) V.openGroup = g.parentId || null;
-    closePanel();
+    closeEditPop();
     await S.groups.dissolve(g.id);
     toast('Ungrouped');
   }
   async function trashGroup(g) {
     if (groupIsLocked(g)) { toast(LOCKED_NO_DELETE); return; }
+    // 1.4.73 (the owner's wish): "Delete group", and it says how many notes go to the Bin
     const count = notesInTree(g.id).length;
     const ok = await modal({
-      title: `Move all ${plural(count, 'note')} in “${g.name || 'Group'}” to the Bin?`,
-      text: 'They can be restored from the Bin, and go back into this group when you do.',
-      okLabel: 'Move to Bin',
+      title: `Delete “${g.name || 'Group'}”?`,
+      text: count ? `${plural(count, 'note')} will go to the Bin. You can restore them from there.` : 'It has no notes.',
+      okLabel: 'Delete group',
       danger: true,
     });
     if (!ok) return;
     if (V.openGroup && (V.openGroup === g.id || isInside(V.openGroup, g.id))) V.openGroup = g.parentId || null;
-    closePanel();
+    closeEditPop();
     const r = await S.groups.trash(g.id);
     toast(r && r.error === 'locked' ? LOCKED_NO_DELETE : 'Moved to the Bin');
   }
@@ -189,14 +190,14 @@
   async function relockGroup(g) {
     await S.list.relock(g.id);
     if (V.openGroup && (V.openGroup === g.id || isInside(V.openGroup, g.id))) V.openGroup = g.parentId || null;
-    closePanel();
+    closeEditPop();
     toast('Locked again 🔒');
   }
   async function lockGroup(g) {
     if (!(await ensurePassword())) return;
     await S.groups.setLocked(g.id, true);
     if (V.openGroup && (V.openGroup === g.id || isInside(V.openGroup, g.id))) V.openGroup = g.parentId || null;
-    closePanel();
+    closeEditPop();
     toast('Group locked 🔒');
   }
   async function unlockGroup(g) {
@@ -216,46 +217,21 @@
     V.tab = 'notes';
     V.lastTab = V.tabRoot ? `g:${V.tabRoot}` : 'notes';
     V.openGroup = g.id;
-    closePanel();
+    closeEditPop();
     V.query = '';
     $('#q').value = '';
     render(true);
     $('#viewNotes').scrollTop = 0;
   }
 
-  // ================================================================ group settings panel
-  function openPanel() {
-    $('#groupPanel').hidden = false; $('#btnGroupSettings').classList.add('on');
-    // 1.4.12: the panel opens under the group's bar where it is in the list, at the top: scroll there if the bar is stuck
-    if ($('#viewNotes').classList.contains('gstuck')) $('#viewNotes').scrollTop = 0;
-  }
-  function closePanel() { $('#groupPanel').hidden = true; $('#btnGroupSettings').classList.remove('on'); }
-  // 1.4.70 (the owner's wish): the panel is only about the group's own card. Notes are changed together by picking them
-  // (Ctrl+click) and right-click → Note design (picking.js bulkMenu → openEditMany), a picked group counting for its notes.
-  function paintPanel(g) {
-    $$('#gStyles button').forEach((b) => b.classList.toggle('on', b.dataset.style === (g.style || 'stack')));
-    $('#gStyles').style.setProperty('--gc', GCOLORS[g.color] || GCOLORS.kraft);
-    $$('#gColors .sw').forEach((b) => b.classList.toggle('on', b.dataset.gc === (g.color || 'kraft')));
-    $$('#gNameFont button').forEach((b) => b.classList.toggle('on', b.dataset.font === (g.titleFont || 'hand')));
-    $('#gLock').innerHTML = (g.locked ? ICON.unlock + 'Remove lock…' : ICON.lock + 'Lock group');
-  }
-  (function buildPanel() {
-    for (const [k, v] of Object.entries(GCOLORS)) {
-      $('#gColors').append(h('button', { class: 'sw', 'data-gc': k, title: GNAMES[k], style: `background:${v}`, onclick: () => S.groups.update(V.openGroup, { color: k }) }));
-    }
-  })();
-  $$('#gStyles button').forEach((b) => b.addEventListener('click', () => S.groups.update(V.openGroup, { style: b.dataset.style })));
-  $$('#gNameFont button').forEach((b) => b.addEventListener('click', () => S.groups.update(V.openGroup, { titleFont: b.dataset.font })));
-  $('#gLock').addEventListener('click', () => { const g = groupById(V.openGroup); if (g) (g.locked ? unlockGroup(g) : lockGroup(g)); });
-  $('#gUngroup').addEventListener('click', () => { const g = groupById(V.openGroup); if (g) dissolveGroup(g); });
-  $('#gTrash').addEventListener('click', () => { const g = groupById(V.openGroup); if (g) trashGroup(g); });
-  $('#btnGroupSettings').addEventListener('click', () => ($('#groupPanel').hidden ? openPanel() : closePanel()));
+  // ================================================================ the group's bar
+  // (1.4.73: its palette button opens Edit at Card, and the Group settings panel is gone: list/events.js openEditPop)
   $('#btnRelockGroup').addEventListener('click', async () => {
     const chain = chainOf(V.openGroup);
     const outer = [...chain].reverse().find((c) => c.locked);
     if (!outer) return;
     V.openGroup = outer.parentId || null;
-    closePanel();
+    closeEditPop();
     await S.groups.hide(outer.id);
     toast('Locked again 🔒');
   });
@@ -338,7 +314,7 @@
     if (V.tab !== 'notes') { V.tab = 'notes'; V.lastTab = 'notes'; }
     V.openGroup = target;
     clearSearch();
-    closePanel();
+    closeEditPop();
     V.navigating = true;
     try { render(true); } finally { V.navigating = false; }
     $('#viewNotes').scrollTop = 0;
@@ -601,7 +577,6 @@
 
   Object.assign(K, { showSection, trashNote, destroyNote, emptyBin, dissolveGroup, trashGroup, NEW_INPUTS, checkNew, savedLock,
     ensurePassword, paintLockBar, lockNote, unlockNote, lockGroup, unlockGroup, unlockNoteNow, relockNote, unlockGroupNow,
-    relockGroup, openGroupView, openPanel, closePanel,
-    paintPanel, showKeyIfNeeded, paintCrypt, clearSettingsSearch, openRemindSheet, closeRemindSheet, openTagSheet, closeTagSheet,
+    relockGroup, openGroupView, showKeyIfNeeded, paintCrypt, clearSettingsSearch, openRemindSheet, closeRemindSheet, openTagSheet, closeTagSheet,
     openSoloSheet, deleteSolo, lockSolo, unlockSolo });
 })();

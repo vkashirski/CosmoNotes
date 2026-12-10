@@ -5,6 +5,7 @@
 // that it knows every kind of formatting the editor keeps), pictureWords, picturePlace, lineCount, dropDeadSizes (1.3.18:
 // old sizes that showed nothing come off once, `sizes`). 1.3.27: a note's evening / panic choice and the settings for them,
 // cleaned on load; which settings a note has its own value of (overrideCounts) and the patch that puts Settings back (resetPatch).
+// 1.4.80: the notes added to the sidebar (settings.sideNotes), cleaned on load and when a note is deleted for good.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -29,6 +30,20 @@ assert.equal(a2.color, 'yellow', 'bad colour falls back');
 assert.deepEqual(a2.bounds, { x: 10, y: 20, width: 300, height: 280 });
 assert.ok(fs.existsSync(s.attachmentPathFromUrl(att)));
 assert.equal(s.attachmentPathFromUrl('stickyfile://att/../../etc/passwd'), null, 'no path tricks');
+
+// ---- 1.4.80: the notes added to the sidebar (settings.sideNotes): ones gone are dropped on load; deleted for good, off it
+s.settings.sideNotes = [b.id, 'gone', a.id, b.id]; s.saveSettings();
+s = new Store(dir);
+assert.deepEqual(s.settings.sideNotes, [b.id, a.id], 'sideNotes: notes that exist, each once, in their order');
+assert.deepEqual(store.cleanSideNotes(Array.from({ length: 150 }, (_, i) => `n${i}`)).length, store.SIDE_NOTES_MAX, 'at most SIDE_NOTES_MAX');
+const c = s.create({ html: 'x', text: 'x' });
+s.settings.sideNotes = [c.id, a.id]; s.saveSettings();
+s.trash(c.id);
+assert.deepEqual(s.settings.sideNotes, [c.id, a.id], 'in the Bin it stays in the list');
+s.destroy(c.id);
+assert.deepEqual(s.settings.sideNotes, [a.id], 'deleted for good: off the sidebar');
+assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).sideNotes, [a.id], 'on disk too');
+s.settings.sideNotes = []; s.saveSettings();
 
 // ---- a broken file: the previous version comes back from .bak
 fs.writeFileSync(path.join(dir, 'notes', a.id + '.json'), '{broken');

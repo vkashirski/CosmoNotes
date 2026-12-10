@@ -150,25 +150,86 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 .tabs > .tab, .tabs > button { flex: none; }
 .gtab .gtname { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab.ovf { display: none; }
+/* a hidden tab (Locked, settings.listTabs hidden): .tab's display: flex would otherwise keep it on the bar */
+.tab[hidden] { display: none; }
 /* 1.4.33: how a tab shows (settings.listTabs show): icon and name, the icon only (no count either: the name is in its
    tooltip), or the name only. A group with no icon has only its name */
 .tab > svg, .tab .ticon svg { flex: none; }
 .tab.t-icon { padding: 6px 10px; }
 .tab.t-icon .tlabel, .tab.t-icon .gtname, .tab.t-icon .count { display: none; }
 .tab.t-name > svg { display: none; }
-.iconpop { position: fixed; right: auto; width: 312px; z-index: 30; }
-.iconpop .pophead { margin: 6px 2px 8px; font: 800 12.5px var(--ui); color: var(--ink); }
-.iconpop .tinput { width: 100%; box-sizing: border-box; }
-.iconpop .tinput:disabled, .icongrid.off button, .iconpop .seg button:disabled { opacity: .45; cursor: default; }
+/* 1.4.73: Edit (list/events.js openEditPop): Edit title and the group settings in one pop-up. A head with the tab as it
+   will look, the pages (Title | Card), then the parts; it scrolls when the window is short */
+/* (.sortpop.editpop: .sortpop's own size comes later in this file) */
+.sortpop.editpop { position: fixed; right: auto; top: 0; width: 324px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; z-index: 30; padding: 8px 12px 12px; }
+.editpop::-webkit-scrollbar { width: 8px; }
+.editpop::-webkit-scrollbar-thumb { background: var(--soft2); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+.editpop [hidden] { display: none !important; }
+.ephead { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.ephead .pophead { flex: 1; min-width: 0; margin: 0 2px; font: 800 13px var(--ui); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.epx { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink3); cursor: pointer; }
+.epx:hover { background: var(--soft); color: var(--ink); }
+.epx svg { width: 13px; height: 13px; stroke-width: 2.4; }
+/* the tab as it will look: on a strip of the window's own colour, so its colour shows as it does in the bar */
+.epprev { display: flex; justify-content: center; padding: 12px 8px; margin: 0 0 10px; border-radius: 12px; background: radial-gradient(var(--dot) 1px, transparent 1.3px) 0 0 / 14px 14px, var(--bg); box-shadow: inset 0 0 0 1px var(--soft); }
+.tabprev { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 14px; border-radius: 999px; background: var(--card); color: var(--ink); font: 800 13px var(--ui); box-shadow: 0 1px 3px rgba(80,60,20,.15); transition: background .12s, color .12s; }
+.tabprev .epi { display: grid; place-items: center; }
+.tabprev .epi svg { width: 15px; height: 15px; }
+.tabprev .epn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eppages { margin: 0 0 4px; }
+.editpop h4 { margin: 12px 2px 6px; }
+.editpop .tinput { width: 100%; box-sizing: border-box; margin-top: 6px; }
+.editpop .tinput:disabled, .icongrid.off button, .editpop .seg button:disabled { opacity: .45; cursor: default; }
 .icongrid.off button:hover { background: transparent; color: var(--ink3); }
 .icongrid.off button.on, .icongrid.off button.on:hover { background: #FFE45C; color: #3B3226; }
 .icongrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
-.icongrid[hidden], .iconpop [hidden] { display: none; }
 .icongrid button { display: flex; align-items: center; justify-content: center; height: 32px; border: 0; border-radius: 9px; background: transparent; color: var(--ink3); cursor: pointer; }
 .icongrid button:hover { background: var(--soft); color: var(--ink); }
 .icongrid button.on { background: #FFE45C; color: #3B3226; }
 .icongrid button svg { width: 18px; height: 18px; }
 .icongrid .noicon { grid-column: span 3; font: 800 12px var(--ui); }
+/* the tab's colour: None, then the colours; the strength under them (src/tab-icons.js ALPHA: 10–65%), its track from faint to full */
+.tabcolors { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; justify-items: center; }
+.tcsw { box-sizing: border-box; width: 24px; height: 24px; padding: 0; border: 2px solid rgba(0,0,0,.08); border-radius: 50%; background: var(--sw); cursor: pointer; transition: transform .1s; display: grid; place-items: center; }
+.tcsw:hover { transform: scale(1.1); }
+.tcsw.on { outline: 2.5px solid var(--ink); outline-offset: 2px; }
+.tcsw.none { background: var(--soft); color: var(--ink3); }
+.tcsw.none svg { width: 12px; height: 12px; stroke-width: 2.4; }
+body.dark .tcsw { border-color: rgba(255,255,255,.2); }
+.tabcolors.off .tcsw { opacity: .45; cursor: default; transform: none; }
+.tabalpha { display: flex; align-items: center; gap: 10px; margin: 10px 2px 0; font: 800 12px var(--ui); color: var(--ink2); }
+.tabalpha output { flex: none; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.tabalpha.off { opacity: .45; }
+.tabalpha input { --sw: var(--soft2); flex: 1; min-width: 0; height: 18px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.tabalpha input:disabled { cursor: default; }
+.tabalpha input::-webkit-slider-runnable-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--sw) 20%, var(--card)), var(--sw)); box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.tabalpha input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -5px; border-radius: 50%; background: var(--card); border: 2px solid var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.tabalpha input:focus-visible { outline: none; }
+.tabalpha input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 25%, transparent); }
+.editpop .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; justify-items: center; }
+.editpop .swatches .sw { width: 26px; height: 26px; }
+.editpop .gpbtns { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 5px; margin-top: 14px; }
+.editpop .gpbtns .pill { gap: 4px; padding-left: 8px; padding-right: 8px; font-size: 12px; white-space: nowrap; }
+.gpbtns .pill:disabled { opacity: .45; cursor: default; }
+/* 1.4.73: a tab's colour (list/events.js tint), in the tab bar and the sidebar: --tc at --ta over the window; --tf: words
+   that read on that mix. The tab shown keeps its card and edge, with the colour over its card */
+.tab.tint, .sitem.tint { background: color-mix(in srgb, var(--tc) var(--ta), transparent); color: var(--tf); }
+/* hover: 13% more of the colour than at rest (1.4.77, the owner's wish), and a ring */
+.tab.tint:hover, .sitem.tint:hover { background: color-mix(in srgb, var(--tc) calc(var(--ta) + 13%), transparent); color: var(--tf); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tc) 60%, transparent); }
+.tab.tint.on, .sitem.tint.on, .tabprev.tint { background: color-mix(in srgb, var(--tc) var(--ta), var(--card)); color: var(--tf); box-shadow: 0 1px 3px rgba(80,60,20,.18), inset 0 0 0 1.5px color-mix(in srgb, var(--tc) 70%, transparent); }
+.sitem.tint .si, .sitem.tint .sn, .sitem.tint .schev, .sitem.tint.on .si { color: inherit; }
+/* 1.4.75 (the owner's pick of the sidebar options): a coloured row also has a thin edge of its colour; stronger on hover,
+   and the one shown keeps its own ring (above) */
+.sitem.tint:not(.on) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tc) 55%, transparent); }
+.sitem.tint:not(.on):hover { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tc) 70%, transparent); }
+/* 1.4.77 (the owner's wish: the row shown was hard to tell): 22% more of its colour, a full 2 px ring of it, bold words
+   (--tfo: dark or light for that stronger mix, list/events.js tint), and the bar on its left in its colour */
+.sitem.tint.on { background: color-mix(in srgb, var(--tc) calc(var(--ta) + 22%), var(--card)); color: var(--tfo, var(--tf)); box-shadow: 0 1px 4px rgba(80,60,20,.22), inset 0 0 0 2px var(--tc); }
+body.dark .sitem.tint.on { box-shadow: 0 1px 4px rgba(0,0,0,.45), inset 0 0 0 2px var(--tc); }
+.sitem.tint.on::before { background: var(--tc); }
+.sitem.tint .sn { opacity: .75; }
+.tab.tint .count { background: color-mix(in srgb, var(--tf) 14%, transparent); color: inherit; }
+.tab.tint.on .count { background: #FFE45C; color: #3B3226; }
 /* the group bar wears its group's icon (else its look's: list/cards.js renderGroupHeader) */
 .gicon.own svg { width: 22px; height: 22px; fill: none; stroke: var(--ink2); stroke-width: 1.8; }
 .tabplus, .tabmore, .tabedit {
@@ -337,16 +398,7 @@ body.dark { --searchShade: rgba(0,0,0,.7); }
 .iconbtn[hidden], .pill[hidden] { display: none; }
 .iconbtn .fill { fill: currentColor; stroke: none; }
 
-/* group settings panel */
-.gpanel {
-  margin: -4px 2px 12px; padding: 6px 14px 14px;
-  border-radius: 16px;
-  background: var(--card2);
-  box-shadow: 0 8px 24px rgba(60,40,10,.14), 0 1px 3px rgba(0,0,0,.08);
-  animation: drop .14s ease-out;
-}
-.gpanel[hidden] { display: none; }
-.gpanel h4 { margin: 10px 2px 7px; font: 800 10.5px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--mute); }
+/* the group card's looks (Edit, Card page: list.html #gStyles; the picked groups' Look pop-up copies them) */
 .styles { --gc: #D9B77E; display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
 .styles button {
   display: flex; flex-direction: column; align-items: center; gap: 3px;
@@ -529,7 +581,7 @@ body.sidebar > .view { grid-column: 2; grid-row: 2; }
 .sidelist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; margin: 0 -8px; padding: 0 8px 8px; overflow: hidden auto; }
 .sidelist::-webkit-scrollbar { width: 8px; }
 .sidelist::-webkit-scrollbar-thumb { background: var(--soft2); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
-.sgroup, .skids, .snode { position: relative; display: flex; flex-direction: column; gap: 1px; }
+.sgroup, .skids, .snode { position: relative; display: flex; flex-direction: column; gap: 3px; } /* 1.4.77: 3 px (the owner's wish), so coloured rows' edges don't touch */
 .shead { display: flex; align-items: center; justify-content: space-between; height: 22px; padding: 0 4px 0 10px; font: 800 10.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
 .sclear { width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--ink3); display: grid; place-items: center; cursor: pointer; }
 .sclear:hover { background: var(--soft2); color: var(--ink); }
@@ -541,31 +593,37 @@ body.sidebar > .view { grid-column: 2; grid-row: 2; }
   font: 700 13px var(--ui); text-align: left; cursor: pointer;
 }
 .sitem:hover { background: var(--soft); color: var(--ink); }
+/* 1.4.78 (the owner's wish): while a group is open, the other groups fade a quarter (list/events.js groupNode); full on hover */
+.sitem.sdim { opacity: .75; transition: opacity .12s; }
+.sitem.sdim:hover { opacity: 1; }
 /* 1.4.45 (the owner's wish): the place shown is a little clearer, in the window's own colours (no accent colour): a bit more
    of the ink in its card, a thin edge, and a short bar on its left */
 .sitem.on, .appside .setnav button.on {
-  background: color-mix(in oklab, var(--ink) 7%, var(--card)); color: var(--ink);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 10%, transparent), 0 1px 3px rgba(80,60,20,.14);
+  background: color-mix(in oklab, var(--ink) 11%, var(--card)); color: var(--ink); font-weight: 800;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 20%, transparent), 0 1px 3px rgba(80,60,20,.18);
 }
-body.dark .sitem.on, body.dark .appside .setnav button.on { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 12%, transparent), 0 1px 3px rgba(0,0,0,.4); }
+body.dark .sitem.on, body.dark .appside .setnav button.on { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--ink) 22%, transparent), 0 1px 3px rgba(0,0,0,.4); }
 .sitem.on::before, .appside .setnav button.on::before {
-  content: ""; position: absolute; left: -6px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px;
-  background: color-mix(in oklab, var(--ink) 45%, transparent);
+  content: ""; position: absolute; left: -6px; top: 6px; bottom: 6px; width: 4px; border-radius: 4px;
+  background: color-mix(in oklab, var(--ink) 70%, transparent);
 }
 .sitem .si { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 6px; color: var(--ink3); }
 .sitem.on .si { color: var(--ink); }
 .sitem .si svg { width: 16px; height: 16px; }
 .sitem .si[style] svg { width: 12px; height: 12px; } /* a tag with a colour: a small coloured square */
+/* 1.4.80: a note added to the sidebar (list/events.js noteRow): a small sheet of its paper colour, a dot while it is open */
+.sitem .spaper { display: block; width: 12px; height: 14px; border-radius: 2px 5px 2px 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.16); }
+body.dark .sitem .spaper { box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+.sitem .sopen { display: block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: currentColor; opacity: .5; }
 .sitem .sl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sitem .sn { flex: none; font: 800 11px var(--ui); color: var(--mute); }
 .sitem .sn svg { display: block; width: 13px; height: 13px; }
 /* 1.4.45: a group with groups inside opens like a folder: the arrow (in the row's left edge), its sub-groups under it, a
-   step further in (--d); a group without any keeps the arrow's room, so the icons stay in line */
-.sitem .schev { width: 12px; height: 20px; flex: none; margin: 0 -9px 0 -6px; display: grid; place-items: center; color: var(--mute); border-radius: 4px; }
+   step further in (--d); a group without any keeps the arrow's room, so the icons stay in line. 1.4.81: the arrow only
+   shows it (a click anywhere on the row opens or closes), so it is no button: no hover, the row's own cursor */
+.sitem .schev { width: 12px; height: 20px; flex: none; margin: 0 -9px 0 -6px; display: grid; place-items: center; color: var(--mute); pointer-events: none; }
 .sitem .schev svg { width: 11px; height: 11px; stroke-width: 2.6; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .sitem .schev.open svg { transform: rotate(90deg); }
-.sitem .schev.open, .sitem .schev.shut { cursor: pointer; }
-.sitem .schev.open:hover, .sitem .schev.shut:hover { color: var(--ink); background: var(--soft2); }
 /* moving a row (list/events.js): it follows the mouse above the others, which slide aside */
 .smoving > .snode, .smoving > .sitem { transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .smoving > .sdrag { z-index: 2; transition: none; }

@@ -234,8 +234,8 @@
 /* 1.4.42: turning Surprise on asks first (over the panel, nothing moves), then a short warning shows above the gift */
 .rmd .rm-ask { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 18px;
   background: color-mix(in oklab, var(--rm-bg) 72%, transparent); animation: rm-fade 140ms ease; }
-.rmd .rm-ask .card { width: 100%; padding: 16px; border-radius: 14px; background: var(--rm-card); box-shadow: 0 8px 28px rgba(40,25,5,.22); text-align: center; }
-.rmd .rm-ask .card svg { width: 28px; height: 28px; color: var(--rm-ink2); }
+.rmd .rm-ask .rm-askcard { width: 100%; color: var(--rm-ink); padding: 16px; border-radius: 14px; background: var(--rm-card); box-shadow: 0 8px 28px rgba(40,25,5,.22); text-align: center; }
+.rmd .rm-ask .rm-askcard svg { width: 28px; height: 28px; color: var(--rm-ink2); }
 .rmd .rm-ask b { display: block; margin: 6px 0 4px; font-size: 15px; }
 .rmd .rm-ask p { margin: 0 0 14px; color: var(--rm-ink2); font-weight: 600; font-size: 13px; line-height: 1.4; }
 .rmd .rm-ask .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -680,7 +680,7 @@
         const done = (yes) => { a.remove(); if (yes) { setSurprise(true); warn(); } gift.focus({ preventScroll: true }); };
         const yes = el('button', { type: 'button', class: 'yes', onclick: () => done(true) }, 'Yes');
         const a = el('div', { class: 'rm-ask', role: 'dialog', 'aria-label': 'Make it a surprise?' },
-          el('div', { class: 'card' }, el('span', { html: ICON.gift }), el('b', {}, 'Make it a surprise?'),
+          el('div', { class: 'rm-askcard' }, el('span', { html: ICON.gift }), el('b', {}, 'Make it a surprise?'),
             el('p', {}, 'No one sees it until it goes off, not even you. You can’t change or cancel it.'),
             el('div', { class: 'row' }, el('button', { type: 'button', class: 'no', onclick: () => done(false) }, 'No'), yes)));
         a.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } });

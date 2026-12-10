@@ -102,6 +102,7 @@ const DEFAULT_SETTINGS = {
   sideOrder: { places: [], groups: [], tags: [] },
   sideOpen: [], // 1.4.45: the groups opened like folders in the sidebar (their sub-groups show under them)
   sideWidth: null, // 1.4.45: the sidebar's width in px, dragged at its edge (SIDE_WIDTH: 20% narrower to 20% wider); null = 212
+  sideNotes: [], // 1.4.80: notes added to the sidebar (right-click a card → Add to sidebar), in their order there (SIDE_NOTES_MAX)
   madeGroup: false, // true once a group was ever made: the "drag to make a group" tip stops for good
   // 1.3.19: checklists in every note that hasn't chosen its own (note.checklist; Settings → Checklists)
   checkDrag: true, // drag a box to move its line (a click still ticks it)
@@ -160,7 +161,10 @@ function cleanListTabs(tabs, hasGroup = () => true) {
     if (typeof t.group === 'string' && t.group && !seen.has('g:' + t.group) && hasGroup(t.group)) { seen.add('g:' + t.group); out.push({ group: t.group, ...show }); }
     else if (LIST_TABS.includes(t.id) && !seen.has(t.id)) {
       seen.add(t.id);
-      out.push({ id: t.id, ...(HIDEABLE_TABS.includes(t.id) && t.hidden ? { hidden: true } : {}), ...show });
+      // 1.4.73: a built-in tab's colour (a group's is the group's own: tabColor / tabAlpha)
+      const color = TAB_ICONS.cleanColor(t.tabColor);
+      out.push({ id: t.id, ...(HIDEABLE_TABS.includes(t.id) && t.hidden ? { hidden: true } : {}), ...show,
+        ...(color ? { tabColor: color, tabAlpha: TAB_ICONS.cleanAlpha(t.tabAlpha) } : {}) });
     }
     if (out.length >= 60) break;
   }
@@ -180,6 +184,9 @@ function cleanSideOrder(o, hasGroup = () => true) {
   };
 }
 const cleanSideOpen = (a, hasGroup = () => true) => uniqueStrings(a, hasGroup, 5000);
+// 1.4.80: the notes added to the sidebar (settings.sideNotes), in their order there: notes that exist (hasNote), each once
+const SIDE_NOTES_MAX = 100;
+const cleanSideNotes = (a, hasNote = () => true) => uniqueStrings(a, hasNote, SIDE_NOTES_MAX);
 function cleanSideWidth(v) {
   const x = Number(v);
   return v === null || v === '' || !Number.isFinite(x) ? null : Math.round(Math.min(SIDE_WIDTH.max, Math.max(SIDE_WIDTH.min, x)));
@@ -385,6 +392,9 @@ function normalizeGroup(x) {
     favorite: !!x.favorite, // starred in the notes list (1.1.13)
     tags: TAGS.cleanAll(x.tags), // 1.4.10: its tags count for everything inside it (src/tags.js); not secret, like its name
     icon: TAB_ICONS.clean(x.icon), // 1.4.33: its icon (src/tab-icons.js) on its tab and its bar in the list; null = none
+    // 1.4.73: the colour of its tab and its sidebar row (src/tab-icons.js COLORS; null = none) and how strong (src/tab-icons.js ALPHA)
+    tabColor: TAB_ICONS.cleanColor(x.tabColor),
+    tabAlpha: TAB_ICONS.cleanAlpha(x.tabAlpha),
   };
 }
 
@@ -748,6 +758,7 @@ class Store {
     this.settings.sideOpen = cleanSideOpen(this.settings.sideOpen, (id) => this.groups.has(id));
     this.settings.sideWidth = cleanSideWidth(this.settings.sideWidth);
     this.load();
+    this.settings.sideNotes = cleanSideNotes(this.settings.sideNotes, (id) => this.notes.has(id)); // 1.4.80: notes gone are dropped
     this.loadSolos();
   }
 
@@ -915,6 +926,9 @@ class Store {
     for (const ext of ['', '.bak', '.tmp']) {
       try { fs.unlinkSync(this.fileOf(id) + ext); } catch { /* not there */ }
     }
+    // 1.4.80: gone for good, so off the sidebar too (in the Bin it only hides there, and comes back with Restore)
+    const side = this.settings.sideNotes;
+    if (Array.isArray(side) && side.includes(id)) { this.settings.sideNotes = side.filter((x) => x !== id); this.saveSettings(); }
     this.cleanupGroups();
     // Attachments still used by another note or a backup are kept.
     this.sweepAttachments(0);
@@ -1301,4 +1315,4 @@ function backupDayName(name) {
   return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-module.exports = { cleanListTabs, cleanSideOrder, cleanSideOpen, cleanSideWidth, SIDE_PLACES, SIDE_WIDTH, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };
+module.exports = { cleanListTabs, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, SIDE_NOTES_MAX, SIDE_PLACES, SIDE_WIDTH, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };

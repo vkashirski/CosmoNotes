@@ -6,6 +6,183 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.4.79 – 10 December 2026
+
+A tab's colour goes from 10% to 65% strong (was 20–80%; the owner's wish).
+
+- **`src/tab-icons.js` `ALPHA`:** `{ min: 0.1, max: 0.65 }` (40% at first, steps of 5% as before). `cleanAlpha` brings a
+  stronger one saved before (up to 80%) down to 65% the next time the group or `settings.listTabs` is read.
+- **One place for the range:** Edit's slider (`#teAlpha`) has no `min` / `max` in list.html any more: `list/events.js`
+  `buildEditPop` sets them from `ALPHA`, and its track's fill (`fillOf`) works from `ALPHA` too (it had 20 and 60 written in).
+- **What's new:** 1.4.73's line no longer gives the old range; this version's says the new one.
+- Tests: groups.test.js (at most 65%, an 80% from before becomes 65%), list-ui-tabs.test.js (the slider's ends, 60% kept,
+  main's cleaning at 10% / 65%).
+
+## 1.4.78 – 10 December 2026
+
+In the sidebar, a click on the group shown opens or closes it, and the other groups fade while a group is open (the
+owner's wishes).
+
+- **`list/events.js` `groupNode`:** a click on the row that is the place shown (`mark`), anywhere on it, opens or closes
+  its tree like the arrow (`setOpen`); it stays the place shown. A row that isn't shown opens its group as before. The
+  1.4.46 double-click stays, and on the group shown it adds nothing (its second click goes by the tree before the first).
+- **Fading:** while a group is the place shown, every other group row gets `.sdim` (`opacity: .75`, full on hover;
+  `list-base.css`); the shown one and the groups around it (`chainOf(mark)`, passed down as `path`) don't. Places and tags
+  never fade.
+- Test: list-ui-tabs.test.js (a click on the open group closes and opens it; which rows fade, at 75%).
+
+## 1.4.77 – 9 December 2026
+
+The sidebar row shown stands out more, coloured rows show more of their colour on hover, and 3 px between rows (the
+owner's wishes).
+
+- **The row shown (`src/css/list-base.css`):** a coloured one has 22% more of its colour over its card, a solid 2 px ring
+  of it, bold words and the bar on its left in its colour (`.sitem.tint.on`, `::before`); its words come from `--tfo`,
+  which `list/events.js` `tint` works out for that stronger mix (`--tf` stays for the rest). A plain one: 11% of the ink
+  in its card (was 7%), a 20% edge (dark 22%), bold words, and a 4 px bar at 70% (was 3 px at 45%). The Settings page's
+  menu shares that rule. The tab bar is unchanged.
+- **Hover:** a coloured tab or row shows 13% more of its colour than at rest (`calc(var(--ta) + 13%)` in `color-mix`),
+  with its ring as before.
+- **Gap:** `.sgroup, .skids, .snode` 2 px → 3 px.
+- Test: list-ui-tabs.test.js (the hover's colour is 13% stronger, `--tfo` set).
+
+## 1.4.76 – 9 December 2026
+
+One more pixel between the sidebar's rows (the owner's wish).
+
+- **`src/css/list-base.css`:** `.sgroup, .skids, .snode` gap 1 px → 2 px, so two coloured rows' edges (1.4.75) don't
+  touch. Dragging rows reads their places live (`offsetTop`), so it needs nothing else.
+
+## 1.4.75 – 9 December 2026
+
+A coloured row in the sidebar has a thin edge of its colour (the owner's pick of the six sidebar looks).
+
+- **`src/css/list-base.css`:** `.sitem.tint:not(.on)` gets an inset 1 px ring of its colour at 55%, 1.5 px at 70% on
+  hover; the row shown keeps its own 1.5 px ring at 70% and its card. The fill (the colour at its strength) is unchanged,
+  and the tab bar's tabs too.
+- Test: list-ui-tabs.test.js (a coloured sidebar row has its ring).
+
+## 1.4.74 – 9 December 2026
+
+Edit no longer jumps sideways when its pages switch.
+
+- **The cause:** switching Title / Card placed the pop-up again (`placeEditPop` from the pages' click, reusing the element
+  it opened by). A change on the Card page had already re-drawn the sidebar (`render` → `paintSide`), so that row was a
+  disconnected element and the placement fell back to the mouse: about 30 px left of the row's edge.
+- **The fix (`list/events.js`):** `placeEditPop` runs once, when it opens, and keeps no element. A page switch calls
+  `keepEditPopInView`: the pop-up keeps its place and scrolls inside when the page is taller than the room under it; only
+  with less than 260 px under it does it move up, never sideways.
+- Test: list-ui-tabs.test.js (sidebar: Edit → Card → a look → Title, its place unchanged).
+
+## 1.4.73 – 9 December 2026
+
+Groups and tabs (the owner's wishes): a colour for any tab or group in both layouts, Edit title and Group settings in one
+Edit pop-up, a shorter group menu, Delete group, and Locked shown / hidden from the empty space of the bar or the sidebar.
+
+- **A tab's colour (`src/tab-icons.js` `COLORS`, `ALPHA`, `cleanColor`, `cleanAlpha`):** 9 colours and how strong they
+  show, 20–80% in steps of 5 (40% at first). A group's own lives on the group (`tabColor`, `tabAlpha`: store.js
+  `normalizeGroup`, main `groups:update` takes both, a shut group stays as it is); a built-in tab's (Favourites, Locked,
+  Bin) in its `settings.listTabs` entry (store.js `cleanListTabs` keeps it only with a known colour). The list paints it
+  the same way in the tab bar and the sidebar (`list/events.js` `tintOf` / `tint`): the colour at its strength over the
+  window (`color-mix`, CSS `.tab.tint`, `.sitem.tint` in `list-base.css`), and dark or light words, worked out from the
+  mix with the theme's own background. The tab shown keeps its card under the colour, with a ring of it.
+- **Edit (`list/events.js` "Edit", list.html `#tePop`):** 1.4.35's Edit title (`#iconPop`) and the Group settings panel
+  (`#groupPanel`, actions-locks.js `openPanel` / `closePanel` / `paintPanel`) are one pop-up with two pages. Title: the
+  name, the icons, the tab colour and its strength (a slider whose track runs from faint to full), how its tab shows; Card
+  (a group that can be changed): look, colour, name font, Lock / Ungroup / Delete group. Its head shows the tab as it will
+  look. A menu opens it at Title (`openGroupEdit`, the tab menu, the sidebar's Favourites / Locked / Bin rows); the group
+  bar's palette button at Card, by the button (the bar stays stuck). It scrolls in a short window, follows every render
+  (`paintEditPop` from cards.js `render`: closes when its group or tab is gone), and its static parts are made the first
+  time it opens. The ids `#gStyles`, `#gColors`, `#gNameFont` (picking.js copies them, cards.js reads a look's svg) moved
+  into it unchanged.
+- **The group menu (`list/settings-menus.js` `groupMenu`):** Edit…, Tags…, favourites, then Pin as tab / Remove from
+  tabs; no Open group (a click opens it), Select (Ctrl+click), Cut or Copy (Ctrl+X / Ctrl+C on picked cards still work;
+  Paste into this group stays). A hidden group's menu: only its lock. "Move its notes to Bin…" is "Delete group…".
+- **The questions (`list/actions-locks.js`):** Ungroup: "Are you sure you want to ungroup “name”?". Delete group:
+  "Delete “name”?", "N notes will go to the Bin. You can restore them from there.", OK = Delete group. What they do is
+  unchanged (`groups:dissolve`, `groups:trash`).
+- **Locked from the empty space:** a right-click on the tab bar's empty space shows Show / Hide Locked tab and Edit tabs;
+  on the sidebar's, Show / Hide Locked tab; Locked's own menu (tab or row) hides it (`locksLine`, `setLocksHidden`, shared
+  with the edit mode's eye, which used to drop the tab's other settings when it toggled).
+- **Root cause of Locked not hiding in the tab bar:** `.tab` sets `display: flex`, which beats the `hidden` attribute, so
+  `paintTabs`' `el.hidden` never took the tab off the bar (the test only read the attribute). `.tab[hidden] { display:
+  none; }` fixes it at the source.
+- Tests: list-ui-tabs.test.js (colours on a group's and the Bin's tab, the strength, the preview, main's cleaning, the
+  sidebar row's colour, Locked from the empty space and its own menu, gone from the bar for real), list-ui-groups.test.js
+  (Edit at Card from the bar's button, its Title page, the new group menu, both questions), groups.test.js (main keeps and
+  cleans `tabColor` / `tabAlpha`, a hidden group's stays), list-ui-locks-bin.test.js (a hidden group's menu: only its lock).
+
+## 1.4.72 – 9 December 2026
+
+The title of the "Make it a surprise?" question was almost unreadable on dark themes.
+
+- **Cause (`src/remind-ui.js`):** the question's box used the class `card`, the same name as a list note card
+  (`list-cards.css` `.card`: yellow paper, `color: var(--cink)`). In the list window it took that dark note ink, and the
+  `b` title had no colour of its own. The box is now `.rm-askcard` with `color: var(--rm-ink)`, so every theme and paper
+  uses its own pop-up text colour. No other `.rmd` element uses the class `card`.
+
+## 1.4.71 – 8 December 2026
+
+A note's menu opens Add ▸ beside itself, Note settings shows "More" while it has more below, and the reminders panel moves
+like the other pop-ups (the owner's three wishes).
+
+- **Sub-menus beside the menu (`src/note/menus-voice-ink.js` "right-click menus"):** a line with › used to fill the whole
+  menu with its lines and a Back line. Now `#ctx` is only the box of one list per level (`.cpane`); a sub-menu opens
+  beside the line that opened it (its first line level with it), to the right, or to the left when the screen (outside
+  the note) or the note (inside) has no room on the right; never past the top or bottom. The first list never moves:
+  `lay` works out every list's place from it, and `barOut`'s new `moveBy` (ink-out.js) moves and sizes the menu's window
+  in one `ink.show`, so it neither grows from its old corner nor jumps when the sub-menu opens on the left. It opens on a
+  click, → or Enter, or when the mouse rests on its line 220 ms; resting on another line of that list closes it; ← closes
+  it and goes back to its line, ↑ ↓ work in the list the line is on. The line keeps a light background (`.open`) while
+  its sub-menu shows. The Back line (`.mback`) is gone. CSS: `note-drawing.css` (`.ctx` is a plain box, `.cpane` has the
+  menu's look), the night themes' shadow in `note-popups-find.css` is on `.ctx .cpane`. A list alone is in the flow
+  (`.cpane:only-child`), so `#ctx` takes its size by itself: `showAt` clears its width, and with every list placed
+  absolutely the menu's window came out about 80 px wide, the menu cut off until Add ▸ opened.
+- **"More" in Note settings (`src/note/panels.js` `moreBelow`, CSS `.popmore` in `note-effects-lock.css`):** the same pill
+  as the reminders panel's (1.4.47), sticky at the bottom over the last rows (its height taken back by its margin, so
+  nothing moves), while the pop-up has more below; a click scrolls down. Never outside the note (the pop-up shows whole
+  there; `body.inkbar-out .popmore` hides it).
+- **Why "More" didn't show at first (root cause):** `openPop` showed the pop-up and opened its window (`barOut` `start`)
+  in the same step. Chromium skips the ResizeObservers' calls of a step in which a window opens, so a pop-up's size change
+  from hidden to shown never reached them: the reminders panel's "More" broke too as soon as it got a window. `openPop`
+  now makes the window first (`out.warm()`), then shows the pop-up (the window was made on every open already).
+- **The reminders panel moves (`#remPop`):** a grip on top (`.igrip`, 12 px more height: `calc(var(--rm-h) + 12px)`), and
+  the same `barOut` + `movable` as Note settings (ink-out.js list; kind `'rem'`, frame `cosmoRemBar`, key `remPopPos`):
+  dragged inside the note (kept for next time, a double-click on the grip puts it back), out of it into a window of its
+  own, and on a rolled-up note it opens there. Main: `'rem'` in `BAR_FRAMES`, `BAR_KINDS`, `BAR_TITLES` ("Reminders"),
+  `SHOWS_ROLLED` and `FOCUSABLE` (its time box and message need the keyboard). Outside it has a fixed 340 px width and
+  its whole height (no `vw` / `vh` there: its window takes its size from it).
+- **Note settings:** 3 px between the Tags row and Effects… under it (`#tagHere`, note-popups-find.css; they touched).
+- **Tests:** `note-ui-bar.test.js` (Add ▸ beside the menu, the window in one step, the left side at the screen's edge,
+  resting the mouse; Note settings' "More"), `note-ui-remind.test.js` (the grip, inside and out), `safety.test.js`
+  (`cosmoRemBar`). Unconfirmed until tried on Windows: the menu's window moving with a sub-menu on the left, and the
+  reminders panel's own window (on top, the keyboard in it).
+
+## 1.4.70 – 8 December 2026
+
+Group cards move as one under the mouse, and the group settings panel is only about the group's card (the owner: the
+looks moved in a weird way, the notebook's rings didn't go with its cover; "Notes inside" goes, several notes are changed
+by picking them and right-click → Note design).
+
+- **Why (the motion):** each part of a look moved on its own. The card lifted in .15 s, the stack's sheets fanned in
+  .18 s, the rest in .2 s; the label straightened and rose by itself while riding a folder front or notebook cover that
+  tilted too (two motions at once); and the notebook, bound by rings along its top, swung open from its left side
+  (`rotateY`), so its top edge tipped away from the rings that stayed put. A shut locked group opened as well, its lock
+  badge left behind.
+- **How (`src/css/list-groups-menus.css` "group looks", `list-base.css` `.sheet`):** one timing, `--gmove` on
+  `.card.group`, for the card and every moving part; every hover rule is `.card.group:not(.locked):hover` (a shut group
+  only lifts); the label has no transition or hover rule of its own; the notebook's cover is hinged at the rings
+  (`transform-origin: top center`, `perspective(1000px) rotateX(26deg)`: it lifts and shows the pages under it).
+- **Group settings:** the "Notes inside" part (paper, font, "also the groups inside", Note design…) and the two-part
+  frame are gone: the panel has Look, Colour, Name font, then the buttons. Several notes: Ctrl+click, right-click →
+  Note design… (picking.js `bulkMenu`, unchanged; a picked group counts for every note in it, `designNotes`). Gone with
+  it: `paintPanel`'s note part, `panelScope`, `shared`, `massEdit`, main `groups:apply` and preload `groups.apply`,
+  the CSS `.gsec*`, `.row2`, `.gpanel .check`, `.gmixed`, `.swstrip.small`.
+- Tests: list-ui-groups.test.js (how a group card moves, read from the CSS; the panel without a notes part; Ctrl+click a
+  note and a group → Note design → all of them), groups.test.js (no `groups:apply`), locks.test.js and notes.test.js
+  (`list:apply` instead).
+- **Not confirmed on a real PC:** nothing Windows-only is touched.
+
 ## 1.4.69 – 8 December 2026
 
 A rename from the top bar is a step of the note's Undo; the pencil no longer turns into an undo arrow (the owner: the arrow

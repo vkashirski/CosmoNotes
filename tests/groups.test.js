@@ -71,6 +71,16 @@ const app = require('./helpers/app');
   assert.equal((await app.group(G)).titleFont, 'hand', 'an unknown font falls back');
   await H['groups:update'](null, G, { titleFont: 'round' });
   assert.equal((await app.group(G)).titleFont, 'round', 'a known one is saved');
+  // 1.4.73: its tab's colour (src/tab-icons.js COLORS) and how strong (0.1–0.65 since 1.4.79, steps of 0.05; 0.4 at first)
+  assert.deepEqual([gl.tabColor, gl.tabAlpha], [null, 0.4], 'no tab colour at first');
+  await H['groups:update'](null, G, { tabColor: 'teal', tabAlpha: 0.62 });
+  assert.deepEqual([(await app.group(G)).tabColor, (await app.group(G)).tabAlpha], ['teal', 0.6], 'saved, to the nearest 5%');
+  await H['groups:update'](null, G, { tabColor: 'red', tabAlpha: 1 });
+  assert.deepEqual([(await app.group(G)).tabColor, (await app.group(G)).tabAlpha], [null, 0.65], 'an unknown colour: none; at most 65%');
+  await H['groups:update'](null, G, { tabColor: 'sky', tabAlpha: 0.75 });
+  assert.equal((await app.group(G)).tabAlpha, 0.65, 'a strength from before 1.4.79 (up to 80%): 65%');
+  await H['groups:update'](null, G, { tabColor: 'sky', tabAlpha: 0.5 });
+  assert.equal(app.readJSON('groups.json').groups.find((x) => x.id === G).tabColor, 'sky', 'kept in groups.json');
   const wa = app.winOf(a);
   // 1.4.70 (the owner's wish): a group's settings change only its card. Its notes change together when they are picked
   // in the list (list:apply, colours.test.js), a picked group counting for every note in it (list-ui-groups.test.js)
@@ -86,6 +96,8 @@ const app = require('./helpers/app');
   const la = await app.card(a);
   assert.equal(la.locked, true); assert.equal(la.text, ''); assert.equal(la.ownLock, false);
   assert.equal((await app.group(S)).open, false, 'sub-group closed too');
+  await H['groups:update'](null, G, { tabColor: 'pink', tabAlpha: 0.2 });
+  assert.equal(app.readJSON('groups.json').groups.find((x) => x.id === G).tabColor, 'sky', 'a hidden group’s tab colour stays as it is');
   // in the window: hidden after relock, can't wipe its words, the group's lock can't be removed from the note
   await H['note:relock'](ev(wa));
   let v = await H['note:get'](ev(wa));

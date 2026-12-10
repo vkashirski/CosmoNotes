@@ -14,7 +14,7 @@ models/<id>/           the downloaded voice-to-text model (whisper-small-en, the
                        main/stt-models.js, then ready.json { run: 'gpu'|'cpu', at } written last (no ready.json = not
                        complete). Not in backups; the uninstaller leaves it. A .part left by a quit mid-download is
                        removed at the next start.
-groups.json            { groups: [{ id, name, createdAt, parentId, style, color, titleFont, locked, favorite, tags, icon }] }
+groups.json            { groups: [{ id, name, createdAt, parentId, style, color, titleFont, locked, favorite, tags, icon, tabColor, tabAlpha }] }
                        titleFont: the name's font on the card's label and in the group's bar: hand | round | medieval
                        (default hand). icon (1.4.33): one of src/tab-icons.js's 40 ids, or null (none: its tab shows only
                        its name); on its tab and its bar in the list, not on its card
@@ -151,8 +151,14 @@ already redrawn (sending it caused a double refresh).
   the first order or A–Z); `sideOpen` (group ids opened like folders); `sideWidth` (px in `SIDE_WIDTH` 170–254, null = 212).
   Groups gone are dropped at load. `sideOrder.tags` holds only tags the list may see (`seenTags`): main filters it when it
   is saved and on every `list:get`, and a tag rename / delete everywhere updates it, so no tag of a hidden note stays on disk.
+- `sideNotes` (1.4.80; store.js `cleanSideNotes`, at most `SIDE_NOTES_MAX` 100): the notes added to the sidebar ("Shortcuts"),
+  as ids in their order there. A list setting, not a note field: changing it never touches the note. Cleaned at load and in
+  `settings:set` (notes that exist, each once); `Store.destroy` drops a note deleted for good. One in the Bin stays (its row
+  hides until Restore). A note its lock hides may be in it: its row shows only what its card shows.
 - `listTabs`: the list's tabs between Notes (always first) and Settings (always last), in order: `{ id: favs | locks | bin }`
-  or `{ group: <id> }` (a group pinned as a tab); only Locked can be `{ hidden: true }`. 1.4.33: `show: icon | name` (how
+  or `{ group: <id> }` (a group pinned as a tab); only Locked can be `{ hidden: true }`. 1.4.73: a built-in tab's colour,
+  `tabColor` (src/tab-icons.js `COLORS`) + `tabAlpha` (0.1–0.65, steps of 0.05: `ALPHA`), only with a known colour (a group's is its
+  own, on the group). 1.4.33: `show: icon | name` (how
   the tab shows; none = icon and name). Favourites, Locked and the Bin have fixed icons (star, lock, trash); a group with no
   `icon` shows its name whatever `show` says. Cleaned by store.js `cleanListTabs`
   on load and in `settings:set`: unknown and doubled entries dropped, missing built-in tabs added at the end, groups that
@@ -234,7 +240,9 @@ locked group around them) and groups with anything locked inside can't be binned
 
 Groups form a folder tree: a note has `groupId` (its direct group), and a group has `parentId` (null = top level).
 `style` is one of stack | folder | envelope | notebook, `color` one of kraft | sun | rose | coral | lilac | sky | mint |
-graphite, and `locked` is a boolean. `tags` (like a note's but not secret, like the name) count for everything inside the
+graphite, and `locked` is a boolean. 1.4.73: `tabColor` (src/tab-icons.js `COLORS`, null = none) and `tabAlpha` (0.1–0.65,
+steps of 0.05, 0.4 at first): the colour of its tab and its sidebar row, and how strong it shows (not secret, like its name;
+a hidden group's stays as it is). `tags` (like a note's but not secret, like the name) count for everything inside the
 group: its notes and its groups (the list's `tagsOfNote` / `tagsOfGroup`). store.js helpers: `chain` (group and its
 ancestors), `subtree`, `notesInTree`, `isInside`, `setParent` (refuses loops), `lockedGroupsOf`. A group is removed
 automatically once nothing in its subtree (including notes in the Bin) is left. A group with one note stays. **Ungroup**

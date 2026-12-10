@@ -1,5 +1,5 @@
 'use strict';
-// The 40 icons a tab of the notes list can wear (the owner's set, 1.4.33): Favourites is always the star, Locked the lock,
+// The 40 icons a tab of the notes list can wear, and its colours (COLORS, 1.4.73) (the owner's set, 1.4.33): Favourites is always the star, Locked the lock,
 // the Bin the trash can; a group can have any one of them, or none (then its tab shows only its name). The list window
 // (window.COSMO_TAB_ICONS) draws them; store.js requires it to check a group's `icon`. Each: [name, the svg's inside]
 // on a 24×24 box, drawn as lines (fill none, stroke currentColor: the list's CSS for svg). Order = the picker's order.
@@ -52,7 +52,25 @@
   const clean = (id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(ICONS, id) ? id : null);
   const svg = (id) => (clean(id) ? `<svg viewBox="0 0 24 24">${ICONS[id][1]}</svg>` : '');
   const name = (id) => (clean(id) ? ICONS[id][0] : '');
-  const api = { IDS, FIXED, clean, svg, name };
+  // 1.4.73 (the owner's wish): a tab's colour, in both layouts (the tab bar and the sidebar): a group's own (its
+  // tabColor / tabAlpha) or a built-in tab's (settings.listTabs). How strong it shows: 10% to 65% (1.4.79, the owner's
+  // wish; 20–80% before), 40% at first. The one place for it: Edit's slider takes its ends from ALPHA.
+  const COLORS = {
+    sun: ['Sunshine', '#FFC83D'], peach: ['Peach', '#FF9A52'], coral: ['Coral', '#FF6B6B'], pink: ['Pink', '#F06AAE'],
+    lilac: ['Lilac', '#9F7AEA'], sky: ['Sky', '#4C9EEB'], teal: ['Teal', '#22B8A6'], lime: ['Lime', '#7CC45A'],
+    graphite: ['Graphite', '#7B7486'],
+  };
+  const COLOR_IDS = Object.keys(COLORS);
+  const ALPHA = { min: 0.1, max: 0.65, normal: 0.4, step: 0.05 };
+  const cleanColor = (id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(COLORS, id) ? id : null);
+  function cleanAlpha(a) {
+    const x = Number(a);
+    if (a === null || a === '' || !Number.isFinite(x)) return ALPHA.normal;
+    return Math.round(Math.min(ALPHA.max, Math.max(ALPHA.min, x)) * 20) / 20; // steps of 0.05
+  }
+  const hex = (id) => (cleanColor(id) ? COLORS[id][1] : '');
+  const colorName = (id) => (cleanColor(id) ? COLORS[id][0] : '');
+  const api = { IDS, FIXED, clean, svg, name, COLORS, COLOR_IDS, ALPHA, cleanColor, cleanAlpha, hex, colorName };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.COSMO_TAB_ICONS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

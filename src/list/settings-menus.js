@@ -4,16 +4,16 @@
 (() => {
   const K = window.COSMO_LIST_KIT;
   const { V, S, $, $$, COLORS, DARK_COLORS, COLOR_NAMES, SWATCH, THEMES, themeNow, ICON, sel, h, plural, noteIsLocked,
-    groupIsLocked, isShut, render, setFav, paintCards, unlockedNow, bulkCut, bulkCopy, pasteCut, pinnedTab } = K;
+    groupIsLocked, isShut, render, setFav, paintCards, unlockedNow, bulkCut, bulkCopy, pasteCut, pinnedTab, sideNoted } = K;
   // defined in a later part:
   const fxSummary = K.later('fxSummary'), openEdit = K.later('openEdit'), trashNote = K.later('trashNote'),
     dissolveGroup = K.later('dissolveGroup'), trashGroup = K.later('trashGroup'), lockNote = K.later('lockNote'),
     unlockNote = K.later('unlockNote'), lockGroup = K.later('lockGroup'), unlockGroup = K.later('unlockGroup'),
     unlockNoteNow = K.later('unlockNoteNow'), relockNote = K.later('relockNote'), unlockGroupNow = K.later('unlockGroupNow'),
     relockGroup = K.later('relockGroup'),
-    openGroupView = K.later('openGroupView'), openPanel = K.later('openPanel'), paintCrypt = K.later('paintCrypt'),
-    openRemindSheet = K.later('openRemindSheet'), openTagSheet = K.later('openTagSheet'), pinTab = K.later('pinTab'),
-    unpinTab = K.later('unpinTab'), openGroupIcon = K.later('openGroupIcon'), openSoloSheet = K.later('openSoloSheet'),
+    paintCrypt = K.later('paintCrypt'),
+    openRemindSheet = K.later('openRemindSheet'), openTagSheet = K.later('openTagSheet'), pinTab = K.later('pinTab'), setSideNote = K.later('setSideNote'),
+    unpinTab = K.later('unpinTab'), openGroupEdit = K.later('openGroupEdit'), openSoloSheet = K.later('openSoloSheet'),
     deleteSolo = K.later('deleteSolo'), lockSolo = K.later('lockSolo'), unlockSolo = K.later('unlockSolo'), newNote = K.later('newNote');
   // ---- Settings → For new notes → Colour (1.1.15): pick one or more colours; each new note gets one of them at random
   const newColors = () => {
@@ -596,9 +596,15 @@
   window.addEventListener('blur', hideCtx);
   $('#viewNotes').addEventListener('scroll', hideCtx, { passive: true });
 
-  // "Select" in both menus (and nothing else but the lock options on a shut card: isShut, 1.3.28)
+  // "Select" in a note's menu (and nothing else but the lock options on a shut note: isShut, 1.3.28); a group's has none (1.4.73)
   const pickItem = (key) => ({ label: 'Select (Ctrl+click)', icon: ICON.check, run: () => { sel.add(key); V.selAnchor = key; paintCards(); } });
-  function noteMenu(n, e) {
+  // 1.4.80: in the Sidebar view, a note can be added to the sidebar (list/events.js setSideNote): only the sidebar changes,
+  // never the note. A note its lock hides isn't added, but one in the sidebar can be taken off it
+  const sideLine = (n) => (V.state.settings.listView !== 'sidebar' ? null
+    : sideNoted(n.id) ? { label: 'Remove from sidebar', icon: ICON.side, run: () => setSideNote(n.id, false) }
+      : isShut('note', n) ? null : { label: 'Add to sidebar', icon: ICON.side, run: () => setSideNote(n.id, true) });
+  // extra: lines above the rest (1.4.80: the sidebar's Move up / Move down)
+  function noteMenu(n, e, extra = []) {
     // 1.1.47 (the owner's wish): "Unlock…" lasts until CosmoNotes restarts; "Remove lock…" under it is for good
     const locks = [
       !n.ownLock ? { label: 'Lock note', icon: ICON.lock, run: () => lockNote(n), disabled: false }
@@ -606,13 +612,15 @@
           : { label: 'Unlock…', icon: ICON.unlock, run: () => unlockNoteNow(n) },
       n.ownLock ? { label: 'Remove lock…', icon: ICON.unlock, run: () => unlockNote(n) } : null,
     ];
-    if (isShut('note', n)) { showCtx(e, [pickItem(`n:${n.id}`), '-', ...locks]); return; }
+    if (isShut('note', n)) { showCtx(e, [...extra, pickItem(`n:${n.id}`), sideLine(n), '-', ...locks]); return; }
     showCtx(e, [
+      ...extra,
       // 1.1.22 (sixth round, the owner's order): favourites first, then Edit design; "Open on desktop" / "Bring to front"
       // is gone (clicking the card opens it)
       n.favorite
         ? { label: 'Remove from favourites', icon: ICON.star, run: () => setFav([`n:${n.id}`], false) }
         : { label: 'Add to favourites', icon: ICON.star, run: () => setFav([`n:${n.id}`], true) },
+      sideLine(n),
       { label: 'Note design…', icon: ICON.edit, run: () => openEdit(n) }, // 1.4.15: was Edit design
       { label: 'Reminders…', icon: ICON.clock, run: () => openRemindSheet(n) }, // 1.4.1
       { label: 'Tags…', icon: ICON.tag, run: () => openTagSheet([{ kind: 'note', note: n }]) }, // 1.4.10
@@ -644,30 +652,27 @@
     const tab = pinnedTab(g.id)
       ? { label: 'Remove from tabs', icon: ICON.pin, run: () => unpinTab(g.id) }
       : { label: 'Pin as tab', icon: ICON.pin, run: () => pinTab(g.id) };
-    if (isShut('group', g)) { showCtx(e, [...extra, pickItem(`g:${g.id}`), '-', ...locks]); return; }
+    if (isShut('group', g)) { showCtx(e, [...extra, ...locks]); return; }
+    // 1.4.73 (the owner's wishes): Edit… is Edit title and Group settings in one (list/events.js openEditPop); no Open group,
+    // Select, Cut or Copy here (a click opens it, Ctrl+click picks it, Ctrl+X / Ctrl+C still work); its tab under favourites
     showCtx(e, [
       ...extra,
-      { label: 'Open group', icon: ICON.folder, run: () => openGroupView(g) },
-      tab,
-      { label: 'Edit title…', icon: window.COSMO_TAB_ICONS.svg(window.COSMO_TAB_ICONS.clean(g.icon) || 'folder'), run: () => openGroupIcon(g, e) }, // its name and icon (on its tab, its bar and the sidebar)
-      { label: 'Group settings…', icon: ICON.palette, run: async () => { await openGroupView(g); openPanel(); } },
+      { label: 'Edit…', icon: ICON.edit, run: () => openGroupEdit(g, e) }, // name, icon, tab colour; the card's look
       { label: 'Tags…', icon: ICON.tag, run: () => openTagSheet([{ kind: 'group', group: g }]) }, // 1.4.10
       g.favorite
         ? { label: 'Remove from favourites', icon: ICON.star, run: () => setFav([`g:${g.id}`], false) }
         : { label: 'Add to favourites', icon: ICON.star, run: () => setFav([`g:${g.id}`], true) },
-      pickItem(`g:${g.id}`),
+      tab,
       '-',
       ...locks,
       g.parentId ? { label: 'Move up one level', icon: ICON.out, run: () => S.groups.moveUp(g.id) } : null,
-      // 1.4.9: cut it, or paste what was cut into it
-      { label: 'Cut (Ctrl+X)', icon: ICON.cut, run: () => bulkCut([`g:${g.id}`]) },
-      { label: 'Copy (Ctrl+C)', icon: ICON.copy, run: () => bulkCopy([`g:${g.id}`]) },
+      // 1.4.9: paste what was cut into it
       V.cut.size && !V.cut.has(`g:${g.id}`) ? { label: `Paste into this group (${V.cut.size})`, icon: ICON.paste, run: () => pasteCut(g.id) } : null,
       { label: 'Ungroup…', icon: ICON.ungroup, run: () => dissolveGroup(g) },
       '-',
       groupIsLocked(g)
         ? { label: 'Locked: can’t be deleted', icon: ICON.trash, disabled: true, run: () => {} }
-        : { label: 'Move its notes to Bin…', icon: ICON.trash, danger: true, run: () => trashGroup(g) },
+        : { label: 'Delete group…', icon: ICON.trash, danger: true, run: () => trashGroup(g) },
     ]);
   }
 

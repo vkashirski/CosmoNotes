@@ -60,7 +60,7 @@ const assert = require('assert');
   await ui.click(`${ui.groupKey(G)} .lockb`);
   assert.ok((await ui.get()).groups.find((g) => g.id === G).locked, 'the group is locked (no question the second time)');
   await ui.rclick(ui.groupKey(G));
-  assert.deepEqual(await ui.menuLabels(), LOCK_MENU, 'a locked group’s menu: only Select and the lock');
+  assert.deepEqual(await ui.menuLabels(), LOCK_MENU.slice(2), 'a locked group’s menu: only the lock (1.4.73: a group’s menu has no Select)');
   await ui.key('Escape');
   assert.equal(await page.getAttribute(ui.groupKey(G), 'draggable'), 'false', 'it can’t be dragged');
   await ui.menu(ui.groupKey(G), 'Remove lock…'); await ui.modalOk(['4321']);

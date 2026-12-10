@@ -17,6 +17,82 @@
 (() => {
   const NEWS = [
     {
+      v: '1.4.81',
+      items: [],
+      other: [
+        'Click a group in the sidebar to open it and show the groups inside. Click it again to close both.',
+      ],
+      fixes: [
+        'Clicking a sidebar group quickly counts every click.',
+      ],
+    },
+    {
+      v: '1.4.80',
+      items: [],
+      other: [
+        'Right-click a note and pick Add to sidebar. It shows under Shortcuts in the sidebar, and a click opens it.',
+      ],
+    },
+    {
+      v: '1.4.79',
+      items: [],
+      other: [
+        'The colour of a tab or group goes from 10% to 65% strong.',
+      ],
+    },
+    {
+      v: '1.4.78',
+      items: [],
+      other: [
+        'The other groups in the sidebar fade while one is open.',
+      ],
+    },
+    {
+      v: '1.4.77',
+      items: [],
+      other: [
+        'The group or place open in the sidebar stands out more. A coloured one has a full ring and bar in its colour.',
+      ],
+    },
+    {
+      v: '1.4.76',
+      items: [],
+    },
+    {
+      v: '1.4.75',
+      items: [],
+      other: [
+        'A coloured group in the sidebar has a thin edge in its colour.',
+      ],
+    },
+    {
+      v: '1.4.74',
+      items: [],
+      fixes: [
+        'The Edit pop-up stays in place when you switch between Title and Card.',
+      ],
+    },
+    {
+      v: '1.4.73',
+      items: [],
+      other: [
+        'Tabs and groups can have a colour in both layouts, as strong as you like. Right-click one and pick Edit.',
+        'A group’s right-click is shorter. Edit holds its name, icon, colour and card look in one place.',
+        'Delete group takes the place of Move its notes to Bin. It asks first and says how many notes go to the Bin.',
+        'Right-click the empty space by the tabs or in the sidebar to show or hide the Locked tab.',
+      ],
+      fixes: [
+        'Hiding the Locked tab takes it off the tab bar.',
+      ],
+    },
+    {
+      v: '1.4.72',
+      items: [],
+      fixes: [
+        'The “Make it a surprise?” title can be read again.',
+      ],
+    },
+    {
       v: '1.4.71',
       items: [],
       other: [

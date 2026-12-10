@@ -4,13 +4,16 @@
 // stop there, its path starts there, a new note goes in it), moving tabs (edit mode, drag, the tab's menu), hiding Locked,
 // unpinning, a hidden group never pinned, a locked pinned group asking for the password, and the order kept by main.
 // 1.4.33: icons: a group's own (optional: none = only its name), on its tab and its bar; Icon / Icon + name / Name per tab;
-// Favourites, Locked and the Bin keep theirs. Edit title: name, icon and how it shows in one pop-up (the built-in tabs'
-// name and icon greyed out). Moving a tab with the real mouse: it follows, the others slide aside before the drop.
-// 1.4.44: the Sidebar view instead of the tab bar (Settings → General → Layout).
+// Favourites, Locked and the Bin keep theirs. 1.4.73: Edit: name, icon, the tab's colour and how strong, how it shows in
+// one pop-up (the built-in tabs' name and icon greyed out), plus the group card's look on its Card page. Moving a tab with the real mouse: it follows, the others slide aside before the drop.
+// 1.4.44: the Sidebar view instead of the tab bar (Settings → General → Layout). 1.4.73: a right-click on the empty space of
+// the bar or the sidebar shows / hides Locked. 1.4.81: one click on a sidebar group opens it with its tree, or closes both
+// (fast clicks all count; the arrow is no button). 1.4.80: notes added to the sidebar (Shortcuts): a card's menu → Add to
+// sidebar, a click opens the note, their order, the Bin and a hidden group hide a row, a locked note's row, main's cleaning.
 const assert = require('assert');
 
 (async () => {
-  let A, B, C, D, F, HOME, KITCHEN, WORK, SAFE;
+  let A, B, C, D, F, L, HOME, KITCHEN, WORK, SAFE;
   const ui = await require('./helpers/list-ui')(async (s) => {
     await s.password();
     A = await s.note({ title: 'Milk' });
@@ -18,7 +21,7 @@ const assert = require('assert');
     C = await s.note({ title: 'Spoons' });
     D = await s.note({ title: 'Report' });
     F = await s.note({ title: 'Diary' });
-    await s.note({ title: 'Loose one' });
+    L = await s.note({ title: 'Loose one', color: 'pink' });
     KITCHEN = await s.group([C], { name: 'Kitchen' });
     HOME = await s.group([A, B, KITCHEN], { name: 'Home', color: 'lilac' });
     WORK = await s.group([D], { name: 'Work' });
@@ -132,6 +135,21 @@ const assert = require('assert');
   assert.ok(!(await saved()).includes(`g:${KITCHEN}`), '× unpins a group');
   await ui.click('#btnTabsEdit');
   assert.deepEqual(await order(), ['notes', `g:${WORK}`, 'favs', 'bin', `g:${HOME}`, 'settings'], 'after Done: Locked hidden');
+  // 1.4.73: a right-click on the bar's empty space shows Locked again, or hides it; and Locked's own menu hides it
+  await ui.rclick('#tabs');
+  assert.deepEqual(await ui.menuLabels(), ['Show Locked tab', '-', 'Edit tabs'], 'the empty space: Locked and Edit tabs');
+  await ui.key('Escape');
+  await ui.menu('#tabs', 'Show Locked tab');
+  assert.ok(!(await saved()).includes('locks-') && await ui.visible('#tabs [data-key="locks"]'), 'Locked shows again');
+  await ui.menu('#tabs', 'Hide Locked tab');
+  assert.ok((await saved()).includes('locks-'), 'and hides again: ' + (await saved()).join());
+  assert.ok(!(await ui.visible('#tabs [data-key="locks"]')), 'and hides again (gone from the bar)');
+  await ui.menu('#tabs', 'Show Locked tab');
+  await ui.menu('#tabs [data-key="locks"]', 'Hide Locked tab');
+  assert.ok((await saved()).includes('locks-'), 'Locked’s own menu hides it');
+  await ui.rclick(`#tabs [data-key="g:${WORK}"]`);
+  assert.ok(!(await ui.menuLabels()).some((l) => /Locked/.test(l)), 'a tab’s own menu: nothing about Locked');
+  await ui.key('Escape');
 
   // ---- the tab's own menu: Move right, Remove from tabs
   await ui.menu(`#tabs [data-key="g:${WORK}"]`, 'Move right');
@@ -147,65 +165,106 @@ const assert = require('assert');
   assert.equal(await ui.count(`${htab} > svg`), 0, 'no icon yet: no icon on its tab');
   assert.equal(await ui.count(`${htab} .gdot`), 0, 'and no colour dot');
   await ui.rclick(htab);
-  assert.deepEqual((await ui.menuLabels()).filter((l) => /Icon|Show/.test(l)), [], 'one Edit title…, no Icon… / Show… lines');
+  assert.deepEqual((await ui.menuLabels()).filter((l) => /Icon|Show|title|settings/i.test(l)), [], 'one Edit…: no Icon… / Show… / Edit title… / Group settings… lines');
   await ui.key('Escape');
-  await ui.menu(htab, 'Edit title…');
-  assert.ok(await ui.visible('#iconPop'), 'the Edit title pop-up opens');
-  assert.equal(await page.inputValue('#iconName'), 'Home', 'with the group’s name');
-  assert.equal(await ui.count('#iconGrid button[data-icon]:not([data-icon=""]):not([disabled])'), 40, 'all 40 icons to pick from');
-  assert.ok(await ui.visible('#iconShow'), 'how it shows is always there for a tab');
-  assert.ok(await page.$eval('#iconShow [data-v="icon"]', (b) => b.disabled) && !(await page.$eval('#iconShow [data-v="name"]', (b) => b.disabled)), 'no icon: only Name');
+  await ui.menu(htab, 'Edit…');
+  assert.ok(await ui.visible('#tePop'), 'the Edit pop-up opens');
+  assert.ok(await ui.visible('#tePop .eppage[data-page="title"]') && await ui.visible('#tePages'), 'at Title, with a Card page (a group)');
+  assert.equal(await page.inputValue('#teName'), 'Home', 'with the group’s name');
+  assert.equal(await ui.count('#teIcons button[data-icon]:not([data-icon=""]):not([disabled])'), 40, 'all 40 icons to pick from');
+  assert.ok(await ui.visible('#teShow'), 'how it shows is always there for a tab');
+  assert.ok(await page.$eval('#teShow [data-v="icon"]', (b) => b.disabled) && !(await page.$eval('#teShow [data-v="name"]', (b) => b.disabled)), 'no icon: only Name');
   // the name: on the tab as it is typed, kept by main
-  await page.fill('#iconName', 'House');
+  await page.fill('#teName', 'House');
   assert.equal(await ui.text(`${htab} .gtname`), 'House', 'the tab shows the new name at once');
   await page.waitForTimeout(400); await ui.settle();
   assert.equal((await ui.get()).groups.find((g) => g.id === HOME).name, 'House', 'main keeps the new name');
-  await page.fill('#iconName', 'Home');
+  await page.fill('#teName', 'Home');
   await ui.key('Enter');
-  assert.ok(await page.isHidden('#iconPop'), 'Enter closes it');
+  assert.ok(await page.isHidden('#tePop'), 'Enter closes it');
   await ui.settle();
   assert.equal((await ui.get()).groups.find((g) => g.id === HOME).name, 'Home', 'closing saves the name at once');
-  await ui.menu(htab, 'Edit title…');
-  await ui.click('#iconGrid [data-icon="home"]');
+  await ui.menu(htab, 'Edit…');
+  await ui.click('#teIcons [data-icon="home"]');
   assert.equal((await ui.get()).groups.find((g) => g.id === HOME).icon, 'home', 'main keeps the group’s icon');
   assert.equal(await ui.count(`${htab} > svg`), 1, 'its tab wears it');
-  assert.ok(await ui.visible('#iconShow'), 'now Icon / Icon + name / Name');
-  await ui.click('#iconShow [data-v="icon"]');
+  assert.ok(await ui.visible('#teShow'), 'now Icon / Icon + name / Name');
+  await ui.click('#teShow [data-v="icon"]');
   assert.ok(await page.$eval(htab, (t) => t.classList.contains('t-icon')), 'icon only');
   assert.ok(await page.isHidden(`${htab} .gtname`), 'no name shown');
   assert.ok((await ui.get()).settings.listTabs.some((t) => t.group === HOME && t.show === 'icon'), 'main keeps how it shows');
   await ui.key('Escape');
-  assert.ok(await page.isHidden('#iconPop'), 'Esc closes it');
+  assert.ok(await page.isHidden('#tePop'), 'Esc closes it');
   await ui.click(htab);
   assert.ok(await page.$eval('#gIcon', (x) => x.classList.contains('own')), 'the group’s bar wears its icon too');
   // the Bin keeps its name and trash can (greyed out): only how it shows changes
-  await ui.menu('#tabs [data-key="bin"]', 'Edit title…');
-  assert.ok(await page.$eval('#iconName', (x) => x.disabled && x.value === 'Bin'), 'a built-in tab: its name greyed out');
-  assert.ok(await page.$eval('#iconGrid', (g) => g.classList.contains('off') && [...g.querySelectorAll('button')].every((b) => b.disabled)), 'and its icons too');
-  assert.equal(await page.$eval('#iconGrid button.on', (b) => b.dataset.icon), 'trash', 'its own icon marked');
-  await ui.click('#iconShow [data-v="icon"]');
+  await ui.menu('#tabs [data-key="bin"]', 'Edit…');
+  assert.ok(await page.$eval('#teName', (x) => x.disabled && x.value === 'Bin'), 'a built-in tab: its name greyed out');
+  assert.ok(await page.$eval('#teIcons', (g) => g.classList.contains('off') && [...g.querySelectorAll('button')].every((b) => b.disabled)), 'and its icons too');
+  assert.equal(await page.$eval('#teIcons button.on', (b) => b.dataset.icon), 'trash', 'its own icon marked');
+  await ui.click('#teShow [data-v="icon"]');
   assert.ok(await page.$eval('#tabs [data-key="bin"]', (t) => t.classList.contains('t-icon') && !!t.querySelector('svg.tbin')), 'the Bin as its icon only');
-  await ui.click('#iconShow [data-v="name"]');
+  await ui.click('#teShow [data-v="name"]');
   assert.ok(await page.$eval('#tabs [data-key="bin"]', (t) => t.classList.contains('t-name')), 'the Bin as its name only');
   await ui.key('Escape');
   // No icon: back to its name only, whatever it was set to show
-  await ui.menu(ui.groupKey(KITCHEN), 'Edit title…');
-  await ui.click('#iconGrid [data-icon="food"]');
+  await ui.menu(ui.groupKey(KITCHEN), 'Edit…');
+  await ui.click('#teIcons [data-icon="food"]');
   assert.equal((await ui.get()).groups.find((g) => g.id === KITCHEN).icon, 'food', 'a group that isn’t a tab gets one too (right-click its card)');
-  assert.ok(await page.isHidden('#iconShow'), 'it has no tab: nothing to choose about one');
+  assert.ok(await page.isHidden('#teShow'), 'it has no tab: nothing to choose about one');
   await ui.key('Escape');
-  await ui.menu(htab, 'Edit title…');
-  await ui.click('#iconGrid .noicon');
+  await ui.menu(htab, 'Edit…');
+  await ui.click('#teIcons .noicon');
   assert.equal((await ui.get()).groups.find((g) => g.id === HOME).icon, null, 'No icon');
   assert.ok(await page.$eval(htab, (t) => t.classList.contains('t-name') && !t.querySelector(':scope > svg')), 'its name only again');
   await ui.key('Escape');
   await ui.H['groups:update']({}, HOME, { icon: 'nope' });
   assert.equal((await ui.get()).groups.find((g) => g.id === HOME).icon, null, 'main takes only one of the 40');
 
+  // ---- 1.4.73: a tab's colour (both layouts) and how strong it shows (10–65%, 1.4.79), in Edit under the icons
+  await ui.menu(htab, 'Edit…');
+  assert.equal(await ui.count('#teColors button'), 10, 'No colour and 9 colours');
+  assert.ok(await page.$eval('#teAlpha', (x) => x.disabled), 'no colour yet: no strength to set');
+  await ui.click('#teColors [data-tc="sky"]');
+  let hg = (await ui.get()).groups.find((g) => g.id === HOME);
+  assert.deepEqual([hg.tabColor, hg.tabAlpha], ['sky', 0.4], 'main keeps the colour, at 40% at first');
+  assert.ok(await page.$eval(htab, (t) => t.classList.contains('tint') && t.style.getPropertyValue('--ta') === '40%'), 'its tab wears it');
+  assert.ok(await page.$eval('#tePrev', (t) => t.classList.contains('tint') && t.textContent.includes('Home')), 'the pop-up shows the tab as it looks');
+  assert.ok(!(await page.$eval('#teAlpha', (x) => x.disabled)), 'now its strength can be set');
+  await page.$eval('#teAlpha', (x) => { x.value = '60'; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); });
+  await ui.settle();
+  assert.equal((await ui.get()).groups.find((g) => g.id === HOME).tabAlpha, 0.6, 'a stronger colour is kept');
+  assert.equal(await ui.text('#teAlphaOut'), '60%');
+  assert.equal(await page.$eval(htab, (t) => t.style.getPropertyValue('--ta')), '60%', 'and shown on the tab');
+  assert.equal(await page.$eval('#teAlpha', (x) => [x.min, x.max].join('-')), '10-65', 'from 10% to 65%');
+  await ui.key('Escape');
+  // a built-in tab's colour: kept in its tab's entry; No colour takes it away
+  await ui.menu('#tabs [data-key="bin"]', 'Edit…');
+  assert.ok(await ui.visible('#teColors') && !(await page.$eval('#teColors [data-tc="coral"]', (b) => b.disabled)), 'the Bin can have a colour');
+  assert.ok(await page.isHidden('#tePages'), 'and has no Card page');
+  await ui.click('#teColors [data-tc="coral"]');
+  let bt = (await ui.get()).settings.listTabs.find((t) => t.id === 'bin');
+  assert.deepEqual([bt.tabColor, bt.tabAlpha, bt.show], ['coral', 0.4, 'name'], 'kept with how it shows');
+  assert.ok(await page.$eval('#tabs [data-key="bin"]', (t) => t.classList.contains('tint')), 'the Bin’s tab wears it');
+  await ui.click('#teColors [data-tc=""]');
+  bt = (await ui.get()).settings.listTabs.find((t) => t.id === 'bin');
+  assert.ok(!('tabColor' in bt) && !('tabAlpha' in bt) && bt.show === 'name', 'No colour: gone, the rest kept');
+  assert.ok(!(await page.$eval('#tabs [data-key="bin"]', (t) => t.classList.contains('tint'))));
+  await ui.key('Escape');
+  // main takes only its colours and strengths
+  await ui.H['groups:update']({}, HOME, { tabAlpha: 5 });
+  assert.equal((await ui.get()).groups.find((g) => g.id === HOME).tabAlpha, 0.65, 'at most 65%');
+  await ui.H['groups:update']({}, HOME, { tabColor: 'nope', tabAlpha: 0.01 });
+  hg = (await ui.get()).groups.find((g) => g.id === HOME);
+  assert.deepEqual([hg.tabColor, hg.tabAlpha], [null, 0.1], 'an unknown colour: none; at least 10%');
+  await ui.H['groups:update']({}, HOME, { tabColor: 'lime', tabAlpha: 0.5 });
+
   // ---- main cleans what it is sent: unknown tabs, twice the same, a group that doesn't exist; the built-in ones come back
   await ui.H['settings:set']({}, { listTabs: [{ id: 'bin', show: 'icon' }, { id: 'bin' }, { id: 'nope' }, { group: 'missing' }, { group: HOME, show: 'huge' }, { id: 'favs', hidden: true }] });
   assert.deepEqual(await saved(), ['bin', `g:${HOME}`, 'favs', 'locks'], 'cleaned: only Locked can be hidden, missing ones added');
   assert.deepEqual((await ui.get()).settings.listTabs.slice(0, 2), [{ id: 'bin', show: 'icon' }, { group: HOME }], 'only icon / name / both (both is the first way: not written)');
+  await ui.H['settings:set']({}, { listTabs: [{ id: 'bin', tabColor: 'nope' }, { id: 'favs', tabColor: 'teal', tabAlpha: 0.33 }, { group: HOME, tabColor: 'sky' }] });
+  assert.deepEqual((await ui.get()).settings.listTabs.slice(0, 3), [{ id: 'bin' }, { id: 'favs', tabColor: 'teal', tabAlpha: 0.35 }, { group: HOME }], 'a built-in tab’s colour cleaned; a group’s lives on the group');
 
   // ---- a pinned group locked again: its tab shows a lock and no count, and opening it asks for the password
   await ui.H['settings:set']({}, { listTabs: [{ group: SAFE }] });
@@ -213,8 +272,8 @@ const assert = require('assert');
   await ui.settle();
   assert.equal(await ui.count(`#tabs [data-key="g:${SAFE}"] .count`), 0, 'a hidden group’s tab: no count');
   assert.equal(await ui.count(`#tabs [data-key="g:${SAFE}"] .tlock`), 1, 'but a lock');
-  await ui.menu(`#tabs [data-key="g:${SAFE}"]`, 'Edit title…');
-  assert.ok(await page.$eval('#iconName', (x) => x.disabled) && await page.$eval('#iconGrid', (g) => g.classList.contains('off')), 'a hidden group: its name and icon stay as they are');
+  await ui.menu(`#tabs [data-key="g:${SAFE}"]`, 'Edit…');
+  assert.ok(await page.$eval('#teName', (x) => x.disabled) && await page.$eval('#teIcons', (g) => g.classList.contains('off')), 'a hidden group: its name and icon stay as they are');
   await ui.key('Escape');
   await ui.click(`#tabs [data-key="g:${SAFE}"]`);
   assert.ok(await ui.modalOpen(), 'it asks for the password');
@@ -296,41 +355,85 @@ const assert = require('assert');
   assert.deepEqual(await opened(), [HOME], 'main keeps it open');
   assert.equal(await page.getAttribute(side(`g:${HOME}`), 'aria-expanded'), 'true');
   assert.equal(await ui.count(`${side(`g:${WORK}`)} .schev svg`), 0, 'a group with none inside: no arrow');
-  await ui.click(`${side(`g:${HOME}`)} .schev`);
-  assert.equal(await ui.count(side(`g:${KITCHEN}`)), 0, 'its arrow closes it');
+  assert.equal(await page.$eval(`${side(`g:${HOME}`)} .schev`, (x) => getComputedStyle(x).pointerEvents), 'none', 'the arrow only shows it: no button of its own (1.4.81)');
+  // 1.4.81 (the owner's wish): one click does both. On the group shown: its tree shuts and it closes (up to All notes); on
+  // it again: it opens with its tree. As fast as you click: no double-click timer
+  assert.deepEqual(await sideOn(), ['notes'], 'All notes is shown, Home’s groups still show');
+  await ui.click(`${side(`g:${HOME}`)} .sl`);
+  assert.deepEqual(await sideOn(), [`g:${HOME}`], 'a click on a group that isn’t shown opens it');
+  assert.ok(await ui.visible(side(`g:${KITCHEN}`)), 'with its groups');
+  await ui.click(`${side(`g:${HOME}`)} .sl`);
+  assert.equal(await ui.count(side(`g:${KITCHEN}`)), 0, 'a click on the open group hides the groups inside');
   assert.deepEqual(await opened(), []);
-  await ui.click(`${side(`g:${HOME}`)} .schev`);
-  // 1.4.46: a double-click on the group opens or closes it too (its first click opens the group itself)
-  const dbl = (key) => page.evaluate((sel) => { document.querySelector(sel).click(); document.querySelector(sel).click(); }, side(key)).then(() => ui.settle());
-  await page.waitForTimeout(500); // (the click on Home further up must not pair with this one: on a fast run it was < 450 ms ago)
-  await dbl(`g:${HOME}`);
-  assert.equal(await ui.count(side(`g:${KITCHEN}`)), 0, 'a double-click closes it');
-  assert.deepEqual(await opened(), []);
-  assert.deepEqual(await sideOn(), [`g:${HOME}`], 'and it is the place shown');
-  await dbl(`g:${HOME}`);
-  assert.ok(await ui.visible(side(`g:${KITCHEN}`)), 'again: open');
+  assert.deepEqual(await sideOn(), ['notes'], 'and closes it: All notes is shown');
+  await ui.click(`${side(`g:${HOME}`)} .sl`);
+  assert.ok(await ui.visible(side(`g:${KITCHEN}`)), 'again: open, with its groups');
   assert.deepEqual(await opened(), [HOME]);
-  await new Promise((r) => setTimeout(r, 500));
+  assert.deepEqual(await sideOn(), [`g:${HOME}`], 'and it is the place shown');
+  const spam = async (key, n) => {
+    const b = await page.locator(side(key)).boundingBox();
+    for (let i = 0; i < n; i++) await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    await ui.settle();
+  };
+  await spam(`g:${HOME}`, 7);
+  assert.equal(await ui.count(side(`g:${KITCHEN}`)), 0, '7 fast clicks: every one counts (closed)');
+  assert.deepEqual([await opened(), await sideOn()], [[], ['notes']]);
+  await spam(`g:${HOME}`, 4);
+  assert.deepEqual([await opened(), await sideOn()], [[], ['notes']], '4 more: closed again');
+  await spam(`g:${HOME}`, 1);
+  assert.ok(await ui.visible(side(`g:${KITCHEN}`)), 'one more: open');
+  assert.deepEqual([await opened(), await sideOn()], [[HOME], [`g:${HOME}`]]);
+  // while a group is open, the other groups fade to 75% (not the open one, nor the groups around it)
+  const dimmed = () => page.$$eval('#side .sitem.sdim', (xs) => xs.map((x) => x.dataset.side));
+  assert.ok(!(await dimmed()).includes(`g:${HOME}`) && (await dimmed()).includes(`g:${WORK}`), 'Work fades, Home doesn’t');
+  assert.equal(await page.$eval(side(`g:${WORK}`), (x) => getComputedStyle(x).opacity), '0.75');
+  assert.ok(!(await page.$$eval('#side .sitem.sdim', (xs) => xs.some((x) => !x.dataset.side.startsWith('g:')))), 'only groups fade');
   await ui.click(side(`g:${KITCHEN}`));
   assert.deepEqual(await sideOn(), [`g:${KITCHEN}`], 'a group inside: it is the place shown');
-  await ui.click(`${side(`g:${HOME}`)} .schev`);
-  assert.deepEqual(await sideOn(), [`g:${HOME}`], 'closed around it: the group around it is marked');
-  await ui.click(`${side(`g:${HOME}`)} .schev`);
+  assert.ok(!(await dimmed()).includes(`g:${HOME}`) && !(await dimmed()).includes(`g:${KITCHEN}`), 'the group around it doesn’t fade');
+  await ui.click(side(`g:${KITCHEN}`));
+  assert.deepEqual(await sideOn(), [`g:${HOME}`], 'closing a group inside goes up to the group around it');
+  assert.ok(await ui.visible(side(`g:${KITCHEN}`)), 'which stays open');
+  await ui.click(side(`g:${KITCHEN}`));
+  assert.deepEqual(await sideOn(), [`g:${KITCHEN}`]);
   // the place shown is a little clearer: a short bar at its left, in the window's own ink (no accent colour)
   const onBar = await page.$eval('#side .sitem.on', (x) => getComputedStyle(x, '::before').content);
   assert.notEqual(onBar, 'none', 'the place shown has its bar');
-  // ---- right-click a group: its card's menu (Edit title… = name and icon), and Move up / Move down
+  // ---- right-click a group: its card's menu (Edit… = name, icon, colour, card), and Move up / Move down
+  assert.ok(await page.$eval(side(`g:${HOME}`), (x) => x.classList.contains('tint') && x.style.getPropertyValue('--tc') !== ''), 'a group’s colour shows in the sidebar too');
+  assert.ok(await page.$eval(side(`g:${HOME}`), (x) => getComputedStyle(x).boxShadow.includes('inset')), 'with a thin edge of its colour (1.4.75)');
+  // 1.4.77: hovering shows 13% more of its colour (a row that isn't the one shown)
+  const bgOf = () => page.$eval(side(`g:${HOME}`), (x) => [x.classList.contains('on'), getComputedStyle(x).backgroundColor, x.style.getPropertyValue('--ta')]);
+  assert.ok(await page.$eval(side(`g:${HOME}`), (x) => /^#/.test(x.style.getPropertyValue('--tfo'))), 'words for the stronger colour when it is the row shown (1.4.77)');
+  await page.mouse.move(600, 600);
+  const [isOn, rest, ta] = await bgOf();
+  await page.hover(side(`g:${HOME}`));
+  const [, hover] = await bgOf();
+  if (!isOn) {
+    const alpha = (c) => Number((c.match(/[\d.]+(?=\)$)/) || ['1'])[0]);
+    assert.ok(Math.abs(alpha(hover) - alpha(rest) - 0.13) < 0.02, `hover: 13% more of the colour (${ta}: ${rest} → ${hover})`);
+  }
+  await page.mouse.move(600, 600);
   await ui.rclick(side(`g:${HOME}`));
   const gm = await ui.menuLabels();
-  assert.ok(gm.includes('Edit title…') && gm.includes('Move down') && !gm.includes('Move up'), 'the group menu, with a move down (it is first)');
-  await page.locator('#ctx button', { hasText: 'Edit title…' }).first().dispatchEvent('click'); await ui.settle();
-  assert.ok(await ui.visible('#iconPop'), 'Edit title… opens the name-and-icon pop-up');
-  const pr = await page.$eval('#iconPop', (x) => x.getBoundingClientRect().left);
+  assert.ok(gm.includes('Edit…') && gm.includes('Move down') && !gm.includes('Move up'), 'the group menu, with a move down (it is first)');
+  await page.locator('#ctx button', { hasText: 'Edit…' }).first().dispatchEvent('click'); await ui.settle();
+  assert.ok(await ui.visible('#tePop'), 'Edit… opens the pop-up');
+  const pr = await page.$eval('#tePop', (x) => x.getBoundingClientRect().left);
   const sr = await page.$eval('#side', (x) => x.getBoundingClientRect().right);
   assert.ok(pr >= sr - 4, 'beside the sidebar, not over it');
-  await ui.click('#iconGrid [data-icon="heart"]');
+  await ui.click('#teIcons [data-icon="heart"]');
   assert.equal((await ui.get()).groups.find((g) => g.id === HOME).icon, 'heart', 'the icon is saved');
   assert.ok(await page.$eval(`${side(`g:${HOME}`)} .si`, (x) => x.innerHTML.includes('svg')), 'and shows in the sidebar');
+  // its place stays when the pages switch, even after a change re-draws the row it opened by
+  const at = async () => page.$eval('#tePop', (x) => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; });
+  const at0 = await at();
+  await ui.click('#tePages [data-p="card"]');
+  await ui.click('#gStyles button[data-style="folder"]');
+  assert.equal((await ui.get()).groups.find((g) => g.id === HOME).style, 'folder');
+  assert.deepEqual(await at(), at0, 'Card: it stays put');
+  await ui.click('#tePages [data-p="title"]');
+  assert.deepEqual(await at(), at0, 'back at Title: still in the same place');
   await ui.key('Escape');
   // ---- each section is put in order by itself: dragging with the real mouse, or the menu
   const sorder = async (sec) => page.$$eval(`#sideList [data-sec="${sec}"] > .sitem, #sideList [data-sec="${sec}"] > .snode`, (xs) => xs.map((x) => x.dataset.node || x.dataset.side));
@@ -373,12 +476,15 @@ const assert = require('assert');
   await ui.menu(side('t:urgent'), 'Move up');
   assert.deepEqual(await sorder('tags'), ['t:urgent', 't:shop'], 'a tag moved up');
   assert.deepEqual((await sideSaved()).tags, ['urgent', 'shop']);
-  // Locked hidden: the menu shows it again, and it keeps its place
-  await ui.menu(side('locks'), 'Hide Locked');
+  // Locked hidden: a right-click on the sidebar's empty space shows it again (1.4.73), and it keeps its place
+  await ui.menu(side('locks'), 'Hide Locked tab');
   assert.equal(await ui.count(side('locks')), 0, 'Locked hidden (as in the tab bar)');
   await ui.menu(side('rem'), 'Move up');
   assert.deepEqual((await sideSaved()).places, ['favs', 'rem', 'notes', 'locks'], 'hidden Locked keeps its place in the order');
-  await ui.menu(side('notes'), 'Show Locked');
+  await ui.rclick('#sideList');
+  assert.deepEqual(await ui.menuLabels(), ['Show Locked tab'], 'the sidebar’s empty space: Locked');
+  await ui.key('Escape');
+  await ui.menu('#sideList', 'Show Locked tab');
   assert.deepEqual(await sorder('places'), ['favs', 'rem', 'notes', 'locks']);
   // main takes only what it knows: known places, groups that exist, tags the list may see
   await ui.H['settings:set']({}, { sideOrder: { places: ['bin', 'favs', 'favs'], groups: ['nope', HOME], tags: ['urgent', 'ghost'] }, sideOpen: ['nope', HOME, HOME] });
@@ -416,12 +522,100 @@ const assert = require('assert');
   await ui.settle();
   assert.ok(await page.$eval('#side', (x) => x.getBoundingClientRect().width) < 80 && await page.isHidden(`${side('notes')} .sl`), 'a narrow window: a rail of icons');
   await ui.page.setViewportSize({ width: 1100, height: 800 });
+  await ui.settle();
+  // ---- 1.4.80: notes added to the sidebar ("Shortcuts": pinned means on top). Right-click a card → Add to sidebar
+  const sideNotes = async () => (await ui.get()).settings.sideNotes;
+  const refresh = async () => { await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await ui.settle(); };
+  const shortcuts = () => page.$$eval('#sideList [data-sec="notes"] > .sitem', (xs) => xs.map((x) => x.dataset.side));
+  assert.deepEqual(await sideNotes(), [], 'none at first');
+  assert.equal(await ui.count('#sideList [data-sec="notes"]'), 0, 'no Shortcuts section while there are none');
+  await ui.click(side('notes'));
+  await ui.rclick(ui.noteKey(L));
+  assert.ok((await ui.menuLabels()).includes('Add to sidebar') && !(await ui.menuLabels()).includes('Remove from sidebar'), 'a card’s menu: Add to sidebar');
+  await ui.key('Escape');
+  await ui.menu(ui.noteKey(L), 'Add to sidebar');
+  assert.deepEqual(await sideNotes(), [L], 'main keeps it');
+  assert.deepEqual(await shortcuts(), [`n:${L}`], 'its row shows under Shortcuts');
+  assert.equal(await ui.text('#sideList [data-sec="notes"] .shead'), 'Shortcuts');
+  assert.equal(await ui.text(`${side(`n:${L}`)} .sl`), 'Loose one', 'the row says the note’s title');
+  assert.ok(await page.$eval(`${side(`n:${L}`)} .spaper`, (x) => x.style.background !== ''), 'a little sheet of its colour');
+  const secs = await page.$$eval('#sideList > nav', (xs) => xs.map((x) => x.dataset.sec));
+  assert.deepEqual(secs.slice(0, 3), ['places', 'notes', 'groups'], 'Shortcuts sit between the places and the groups');
+  await ui.rclick(ui.noteKey(L));
+  assert.ok((await ui.menuLabels()).includes('Remove from sidebar') && !(await ui.menuLabels()).includes('Add to sidebar'), 'then the card offers to remove it');
+  await ui.key('Escape');
+  const noteBefore = JSON.stringify((await ui.get()).notes.find((n) => n.id === L));
+  // a click opens the note, as its card does; an open one has a dot
+  await ui.click(side(`n:${L}`));
+  assert.ok((await ui.get()).notes.find((n) => n.id === L).open, 'a click opens the note');
+  await refresh();
+  assert.equal(await ui.count(`${side(`n:${L}`)} .sopen`), 1, 'an open note’s row has a dot');
+  await ui.H['list:close-note']({}, L);
+  await refresh();
+  assert.equal(await ui.count(`${side(`n:${L}`)} .sopen`), 0);
+  // more of them: in the order added; Move up / down and dragging keep their own order
+  await ui.click(`${side(`g:${HOME}`)}`);
+  await ui.menu(ui.noteKey(B), 'Add to sidebar');
+  assert.deepEqual(await shortcuts(), [`n:${L}`, `n:${B}`], 'added at the end');
+  await ui.rclick(side(`n:${B}`));
+  const rowMenu = await ui.menuLabels();
+  assert.equal(rowMenu[0], 'Move up', 'a row’s menu: Move up first');
+  assert.ok(rowMenu.includes('Note design…') && rowMenu.includes('Remove from sidebar'), 'then the card’s own menu');
+  await ui.key('Escape');
+  await ui.menu(side(`n:${B}`), 'Move up');
+  assert.deepEqual(await shortcuts(), [`n:${B}`, `n:${L}`], 'Bread moved up');
+  assert.deepEqual(await sideNotes(), [B, L], 'main keeps the order');
+  assert.deepEqual((await ui.get()).settings.sideOrder.groups, [WORK, HOME, SAFE], 'the groups’ order is untouched');
+  // the Bin hides its row, Restore brings it back where it was; deleted for good, it's gone from the list too
+  await ui.H['list:trash']({}, L);
+  await refresh();
+  assert.deepEqual(await shortcuts(), [`n:${B}`], 'in the Bin: no row');
+  assert.deepEqual(await sideNotes(), [B, L], 'but it stays in the list');
+  await ui.H['list:restore']({}, L);
+  await refresh();
+  assert.deepEqual(await shortcuts(), [`n:${B}`, `n:${L}`], 'restored: back in its place');
+  // a note inside a hidden group has no row; a note with its own lock shows what its card shows
+  await ui.H['groups:hide']({}, SAFE); // (opened with the password earlier)
+  await ui.H['settings:set']({}, { sideNotes: [B, L, F, 'nope', L] });
+  await refresh();
+  assert.deepEqual(await sideNotes(), [B, L, F], 'main keeps notes that exist, each once');
+  assert.deepEqual(await shortcuts(), [`n:${B}`, `n:${L}`], 'Diary (inside the locked Safe) has no row');
+  await ui.H['list:set-locked']({}, L, true, 'pw1234');
+  await refresh();
+  assert.equal(await ui.text(`${side(`n:${L}`)} .sl`), 'Locked note', 'a locked note’s row hides its title');
+  assert.equal(await ui.count(`${side(`n:${L}`)} .spaper`), 0, 'and has a lock instead of its colour');
+  await ui.rclick(side(`n:${L}`));
+  assert.ok((await ui.menuLabels()).includes('Remove from sidebar') && !(await ui.menuLabels()).includes('Note design…'), 'a locked one: only the locked card’s menu, and Remove');
+  await ui.key('Escape');
+  await ui.H['list:set-locked']({}, L, false, 'pw1234');
+  await ui.H['settings:set']({}, { sideNotes: [B] });
+  await ui.H['list:set-locked']({}, L, true, 'pw1234');
+  await refresh();
+  await ui.click(side('notes'));
+  await ui.rclick(ui.noteKey(L));
+  assert.ok(!(await ui.menuLabels()).includes('Add to sidebar'), 'a locked note isn’t added');
+  await ui.key('Escape');
+  await ui.H['list:set-locked']({}, L, false, 'pw1234');
+  await ui.H['settings:set']({}, { sideNotes: [B, L] });
+  await refresh();
+  // only the sidebar changed, never the note
+  const noteAfter = JSON.parse(JSON.stringify((await ui.get()).notes.find((n) => n.id === L)));
+  const was = JSON.parse(noteBefore);
+  assert.deepEqual([noteAfter.title, noteAfter.groupId, noteAfter.pinned, noteAfter.favorite], [was.title, was.groupId, was.pinned, was.favorite], 'the note itself is the same');
+  // Remove from sidebar (its row's menu)
+  await ui.menu(side(`n:${B}`), 'Remove from sidebar');
+  assert.deepEqual(await sideNotes(), [L]);
+  assert.deepEqual(await shortcuts(), [`n:${L}`]);
   await ui.H['settings:set']({}, { listView: 'huge' });
   assert.equal((await ui.get()).settings.listView, 'sidebar', 'main takes only tabs or sidebar');
   await ui.click(side('settings'));
   await ui.click('#sView [data-v="tabs"]');
   assert.ok(await page.isHidden('#side') && await ui.visible('#tabs'), 'Tabs again');
   assert.equal((await ui.get()).settings.listView, 'tabs');
+  // 1.4.80: the tab bar has no sidebar: the card's menu doesn't offer it
+  await ui.rclick(ui.noteKey(L));
+  assert.ok(!(await ui.menuLabels()).some((x) => /sidebar/.test(x)), 'Tabs: no Add to sidebar');
+  await ui.key('Escape');
   // 1.4.45: a tag only a hidden note has is forgotten by the sidebar's order, on disk too (no tag of a locked note stays)
   await ui.H['list:set-locked']({}, D, true, 'pw1234');
   assert.deepEqual((await ui.get()).settings.sideOrder.tags, ['shop'], 'urgent (only on Report, now locked) is gone from the order');
