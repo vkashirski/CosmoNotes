@@ -17,6 +17,62 @@
 (() => {
   const NEWS = [
     {
+      v: '1.4.88',
+      items: [],
+      fixes: [
+        "The pin's list shows every open window of an app, like each VS Code folder.",
+      ],
+    },
+    {
+      v: '1.4.87',
+      items: [],
+      other: [
+        'Right-click an empty spot among your notes and pick New group to make an empty group. Name it right away.',
+        'A group stays when you move its last note out. Delete it from its menu when you no longer need it.',
+      ],
+    },
+    {
+      v: '1.4.86',
+      items: [],
+      other: [
+        'A note you add to the sidebar shows as a tab in the tabs layout, and the other way round. Right-click a note and pick Add to tabs.',
+      ],
+    },
+    {
+      v: '1.4.85',
+      items: [],
+      fixes: [
+        'In My order, one line in the middle of the gap shows where a card will go.',
+      ],
+    },
+    {
+      v: '1.4.84',
+      items: [],
+      other: [
+        'Cards glide to their new places when you move them in Free or My order. The card you dropped lands on top.',
+      ],
+    },
+    {
+      v: '1.4.83',
+      items: [],
+      other: [
+        'Locked notes and groups can be moved like the others. Drag them into a group or to a new place.',
+        'With Free, the window grows and shrinks by whole cards, so the grid always fits.',
+      ],
+      fixes: [
+        'With Free, a card can go to any empty spot, even far from the other cards.',
+      ],
+    },
+    {
+      v: '1.4.82',
+      items: [
+        'Sort by Free to place cards anywhere, like icons on a desktop. Drag a card to an empty spot and it stays there.',
+      ],
+      other: [
+        'Sort by My order keeps the cards packed in the order you choose. Drop a card between two others to move it there.',
+      ],
+    },
+    {
       v: '1.4.81',
       items: [],
       other: [

@@ -281,6 +281,13 @@
     return ids;
   }
   const notesInTree = (id) => { const ids = subtreeIds(id); return live().filter((n) => n.groupId && ids.has(n.groupId)); };
+  // 1.4.87 (the owner's wish): a group shows, empty or not (main sends none in the Bin), except one whose notes are all
+  // hidden by their reminders: it hides with them
+  const groupHere = (id) => {
+    if (notesInTree(id).length) return true;
+    const ids = subtreeIds(id);
+    return !V.state.notes.some((n) => !n.deletedAt && n.groupId && ids.has(n.groupId));
+  };
   const isInside = (id, ancestorId) => chainOf(id).some((g) => g.id === ancestorId);
   // 1.1.13: locked = its own lock or a locked group around it. Locked notes and groups can't be deleted.
   const noteIsLocked = (n) => !!(n.ownLock || n.locked || chainOf(n.groupId).some((g) => g.locked));
@@ -301,14 +308,14 @@
   // isn't open stay hidden (a line under the cards says how many) until "Unlock all".
   function lockedOnes() {
     const notes = live().filter((n) => n.ownLock);
-    const groups = V.state.groups.filter((g) => g.locked && notesInTree(g.id).length);
+    const groups = V.state.groups.filter((g) => g.locked && groupHere(g.id));
     const sn = notes.filter(noteShown);
     const sg = groups.filter(groupShown);
     return { notes: sn, groups: sg, hidden: notes.length + groups.length - sn.length - sg.length };
   }
   function favourites() {
     const notes = live().filter((n) => n.favorite);
-    const groups = V.state.groups.filter((g) => g.favorite && notesInTree(g.id).length);
+    const groups = V.state.groups.filter((g) => g.favorite && groupHere(g.id));
     const sn = notes.filter(noteShown);
     const sg = groups.filter(groupShown);
     return { notes: sn, groups: sg, hidden: notes.length + groups.length - sn.length - sg.length };
@@ -334,7 +341,7 @@
     const count = new Map();
     const add = (t) => count.set(t, (count.get(t) || 0) + 1);
     for (const n of live()) for (const t of n.tags || []) add(t);
-    for (const g of V.state.groups) if ((g.tags || []).length && notesInTree(g.id).length) for (const t of g.tags) add(t);
+    for (const g of V.state.groups) if ((g.tags || []).length && groupHere(g.id)) for (const t of g.tags) add(t);
     return [...count.keys()].sort((a, b) => a.localeCompare(b)).map((tag) => ({ tag, count: count.get(tag) }));
   }
 
@@ -357,15 +364,20 @@
     return out;
   }
   const pinnedTab = (gid) => tabsNow().some((t) => t.group === gid);
-  // 1.4.80: a note added to the sidebar (settings.sideNotes, list/events.js "the notes added to the sidebar")
-  const sideNoted = (id) => Array.isArray(V.state.settings.sideNotes) && V.state.settings.sideNotes.includes(id);
+  // the shortcuts (settings.sideNotes, 1.4.80; list/events.js "the shortcuts"): notes added to the sidebar, which are also
+  // the note tabs of the Tabs layout (1.4.86, the owner's wish). One list, in its order, for both layouts
+  const shortcutsNow = () => (Array.isArray(V.state.settings.sideNotes) ? V.state.settings.sideNotes : []);
+  const isShortcut = (id) => shortcutsNow().includes(id);
   // the tab being looked at: 'notes' | 'favs' | 'locks' | 'bin' | 'settings' | 'g:<group id>'
   const tabKey = () => (V.tab === 'notes' && V.tabRoot ? `g:${V.tabRoot}` : V.tab);
 
+  // Free and My order (1.4.82) have no date to sort by: where they don't apply (Favourites, Locked, a search) and for cards
+  // with no spot yet, the cards go by Last edited
   function sortItems(items) {
     const p = sortPrefs();
     const sign = p.dir === 'asc' ? 1 : -1;
-    items.sort((a, b) => sign * (keyOf(a, p.by) - keyOf(b, p.by)));
+    const by = p.by === 'created' ? 'created' : 'updated';
+    items.sort((a, b) => sign * (keyOf(a, by) - keyOf(b, by)));
     if (p.groups !== 'mixed') {
       const groups = items.filter((i) => i.kind === 'group');
       const notes = items.filter((i) => i.kind === 'note');
@@ -374,9 +386,73 @@
     return items;
   }
 
+  // ---------- 1.4.82: Free and My order (settings.listSort.by 'free' / 'mine', the owner's wish). The cards of a place (the
+  // top level: 'top', or a group: its id) stay where they were put: settings.listSpots[place]['n:<id>' | 'g:<id>'] =
+  // [column, row]. Free shows them on that grid, gaps and all (like icons on a desktop); My order packs them, in the order
+  // of their spots. Both read the same spots, so switching between them keeps the arrangement. Only the top level and the
+  // inside of a group use them; Favourites, Locked and a search go by Last edited (sortItems).
+  const arrangedBy = () => (['free', 'mine'].includes(sortPrefs().by) ? sortPrefs().by : null);
+  const placeOf = (gid) => gid || 'top';
+  const cardKey = (it) => (it.kind === 'group' ? `g:${it.group.id}` : `n:${it.note.id}`);
+  function spotsAt(place) {
+    const all = V.state.settings.listSpots;
+    const o = all && typeof all === 'object' ? all[place] : null;
+    return o && typeof o === 'object' ? o : {};
+  }
+  const spotOk = (v) => Array.isArray(v) && Number.isInteger(v[0]) && Number.isInteger(v[1]) && v[0] >= 0 && v[1] >= 0;
+  // Where the cards of `place` go with `cols` columns. `items` come in sortItems' order (a card with no spot, or whose spot
+  // another card already took, gets one in that order). → { items (in reading order), cells: Map key → [col, row] (Free),
+  // spots: { key: [col, row] } = what to save for every card shown (a spot right of the window's columns is kept, only
+  // shown elsewhere meanwhile, so a wider window puts the card back) }
+  function arrange(items, place, cols, by) {
+    cols = Math.max(1, cols | 0);
+    const saved = spotsAt(place);
+    const at = (c, r) => `${c},${r}`;
+    const spots = {};
+    if (by === 'mine') {
+      const has = items.filter((it) => spotOk(saved[cardKey(it)]));
+      const none = items.filter((it) => !spotOk(saved[cardKey(it)]));
+      const pos = (it) => saved[cardKey(it)];
+      has.sort((a, b) => pos(a)[1] - pos(b)[1] || pos(a)[0] - pos(b)[0]); // (stable: the same spot twice keeps sortItems' order)
+      let next = 0; const taken = new Set();
+      for (const it of has) {
+        const [c, r] = pos(it);
+        if (taken.has(at(c, r))) { none.unshift(it); continue; }
+        taken.add(at(c, r)); spots[cardKey(it)] = [c, r];
+        next = Math.max(next, r * cols + Math.min(c, cols - 1) + 1);
+      }
+      const ordered = has.filter((it) => spots[cardKey(it)]);
+      for (const it of none) { // after the last card, in reading order
+        while (taken.has(at(next % cols, Math.floor(next / cols)))) next++;
+        spots[cardKey(it)] = [next % cols, Math.floor(next / cols)]; taken.add(at(next % cols, Math.floor(next / cols))); next++;
+        ordered.push(it);
+      }
+      return { items: ordered, cells: null, spots };
+    }
+    const cells = new Map(); const taken = new Set(); const later = [];
+    for (const it of items) {
+      const k = cardKey(it); const s = saved[k];
+      if (spotOk(s) && s[0] < cols && !taken.has(at(s[0], s[1]))) { cells.set(k, [s[0], s[1]]); taken.add(at(s[0], s[1])); spots[k] = [s[0], s[1]]; } else later.push(it);
+    }
+    const wide = new Set(); // spots right of the columns shown: each kept, unless another card's spot is the same
+    for (const it of later) {
+      const k = cardKey(it); const s = saved[k];
+      if (spotOk(s) && s[0] >= cols && !wide.has(at(s[0], s[1]))) { wide.add(at(s[0], s[1])); spots[k] = [s[0], s[1]]; }
+    }
+    let i = 0; // the others take the first free spots, left to right, top to bottom
+    for (const it of later) {
+      while (taken.has(at(i % cols, Math.floor(i / cols)))) i++;
+      const cell = [i % cols, Math.floor(i / cols)];
+      taken.add(at(cell[0], cell[1])); cells.set(cardKey(it), cell);
+      if (!spots[cardKey(it)]) spots[cardKey(it)] = cell;
+    }
+    const ordered = [...items].sort((a, b) => { const x = cells.get(cardKey(a)); const y = cells.get(cardKey(b)); return x[1] - y[1] || x[0] - y[0]; });
+    return { items: ordered, cells, spots };
+  }
+
   Object.assign(K, { S, $, $$, COLORS, DARK_COLORS, COLOR_NAMES, SWATCH, GCOLORS, GNAMES, THEMES, SIZES, SIZE_NAMES,
     sizeNow, themeNow, ICON, cardsTabNow, navBack, sel, h, when, full, plural, tilt, swatchStrip, load, live, noteById,
-    groupById, childGroups, chainOf, subtreeIds, notesInTree, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE,
+    groupById, childGroups, chainOf, subtreeIds, notesInTree, groupHere, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE,
     isShut, noteShown, groupShown, lockedOnes, favourites, tagsOfNote, tagsOfGroup, finding, noteFits, groupFits, knownTags,
-    sortPrefs, sortItems, tabsNow, pinnedTab, sideNoted, tabKey });
+    sortPrefs, sortItems, tabsNow, pinnedTab, shortcutsNow, isShortcut, tabKey, arrangedBy, placeOf, cardKey, spotsAt, arrange });
 })();

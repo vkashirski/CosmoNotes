@@ -3,11 +3,13 @@
 // its own sub-group), moving up / to a group / to the top, making a group from several picked items, ungrouping and
 // dissolving, a group's look, colour and name font (and no recolouring of a whole group), a new note made inside an open group,
 // groups and the Bin, locking a group (its notes and sub-groups hide), groups.json on disk, and the "make a group" tip.
+// 1.4.87: empty groups stay (groups:new; a move that empties one), Delete group puts the group in the Bin.
 const assert = require('assert');
 const app = require('./helpers/app');
 
 (async () => {
   const { H, ev } = await app.start();
+  let e2, e3; // made further down
   const get = () => app.list();
   const noteIn = async (id) => (await app.card(id)).groupId;
   const parentOf = async (gid) => (await app.group(gid)).parentId;
@@ -134,15 +136,28 @@ const app = require('./helpers/app');
   n = await H['groups:trash'](null, T);
   assert.equal(n, 1, 'the whole group to the Bin');
   assert.ok((await app.card(e)).deletedAt);
-  assert.ok(await app.group(T), 'group kept while its notes are in the Bin');
+  // 1.4.87: the group itself goes to the Bin: the list doesn't get it, groups.json keeps it
+  assert.equal(await app.group(T), undefined, 'a deleted group leaves the list');
+  assert.ok(app.readJSON('groups.json').groups.find((y) => y.id === T).deletedAt, 'kept in the Bin with its notes');
   await H['list:restore'](null, e);
   assert.equal(await noteIn(e), T, 'a restored note goes back into its group');
+  assert.ok(await app.group(T), 'and brings its group back from the Bin');
   // groups.json on disk has the tree
   const saved = app.readJSON('groups.json');
   assert.equal(saved.groups.find((y) => y.id === T).parentId, G);
   await H['list:trash'](null, e);
   await H['list:destroy'](null, e); await H['list:destroy'](null, made);
-  assert.equal(await app.group(T), undefined, 'a group goes once its notes are gone for good');
+  assert.ok(await app.group(T), '1.4.87: an emptied group stays');
+  // a group deleted with its notes goes for good with the last of them; an empty one at once
+  const T2 = await H['groups:make-from'](null, [e2 = await app.newNote()], null);
+  await H['groups:trash'](null, T2);
+  assert.ok(app.readJSON('groups.json').groups.some((y) => y.id === T2), 'in the Bin while its note is');
+  await H['list:destroy'](null, e2);
+  assert.ok(!app.readJSON('groups.json').groups.some((y) => y.id === T2), 'gone for good with its last note');
+  const tParent = await parentOf(T);
+  assert.equal(await H['groups:trash'](null, T), 0, 'Delete group on an empty group');
+  assert.ok(!app.readJSON('groups.json').groups.some((y) => y.id === T), 'gone at once');
+  assert.ok(tParent === null || (await app.group(tParent)), 'the group around it stays');
   // ---- 1.4.9: several at once, the look of several groups, Undo / Redo of moves (main/move-history.js)
   const m1 = await app.newNote(); const m2 = await app.newNote(); const m3 = await app.newNote();
   const A = await H['groups:make-from'](null, [m1, m2], null);
@@ -154,7 +169,7 @@ const app = require('./helpers/app');
   assert.equal((await get()).settings.moves.undo, 'Paste');
   mm = await H['groups:move-many'](null, [m1, m2, B], null);
   assert.deepEqual(mm, { moved: 3, kept: 0 }, 'all out to the top level');
-  assert.equal(await app.group(A), undefined, 'A was emptied, so it went away');
+  assert.ok(await app.group(A), '1.4.87: A was emptied, and it stays');
   let u = await H['groups:undo']();
   assert.equal(u.label, 'Move'); assert.equal(u.moved, 3);
   assert.ok(await app.group(A), 'Undo brings A back, with its own id');
@@ -162,7 +177,7 @@ const app = require('./helpers/app');
   assert.equal((await get()).settings.moves.redo, 'Move');
   u = await H['groups:redo']();
   assert.equal(u.moved, 3);
-  assert.equal(await app.group(A), undefined, 'Redo moves them out again');
+  assert.equal(await noteIn(m1), null, 'Redo moves them out again'); assert.ok(await app.group(A));
   await H['groups:undo'](); await H['groups:undo'](); // back before the paste: B at the top, m1 and m2 in A
   assert.equal(await parentOf(B), null); assert.equal(await noteIn(m1), A);
   await H['groups:undo'](); // B's "New group": m3 back at the top, B goes away
@@ -237,6 +252,38 @@ const app = require('./helpers/app');
   assert.equal(await H['groups:undo'](), null);
   assert.equal((await get()).settings.moves.undo, null);
   for (const id of [m1, m2]) { await H['list:trash'](null, id); await H['list:destroy'](null, id); }
+
+  // ---- 1.4.87 (the owner's wish): a new empty group (right-click on the list's empty space): it stays empty, also after a
+  // move empties it; inside a group too, never inside one a lock hides; one Undo step (Undo takes it away while empty);
+  // a locked empty group can't be deleted
+  const E1 = await H['groups:new'](null, null);
+  assert.ok(E1 && (await app.group(E1)), 'an empty group'); assert.equal(await parentOf(E1), null);
+  assert.equal((await get()).settings.moves.undo, 'New group');
+  const E2 = await H['groups:new'](null, E1);
+  assert.equal(await parentOf(E2), E1, 'inside a group');
+  await H['groups:move-to'](null, d, E2); await H['groups:move-to'](null, d, null);
+  assert.ok(await app.group(E2), 'emptied by a move: it stays');
+  await H['groups:undo'](); await H['groups:undo']();
+  assert.ok(await app.group(E2), 'undoing the moves leaves it');
+  u = await H['groups:undo']();
+  assert.equal(u.label, 'New group'); assert.equal(await app.group(E2), undefined, 'Undo takes the new group away');
+  await H['groups:redo']();
+  assert.equal(await parentOf(E2), E1, 'Redo brings it back where it was');
+  await H['groups:dissolve'](null, E2);
+  assert.equal(await app.group(E2), undefined, 'Ungroup removes an empty group');
+  await H['groups:undo']();
+  assert.ok(await app.group(E2), 'Undo brings it back'); await H['groups:redo']();
+  assert.equal(await app.group(E2), undefined, 'and Redo ungroups it again');
+  assert.ok((await H['groups:set-locked'](null, E1, true)).ok);
+  assert.equal(await H['groups:new'](null, E1), null, 'never inside a group a lock hides');
+  assert.equal((await H['groups:trash'](null, E1)).error, 'locked', 'a locked empty group is not deleted');
+  assert.ok((await H['groups:set-locked'](null, E1, false, '2468')).ok);
+  // groups saved before groups had a place in the Bin: one whose notes are all in the Bin goes there (it hid before)
+  const old = await H['groups:make-from'](null, [e3 = await app.newNote()], null);
+  await H['list:trash'](null, e3);
+  assert.ok(await app.group(old), 'its notes binned one by one: it stays, empty');
+  const gj = app.readJSON('groups.json');
+  assert.equal(gj.v, 2);
 
   // a group with one note stays; dissolving it, and the tip stays off with no groups left
   const one = await H['groups:make-from'](null, [d], null);

@@ -1,6 +1,6 @@
 'use strict';
 const { app, ipcMain, shell } = require('electron');
-const { cleanListTabs, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, FONTS, CHECK_OPTS, OVERRIDE_KEYS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFxOpacity, resetPatch, cleanRemindSound, cleanVolume } = require('../store');
+const { cleanListTabs, cleanListSpots, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, FONTS, CHECK_OPTS, OVERRIDE_KEYS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFxOpacity, resetPatch, cleanRemindSound, cleanVolume } = require('../store');
 const EVENING = require('../src/evening');
 const { PAPER } = require('./constants');
 const { broadcastSettings, spellLanguages } = require('./settings');
@@ -91,9 +91,18 @@ function registerSettingsIpc() {
     // 1.4.80: the notes added to the sidebar, in their order there. Only the list's own line changes, never a note, so a note
     // its lock hides can be in it too (its row shows what its card shows)
     if (Array.isArray(patch.sideNotes)) S.store.settings.sideNotes = cleanSideNotes(patch.sideNotes, (id) => !!S.store.get(id));
+    // 1.4.82: where the cards sit in Free / My order. A patch holds whole places ('top' or a group id): each one replaces
+    // that place's spots. Only the list's own line changes, never a note or group
+    if (patch.listSpots && typeof patch.listSpots === 'object') {
+      const has = (k) => (k[0] === 'n' ? !!S.store.get(k.slice(2)) : S.store.groups.has(k.slice(2)));
+      const got = cleanListSpots(patch.listSpots, has, (id) => S.store.groups.has(id));
+      const all = { ...(S.store.settings.listSpots || {}) };
+      for (const place of Object.keys(patch.listSpots)) { if (got[place]) all[place] = got[place]; else delete all[place]; }
+      S.store.settings.listSpots = all;
+    }
     if (patch.listSort && typeof patch.listSort === 'object') {
       const ls = { ...S.store.settings.listSort };
-      if (['updated', 'created'].includes(patch.listSort.by)) ls.by = patch.listSort.by;
+      if (['updated', 'created', 'mine', 'free'].includes(patch.listSort.by)) ls.by = patch.listSort.by; // 1.4.82: My order, Free
       if (['desc', 'asc'].includes(patch.listSort.dir)) ls.dir = patch.listSort.dir;
       if (['mixed', 'first', 'last'].includes(patch.listSort.groups)) ls.groups = patch.listSort.groups;
       S.store.settings.listSort = ls;
@@ -104,7 +113,7 @@ function registerSettingsIpc() {
     if (ctChanged) applyClickThroughAll();
     if ('spellCheck' in patch || 'spellCyrillic' in patch || 'listTheme' in patch || fxChanged || checkKeys.length || eveChanged || panicChanged || ctChanged || remindChanged) broadcastSettings();
     // The list already shows a new sort order itself; telling it again made it redraw twice.
-    const onlySort = Object.keys(patch).every((k) => k === 'listSort' || k === 'listSize' || k === 'listTheme' || k === 'tagAny' || k === 'listTabs' || k === 'listView' || k === 'sideOrder' || k === 'sideOpen' || k === 'sideWidth' || k === 'sideNotes');
+    const onlySort = Object.keys(patch).every((k) => k === 'listSort' || k === 'listSize' || k === 'listTheme' || k === 'tagAny' || k === 'listTabs' || k === 'listView' || k === 'sideOrder' || k === 'sideOpen' || k === 'sideWidth' || k === 'sideNotes' || k === 'listSpots');
     if (!onlySort) notifyList();
     return true;
   });

@@ -74,7 +74,10 @@ const DEFAULT_SETTINGS = {
   listBounds: null,
   spellCheck: false, // spelling is ignored unless turned on
   spellCyrillic: false, // Cyrillic words are never underlined unless turned on
+  // by: updated | created | mine (My order) | free (Free, 1.4.82): with the last two the cards of a place stay where they
+  // were put (listSpots)
   listSort: { by: 'updated', dir: 'desc', groups: 'mixed' },
+  listSpots: {}, // 1.4.82: { [place: 'top' | group id]: { [card key 'n:<id>' | 'g:<id>']: [column, row] } } (cleanListSpots)
   listSize: 'm', // card size in the notes list: s | m | l | xl | xxl
   lock: null, // "salt:hash" of the one password/PIN for locked notes
   lockKind: null, // 'pin' (digits only, opens as soon as it's typed) | 'password' (null = password, set before 1.1.6)
@@ -102,7 +105,7 @@ const DEFAULT_SETTINGS = {
   sideOrder: { places: [], groups: [], tags: [] },
   sideOpen: [], // 1.4.45: the groups opened like folders in the sidebar (their sub-groups show under them)
   sideWidth: null, // 1.4.45: the sidebar's width in px, dragged at its edge (SIDE_WIDTH: 20% narrower to 20% wider); null = 212
-  sideNotes: [], // 1.4.80: notes added to the sidebar (right-click a card → Add to sidebar), in their order there (SIDE_NOTES_MAX)
+  sideNotes: [], // 1.4.80: notes added to the sidebar (right-click a card → Add to sidebar), in their order there (SIDE_NOTES_MAX); 1.4.86: also the note tabs of the Tabs layout
   madeGroup: false, // true once a group was ever made: the "drag to make a group" tip stops for good
   // 1.3.19: checklists in every note that hasn't chosen its own (note.checklist; Settings → Checklists)
   checkDrag: true, // drag a box to move its line (a click still ticks it)
@@ -187,6 +190,23 @@ const cleanSideOpen = (a, hasGroup = () => true) => uniqueStrings(a, hasGroup, 5
 // 1.4.80: the notes added to the sidebar (settings.sideNotes), in their order there: notes that exist (hasNote), each once
 const SIDE_NOTES_MAX = 100;
 const cleanSideNotes = (a, hasNote = () => true) => uniqueStrings(a, hasNote, SIDE_NOTES_MAX);
+// 1.4.82: where each card sits in Free / My order (settings.listSpots): per place ('top' or a group id that exists: hasPlace),
+// per card key ('n:<id>' / 'g:<id>' of a note or group that exists: hasKey), a whole [column, row]
+const SPOT_LIMITS = { places: 2000, cards: 5000, col: 199, row: 99999 };
+const spotOk = (v) => Array.isArray(v) && v.length === 2 && Number.isInteger(v[0]) && Number.isInteger(v[1])
+  && v[0] >= 0 && v[0] <= SPOT_LIMITS.col && v[1] >= 0 && v[1] <= SPOT_LIMITS.row;
+function cleanListSpots(o, hasKey = () => true, hasPlace = () => true) {
+  const out = {};
+  const x = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  for (const place of Object.keys(x).slice(0, SPOT_LIMITS.places)) {
+    const spots = x[place];
+    if (!place || (place !== 'top' && !hasPlace(place)) || !spots || typeof spots !== 'object' || Array.isArray(spots)) continue;
+    const kept = {};
+    for (const k of Object.keys(spots).slice(0, SPOT_LIMITS.cards)) if (/^[ng]:./.test(k) && hasKey(k) && spotOk(spots[k])) kept[k] = [spots[k][0], spots[k][1]];
+    if (Object.keys(kept).length) out[place] = kept;
+  }
+  return out;
+}
 function cleanSideWidth(v) {
   const x = Number(v);
   return v === null || v === '' || !Number.isFinite(x) ? null : Math.round(Math.min(SIDE_WIDTH.max, Math.max(SIDE_WIDTH.min, x)));
@@ -395,6 +415,9 @@ function normalizeGroup(x) {
     // 1.4.73: the colour of its tab and its sidebar row (src/tab-icons.js COLORS; null = none) and how strong (src/tab-icons.js ALPHA)
     tabColor: TAB_ICONS.cleanColor(x.tabColor),
     tabAlpha: TAB_ICONS.cleanAlpha(x.tabAlpha),
+    // 1.4.87: in the Bin (Delete group): when, else null. It comes back with any note restored into it, and goes for good
+    // with the last of its notes (purgeGroups). An empty group is never removed by itself
+    deletedAt: Number(x.deletedAt) || null,
   };
 }
 
@@ -744,6 +767,7 @@ class Store {
     this.settings.tagColors = TAGS.cleanColors(this.settings.tagColors); // 1.4.30
     this.groups = new Map();
     const g = readJson(this.groupsFile) || readJson(this.groupsFile + '.bak') || {};
+    const oldGroups = !(Number(g.v) >= 2); // 1.4.87: groups saved before groups had a place in the Bin
     for (const x of Array.isArray(g.groups) ? g.groups : []) {
       if (x && x.id) this.groups.set(String(x.id), normalizeGroup(x));
     }
@@ -758,7 +782,19 @@ class Store {
     this.settings.sideOpen = cleanSideOpen(this.settings.sideOpen, (id) => this.groups.has(id));
     this.settings.sideWidth = cleanSideWidth(this.settings.sideWidth);
     this.load();
+    // 1.4.87: before, a group whose notes were all in the Bin hid with them (an empty group went away): it goes to the Bin
+    // now, as Delete group does, so it doesn't show up empty. Only once, for groups saved before (v 2)
+    if (oldGroups && this.groups.size) {
+      for (const grp of this.groups.values()) {
+        const ns = this.notesInTree(grp.id, { includeBin: true });
+        if (!grp.deletedAt && ns.length && ns.every((n) => n.deletedAt)) grp.deletedAt = Date.now();
+      }
+      this.purgeGroups();
+      this.saveGroups();
+    }
     this.settings.sideNotes = cleanSideNotes(this.settings.sideNotes, (id) => this.notes.has(id)); // 1.4.80: notes gone are dropped
+    // 1.4.82: the spots of notes and groups gone are dropped, and those of places (groups) gone
+    this.settings.listSpots = cleanListSpots(this.settings.listSpots, (k) => (k[0] === 'n' ? this.notes.has(k.slice(2)) : this.groups.has(k.slice(2))), (id) => this.groups.has(id));
     this.loadSolos();
   }
 
@@ -916,6 +952,7 @@ class Store {
     if (!n) return;
     n.deletedAt = null;
     this.writeNow(id);
+    this.reviveGroups(n.groupId); // 1.4.87: its group comes back from the Bin with it
     if (this.onRestored) this.onRestored(id);
   }
 
@@ -929,7 +966,13 @@ class Store {
     // 1.4.80: gone for good, so off the sidebar too (in the Bin it only hides there, and comes back with Restore)
     const side = this.settings.sideNotes;
     if (Array.isArray(side) && side.includes(id)) { this.settings.sideNotes = side.filter((x) => x !== id); this.saveSettings(); }
-    this.cleanupGroups();
+    // 1.4.82: and its spot in Free / My order
+    const spots = this.settings.listSpots;
+    if (spots && Object.values(spots).some((p) => p && p['n:' + id])) {
+      this.settings.listSpots = cleanListSpots(spots, (k) => k !== 'n:' + id);
+      this.saveSettings();
+    }
+    this.purgeGroups();
     // Attachments still used by another note or a backup are kept.
     this.sweepAttachments(0);
   }
@@ -1010,7 +1053,7 @@ class Store {
 
   // ---------- groups (a folder tree: a note has groupId, a group has parentId) ----------
   saveGroups() {
-    writeFileSafe(this.groupsFile, JSON.stringify({ groups: [...this.groups.values()] }, null, 1));
+    writeFileSafe(this.groupsFile, JSON.stringify({ v: 2, groups: [...this.groups.values()] }, null, 1));
   }
 
   // true when group `id` is `ancestorId` itself or somewhere inside it
@@ -1062,6 +1105,7 @@ class Store {
     if (!n) return;
     n.groupId = groupId && this.groups.has(groupId) ? groupId : null;
     this.writeNow(noteId);
+    if (!n.deletedAt) this.reviveGroups(n.groupId); // 1.4.87: a note put into a group in the Bin brings it back
   }
 
   setParent(groupId, parentId) {
@@ -1070,8 +1114,30 @@ class Store {
     parentId = parentId && this.groups.has(parentId) ? parentId : null;
     if (parentId && this.isInside(parentId, groupId)) return false; // can't put a group inside itself
     g.parentId = parentId;
+    if (!g.deletedAt) this.reviveGroups(parentId, false); // 1.4.87: like a note (saved just below)
     this.saveGroups();
     return true;
+  }
+
+  // 1.4.87: a group is in the Bin when it or a group around it is (Delete group puts the group itself there)
+  inBin(groupId) {
+    return this.chain(groupId).some((g) => g.deletedAt);
+  }
+  // 1.4.87: group `groupId` and the groups around it come back from the Bin (a note restored into it, something moved in)
+  reviveGroups(groupId, save = true) {
+    let changed = false;
+    for (const g of this.chain(groupId)) if (g.deletedAt) { g.deletedAt = null; changed = true; }
+    if (changed && save) this.saveGroups();
+    return changed;
+  }
+  // 1.4.87: Delete group: the group goes to the Bin (its notes are binned by main/ipc-groups.js groups:trash); with nothing
+  // in it at all it is gone for good at once
+  trashGroup(groupId) {
+    const g = this.groups.get(groupId);
+    if (!g) return;
+    g.deletedAt = Date.now();
+    this.saveGroups();
+    this.purgeGroups();
   }
 
   createGroup(noteIds, { name = '', parentId = null } = {}) {
@@ -1103,10 +1169,9 @@ class Store {
     for (const c of this.groups.values()) if (c.parentId === id) c.parentId = g.parentId;
     this.groups.delete(id);
     this.saveGroups();
-    this.cleanupGroups();
   }
 
-  // 1.4.9: a group a move took away (emptied: cleanupGroups, or Ungroup) comes back as it was, with its own id, so Undo
+  // 1.4.9: a group a move took away (Ungroup, or one a step made: Undo) comes back as it was, with its own id, so Undo
   // can put things back into it (main/move-history.js). Its parent must still exist, or it goes to the top level.
   restoreGroup(copy) {
     if (!copy || !copy.id || this.groups.has(String(copy.id))) return this.groups.get(String(copy.id)) || null;
@@ -1117,17 +1182,29 @@ class Store {
     return g;
   }
 
-  // A group disappears once nothing inside it (not even a note in the bin) is left.
-  cleanupGroups() {
-    const used = new Set();
-    for (const n of this.notes.values()) {
-      for (const g of this.chain(n.groupId)) used.add(g.id);
-    }
+  // 1.4.87 (the owner's wish): an empty group stays until it is deleted or ungrouped. Only a group in the Bin goes by
+  // itself: for good, with everything inside it, once none of its notes is left (not even in the Bin)
+  purgeGroups() {
     let changed = false;
-    for (const id of [...this.groups.keys()]) {
-      if (!used.has(id)) { this.groups.delete(id); changed = true; }
+    for (const g of [...this.groups.values()]) {
+      if (!g.deletedAt || !this.groups.has(g.id) || this.notesInTree(g.id, { includeBin: true }).length) continue;
+      for (const id of this.subtree(g.id)) this.groups.delete(id);
+      changed = true;
     }
     if (changed) this.saveGroups();
+  }
+  // 1.4.87: take away groups a step made or took away (main/move-history.js Undo / Redo): only while nothing at all is in
+  // them (no other group either: every group inside is one of `ids`); true = some went
+  dropEmptyGroups(ids) {
+    let changed = false;
+    for (const id of ids) {
+      if (!this.groups.has(id) || this.notesInTree(id, { includeBin: true }).length) continue;
+      if (![...this.subtree(id)].every((x) => ids.includes(x))) continue;
+      for (const x of this.subtree(id)) this.groups.delete(x);
+      changed = true;
+    }
+    if (changed) this.saveGroups();
+    return changed;
   }
 
   // ---------- attachments ----------
@@ -1286,7 +1363,6 @@ class Store {
     }
     if (ids.length) {
       this.createGroup(ids, { name: `Restored Notes from ${backupDayName(name)}` });
-      this.cleanupGroups();
     }
     return restored;
   }
@@ -1315,4 +1391,4 @@ function backupDayName(name) {
   return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-module.exports = { cleanListTabs, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, SIDE_NOTES_MAX, SIDE_PLACES, SIDE_WIDTH, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };
+module.exports = { cleanListTabs, cleanListSpots, SPOT_LIMITS, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, SIDE_NOTES_MAX, SIDE_PLACES, SIDE_WIDTH, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };

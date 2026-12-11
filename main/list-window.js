@@ -29,6 +29,38 @@ function paintListFrame() {
     if (S.listWin.setTitleBarOverlay) S.listWin.setTitleBarOverlay({ color: bg, symbolColor: fg, height: 44 });
   } catch { /* older Windows: the buttons just keep their colour */ }
 }
+// ---------- 1.4.82: Free (list/cards.js `gridNow`, the owner's wish): the window only takes sizes that fit whole cards. The
+// list sends { w0, dw, h0, dh } (CSS px of its inside): inside width = w0 + n * dw, height = h0 + m * dh (n, m >= 1), or
+// null when Free is off. Resizing with the mouse snaps to the nearest such size, keeping the edge that isn't dragged.
+const MIN = { width: 340, height: 420 };
+let grid = null;
+const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
+function snapped(b, edge = '') {
+  const w = S.listWin;
+  const out = w.getBounds(); const inner = w.getContentBounds();
+  const fw = out.width - inner.width; const fh = out.height - inner.height; // the frame around the inside
+  const fit = (size, base, step, frame, min) => {
+    let n = Math.max(1, Math.round((size - frame - base) / step));
+    while (base + n * step + frame < min) n++;
+    return Math.round(base + n * step + frame);
+  };
+  const width = fit(b.width, grid.w0, grid.dw, fw, MIN.width);
+  const height = fit(b.height, grid.h0, grid.dh, fh, MIN.height);
+  return {
+    x: edge.includes('left') ? b.x + b.width - width : b.x,
+    y: edge.includes('top') ? b.y + b.height - height : b.y,
+    width, height,
+  };
+}
+const canSnap = () => !!(grid && S.listWin && !S.listWin.isDestroyed() && !S.listWin.isMaximized() && !S.listWin.isFullScreen() && !S.listWin.isMinimized());
+function setListGrid(g) {
+  grid = g && num(g.w0, -2000, 6000) && num(g.dw, 40, 2000) && num(g.h0, -2000, 6000) && num(g.dh, 40, 2000)
+    ? { w0: g.w0, dw: g.dw, h0: g.h0, dh: g.dh } : null;
+  if (!canSnap()) return;
+  const b = S.listWin.getBounds();
+  const s = snapped(b);
+  if (s.width !== b.width || s.height !== b.height) S.listWin.setBounds(s);
+}
 function showList() {
   if (S.listWin && !S.listWin.isDestroyed()) {
     if (S.listWin.isMinimized()) S.listWin.restore();
@@ -56,10 +88,18 @@ function showList() {
     if (!S.listWin || S.listWin.isDestroyed() || S.listWin.isMinimized() || S.listWin.isMaximized()) return;
     S.store.settings.listBounds = S.listWin.getBounds();
   };
+  // 1.4.82: Free snaps the size to whole cards (setListGrid)
+  S.listWin.on('will-resize', (e, b, details) => {
+    if (!canSnap()) return;
+    const s = snapped(b, (details && details.edge) || '');
+    if (s.width === b.width && s.height === b.height) return;
+    e.preventDefault();
+    S.listWin.setBounds(s);
+  });
   S.listWin.on('move', remember);
   S.listWin.on('resize', remember);
   S.listWin.on('close', () => { remember(); try { S.store.saveSettings(); } catch { /* ignore */ } });
-  S.listWin.on('closed', () => { S.listWin = null; listOpenGroups.clear(); S.listUnlockedAll = false; });
+  S.listWin.on('closed', () => { S.listWin = null; grid = null; listOpenGroups.clear(); S.listUnlockedAll = false; });
   // the mouse's back / forward buttons (some mice send these as Windows commands): move between group levels
   S.listWin.on('app-command', (e, cmd) => {
     if (cmd !== 'browser-backward' && cmd !== 'browser-forward') return;
@@ -76,4 +116,4 @@ function newReminder() {
   if (wc.isLoading && wc.isLoading()) wc.once('did-finish-load', send);
   else send();
 }
-module.exports = { LIST_THEMES, newReminder, paintListFrame, showList };
+module.exports = { LIST_THEMES, newReminder, paintListFrame, setListGrid, showList };

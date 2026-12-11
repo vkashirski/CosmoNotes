@@ -36,14 +36,16 @@ crypto.scrypt = (pw, salt, len, o, cb) => (typeof o === 'function' ? scrypt0(pw,
 crypto.scryptSync = (pw, salt, len, o) => scryptSync0(pw, salt, len, cheap(o));
 
 // ---- app pins ask PowerShell which program each main window is (main/app-pin.js, 1.4.68): never a real one here.
-// E.__programs = [{ h: '<hwnd>', n: 'ProcessName', d: 'Description' }] is the answer; unset = PowerShell failed.
+// E.__programs = [{ h: '<hwnd>', n: 'ProcessName', d: 'Description' }] is the answer; unset = PowerShell failed. A function
+// gets the window handles the script asks UI Automation about (1.4.88) and returns the answer.
 const cp = require('child_process');
 const execFile0 = cp.execFile;
 cp.execFile = function (file, args, opts, cb) {
   if (!/powershell/i.test(String(file))) return execFile0.apply(this, arguments);
   const done = typeof opts === 'function' ? opts : cb;
   E.__psCalls = (E.__psCalls || 0) + 1;
-  const list = E.__programs;
+  const asked = ((/\$hs = @\(([\d,]*)\)/.exec(String(args[args.length - 1])) || [])[1] || '').split(',').filter(Boolean);
+  const list = typeof E.__programs === 'function' ? E.__programs(asked) : E.__programs;
   setImmediate(() => (list ? done(null, JSON.stringify(list), '') : done(new Error('no PowerShell'), '', '')));
   return { kill() {} };
 };

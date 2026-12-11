@@ -33,6 +33,24 @@ const app = require('./helpers/app');
   assert.equal((await s()).listSize, 'l', 'unknown size ignored');
   await H['settings:set'](null, { listSort: { by: 'created', dir: 'asc', groups: 'first', junk: 1 } });
   assert.deepEqual((await s()).listSort, { by: 'created', dir: 'asc', groups: 'first' }, 'only the known parts of the sort are kept');
+  // 1.4.82: My order and Free, and where the cards sit (listSpots: whole places, each replaced by itself)
+  for (const by of ['mine', 'free']) {
+    await H['settings:set'](null, { listSort: { by } });
+    assert.equal((await s()).listSort.by, by, `${by} is a sort`);
+  }
+  {
+    const one = w.noteId; const two = await app.newNote();
+    await H['settings:set'](null, { listSpots: { top: { [`n:${one}`]: [2, 1], [`n:${two}`]: [1.5, 0], 'n:gone': [0, 0], junk: [0, 1] }, nogroup: { [`n:${one}`]: [0, 0] } } });
+    assert.deepEqual((await s()).listSpots, { top: { [`n:${one}`]: [2, 1] } }, 'only whole spots of notes that exist, in places that exist');
+    await H['settings:set'](null, { listSpots: { top: { [`n:${two}`]: [0, 0], [`n:${one}`]: [1, 0] } } });
+    assert.deepEqual((await s()).listSpots.top, { [`n:${two}`]: [0, 0], [`n:${one}`]: [1, 0] }, 'a place is replaced whole');
+    assert.deepEqual(app.readJSON('settings.json').listSpots.top, { [`n:${two}`]: [0, 0], [`n:${one}`]: [1, 0] }, 'saved to disk');
+    await H['list:trash'](null, two);
+    await H['list:destroy'](null, two);
+    assert.deepEqual((await s()).listSpots.top, { [`n:${one}`]: [1, 0] }, 'a note deleted for good loses its spot');
+    await H['settings:set'](null, { listSpots: { top: {} } });
+    assert.ok(!('top' in (await s()).listSpots), 'an empty place is dropped');
+  }
 
   // ---- see-through for new notes: 5 % steps, at least 25 %
   assert.equal((await s()).defaultOpacity, 1);

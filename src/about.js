@@ -9,7 +9,7 @@
  * Keep each item short: one or two plain sentences.
  */
 window.COSMO_ABOUT = {
-  LAST_UPDATED: '2026-12-10',
+  LAST_UPDATED: '2026-12-11',
 
   FEATURES: [
     {
@@ -175,6 +175,7 @@ window.COSMO_ABOUT = {
         'Drag places, groups and tags in the sidebar to put them in order. Or right-click: Move up, Move down.',
         'Right-click a group in the sidebar to change its name, icon and colour.',
         'Right-click a note and pick Add to sidebar. It shows under Shortcuts. Click it to open the note.',
+        'In the tabs layout, the same notes are tabs. Add one with Add to tabs. Each layout shows what you add in the other.',
         'Settings in the sidebar: “Back to notes” at the bottom goes back. So does Esc.',
         'Right-click a note or group for quick actions.',
         'Right-click → Note design… changes a note’s title, title font, colour and effects right in the list.',
@@ -193,6 +194,10 @@ window.COSMO_ABOUT = {
         'Moving to the Bin asks first. Shift+click skips the question.',
         'Closed a note by mistake? Ctrl+Shift+T here, or the tray’s “Reopen closed note”, opens it again.',
         'Sort by last edited or date made, newest or oldest first.',
+        'Sort by Free to place cards on any spot, like a desktop. Each group keeps its own layout.',
+        'With Free, the window snaps to whole cards.',
+        'Sort by My order to keep cards packed in your order. Drop a card between two others to move it there.',
+        'Locked notes and groups can be dragged to a new place or into a group.',
         'A setting a note changed for itself shows in Settings. “Use on all notes” puts the Settings one back.',
       ],
     },
@@ -200,11 +205,12 @@ window.COSMO_ABOUT = {
       title: 'Groups',
       items: [
         'Drag a note onto another to make a group. The card it goes into is outlined.',
+        'Right-click an empty spot among the notes → New group for an empty group. It stays until you delete it.',
         'Groups can hold groups, like folders. The mouse’s back and forward buttons move between levels.',
         'Inside a group, its bar with the back button stays at the top while you scroll.',
         'Four looks for a group (paper stack, folder, envelope, notebook) in 8 colours.',
         'Every group wears a label with its name and how many notes. The name can have its own font.',
-        'Name, lock or ungroup a group, or delete it. Its notes go to the Bin, and it says how many.',
+        'Name, lock or ungroup a group, or delete it. It goes to the Bin with its notes, and it says how many.',
         '“New note” inside an open group puts the note there.',
         'Edit → Card changes only the group’s card. Pick a group to change every note in it with Note design.',
         'New notes can get one colour, or a random one from several.',

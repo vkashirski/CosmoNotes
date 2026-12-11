@@ -10,6 +10,7 @@
 // the bar or the sidebar shows / hides Locked. 1.4.81: one click on a sidebar group opens it with its tree, or closes both
 // (fast clicks all count; the arrow is no button). 1.4.80: notes added to the sidebar (Shortcuts): a card's menu → Add to
 // sidebar, a click opens the note, their order, the Bin and a hidden group hide a row, a locked note's row, main's cleaning.
+// 1.4.86: the same shortcuts are the note tabs of the Tabs layout (Add to tabs / Remove from tabs, a click opens the note).
 const assert = require('assert');
 
 (async () => {
@@ -612,10 +613,50 @@ const assert = require('assert');
   await ui.click('#sView [data-v="tabs"]');
   assert.ok(await page.isHidden('#side') && await ui.visible('#tabs'), 'Tabs again');
   assert.equal((await ui.get()).settings.listView, 'tabs');
-  // 1.4.80: the tab bar has no sidebar: the card's menu doesn't offer it
+  // 1.4.86 (the owner's wish): the shortcuts are the note tabs of the Tabs layout. One list: added in either layout, it
+  // shows in both, in the same order
+  const noteTabs = () => page.$$eval('#tabs > .ntab:not([hidden])', (ts) => ts.map((t) => t.dataset.key));
+  const ntab = (id) => `#tabs .ntab[data-key="n:${id}"]`;
+  await ui.tab('notes');
+  assert.deepEqual(await noteTabs(), [`n:${L}`], 'the sidebar’s shortcut is a tab here');
+  assert.equal(await ui.text(`${ntab(L)} .gtname`), 'Loose one', 'the tab says the note’s title');
+  assert.ok(await page.$eval(`${ntab(L)} .spaper`, (x) => x.style.background !== ''), 'with a little sheet of its colour');
+  const bar = await order();
+  assert.equal(bar[bar.length - 2], `n:${L}`, 'after the other tabs, before Settings');
   await ui.rclick(ui.noteKey(L));
-  assert.ok(!(await ui.menuLabels()).some((x) => /sidebar/.test(x)), 'Tabs: no Add to sidebar');
+  assert.ok((await ui.menuLabels()).includes('Remove from tabs') && !(await ui.menuLabels()).some((x) => /sidebar/.test(x)), 'Tabs: the card’s menu says tabs, not sidebar');
   await ui.key('Escape');
+  await ui.menu(ui.noteKey(L), 'Remove from tabs');
+  assert.deepEqual(await sideNotes(), [], 'removed from the one list');
+  assert.deepEqual(await noteTabs(), []);
+  await ui.menu(ui.noteKey(L), 'Add to tabs');
+  assert.deepEqual(await sideNotes(), [L], 'Add to tabs adds to the same list');
+  assert.deepEqual(await noteTabs(), [`n:${L}`]);
+  assert.equal(await on(), 'notes', 'a note’s tab is never the place shown');
+  await ui.click(ntab(L));
+  assert.ok((await ui.get()).notes.find((n) => n.id === L).open, 'a click opens the note');
+  assert.equal(await on(), 'notes', 'and the list stays where it was');
+  await ui.H['list:close-note']({}, L);
+  await ui.H['settings:set']({}, { sideNotes: [B, L] });
+  await refresh();
+  assert.deepEqual(await noteTabs(), [`n:${B}`, `n:${L}`], 'in the list’s order');
+  await ui.rclick(ntab(L));
+  const tabMenu = await ui.menuLabels();
+  assert.equal(tabMenu[0], 'Move left', 'a note tab’s menu: Move left first');
+  assert.ok(tabMenu.includes('Note design…') && tabMenu.includes('Remove from tabs'), 'then the card’s own menu');
+  await ui.key('Escape');
+  await ui.menu(ntab(L), 'Move left');
+  assert.deepEqual(await sideNotes(), [L, B], 'moved in the one list');
+  await ui.H['list:trash']({}, L); // (Loose one: no tag, so the sidebar's tag order is untouched)
+  await refresh();
+  assert.deepEqual(await noteTabs(), [`n:${B}`], 'in the Bin: no tab');
+  await ui.H['list:restore']({}, L);
+  // and the sidebar shows the same, in the same order
+  await ui.H['settings:set']({}, { listView: 'sidebar' });
+  await refresh();
+  assert.deepEqual(await shortcuts(), [`n:${L}`, `n:${B}`], 'the sidebar has what the tabs have');
+  await ui.H['settings:set']({}, { listView: 'tabs', sideNotes: [] });
+  await refresh();
   // 1.4.45: a tag only a hidden note has is forgotten by the sidebar's order, on disk too (no tag of a locked note stays)
   await ui.H['list:set-locked']({}, D, true, 'pw1234');
   assert.deepEqual((await ui.get()).settings.sideOrder.tags, ['shop'], 'urgent (only on Report, now locked) is gone from the order');

@@ -4,7 +4,7 @@
 (() => {
   const K = window.COSMO_LIST_KIT;
   const { V, S, $, $$, ICON, navBack, h, plural, load,
-    groupById, chainOf, notesInTree, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE, lockedOnes,
+    groupById, chainOf, notesInTree, groupHere, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE, lockedOnes,
     isShut, knownTags, render, modal, toast } = K;
   // defined in a later part:
   const clearSearch = K.later('clearSearch'), closeEditPop = K.later('closeEditPop');
@@ -80,7 +80,7 @@
     if (V.openGroup && (V.openGroup === g.id || isInside(V.openGroup, g.id))) V.openGroup = g.parentId || null;
     closeEditPop();
     const r = await S.groups.trash(g.id);
-    toast(r && r.error === 'locked' ? LOCKED_NO_DELETE : 'Moved to the Bin');
+    toast(r && r.error === 'locked' ? LOCKED_NO_DELETE : r ? 'Moved to the Bin' : 'Group deleted'); // 1.4.87: an empty one is gone
   }
 
   // ---------- passwords & locking
@@ -297,8 +297,8 @@
   $('#sqClear').addEventListener('click', () => { clearSettingsSearch(); $('#sq').focus(); });
 
   // ---- mouse back / forward buttons: back to the group level you were on before, and forward again.
-  // Levels that no longer exist (ungrouped, emptied, locked again) are skipped.
-  const canShow = (gid) => gid === null || (groupById(gid) && groupById(gid).open && notesInTree(gid).length > 0);
+  // Levels that no longer exist (ungrouped, deleted, locked again) are skipped.
+  const canShow = (gid) => gid === null || (groupById(gid) && groupById(gid).open && groupHere(gid));
   let navAt = 0;
   function navigate(dir) {
     if (!$('#modal').hidden || V.drag) return;

@@ -4,9 +4,9 @@
 (() => {
   const K = window.COSMO_LIST_KIT;
   const { V, S, $, $$, GCOLORS, THEMES, SIZES, sizeNow, themeNow, ICON, cardsTabNow, navBack, sel, h, when, full,
-    plural, tilt, live, groupById, childGroups, chainOf, subtreeIds, notesInTree, isInside, noteIsLocked,
+    plural, tilt, live, groupById, childGroups, chainOf, subtreeIds, notesInTree, groupHere, isInside, noteIsLocked,
     groupIsLocked, isShut, noteById, lockedOnes, favourites, sortItems, groupShown, finding, noteFits, groupFits,
-    knownTags, pinnedTab } = K;
+    knownTags, pinnedTab, arrangedBy, placeOf, cardKey, spotsAt, arrange, sortPrefs } = K;
   // defined in a later part:
   const selItems = K.later('selItems'), starBtn = K.later('starBtn'), lockBtn = K.later('lockBtn'),
     pickCard = K.later('pickCard'), clearSel = K.later('clearSel'), paintCards = K.later('paintCards'),
@@ -29,13 +29,13 @@
   function render(animate = false) {
     const liveNotes = live();
     const binned = V.state.notes.filter((n) => n.deletedAt);
-    if (V.openGroup && (!groupById(V.openGroup) || !groupById(V.openGroup).open || !notesInTree(V.openGroup).length)) {
-      // the group went away (emptied, ungrouped or locked again): go to the nearest level that still exists
-      const up = chainOf(V.openGroup).find((g) => g.id !== V.openGroup && g.open && notesInTree(g.id).length);
+    if (V.openGroup && (!groupById(V.openGroup) || !groupById(V.openGroup).open || !groupHere(V.openGroup))) {
+      // the group went away (deleted, ungrouped or locked again): go to the nearest level that still exists
+      const up = chainOf(V.openGroup).find((g) => g.id !== V.openGroup && g.open && groupHere(g.id));
       V.openGroup = up ? up.id : null;
     }
     // a group tab (V.tabRoot) holds while the view is that group or inside it, and the group is still a tab; else this is
-    // the Notes tab again (the group was unpinned, ungrouped, emptied or locked again, or the mouse's Back went outside it)
+    // the Notes tab again (the group was unpinned, ungrouped, deleted or locked again, or the mouse's Back went outside it)
     if (V.tabRoot && (V.tab !== 'notes' || !pinnedTab(V.tabRoot) || !V.openGroup || !(V.openGroup === V.tabRoot || isInside(V.openGroup, V.tabRoot)))) V.tabRoot = null;
     if (String(V.lastTab).startsWith('g:') && !pinnedTab(V.lastTab.slice(2))) V.lastTab = 'notes';
     // every move between group levels (opening a group, the back button, the path, Esc…) is remembered
@@ -77,6 +77,7 @@
     if (V.tab === 'bin') renderBin(binned);
     if (V.tab === 'settings') renderSettings();
     filterDone(); // 1.4.31
+    if (sortPrefs().by !== 'free') sendGrid(); // 1.4.82: Free off: the window's size is free again
   }
 
   // ---------- 1.4.10: tags. The row under the search box: every tag in use (the picked ones first, then A–Z); a click
@@ -286,7 +287,7 @@
     const key = (item.kind === 'group' ? 'g:' : 'n:') + item.id;
     if (sel.size > 1 && sel.has(key)) {
       // 1.3.28: shut ones (isShut) stay where they are
-      V.drag.many = selItems().filter((it) => !isShut(it.kind, it.note || it.group)).map((it) => ({ id: it.id, kind: it.kind }));
+      V.drag.many = selItems().map((it) => ({ id: it.id, kind: it.kind })); // 1.4.82: locked ones too
       const chip = h('div', { class: 'dragchip' }, `${V.drag.many.length} selected`);
       document.body.append(chip);
       e.dataTransfer.setDragImage(chip, 20, 16);
@@ -321,10 +322,10 @@
   }
   // where a dragged thing currently lives
   const locationOf = (d) => (d.kind === 'group' ? (groupById(d.id)?.parentId || null) : (V.state.notes.find((n) => n.id === d.id)?.groupId || null));
-  // can the dragged thing move into group `gid` (null = top level)? (1.3.28: never a shut one, nor into one)
-  const shutDrag = (d) => isShut(d.kind, d.kind === 'group' ? groupById(d.id) : noteById(d.id));
+  // can the dragged thing move into group `gid` (null = top level)? (1.3.28: never into a shut group; 1.4.82: a shut card
+  // itself moves, the owner's wish)
   function canMoveInto(d, gid) {
-    if (locationOf(d) === (gid || null) || shutDrag(d) || (gid && isShut('group', groupById(gid)))) return false;
+    if (locationOf(d) === (gid || null) || (gid && isShut('group', groupById(gid)))) return false;
     if (d.kind === 'group' && gid && (gid === d.id || isInside(gid, d.id))) return false;
     return true;
   }
@@ -339,6 +340,266 @@
     // 1.4.9: several cards move in one go, so one Ctrl+Z puts them all back
     if (d.many) { await S.groups.moveMany(d.many.filter((x) => canMoveInto(x, gid)).map((x) => x.id), gid || null); clearSel(); return; }
     if (canMoveInto(d, gid)) await S.groups.moveTo(d.id, gid || null);
+  }
+
+  // ---------- 1.4.82: Free and My order (list/base.js arrange). V.layout = how the cards shown are arranged: { place, by,
+  // cols, cells (Free), spots } while the top level or a group is shown with one of them, else null.
+  // A drop on a card's middle always does what it always did (a group, or inside). Free: a card dropped on an empty spot
+  // goes there (.spotghost shows it). My order: a card dropped at another's left or right edge, or in the gap between two,
+  // goes there (.insmark shows where, and the cards on both sides make room). Locked cards move like the others.
+  V.layout = null;
+  V.insert = null; // My order, while dragging: { key, after } = the card the drop goes next to (insertAt)
+  const shownHere = (key) => !!(V.layout && V.layout.spots[key]);
+  const dragKey = (d) => (d.kind === 'group' ? 'g:' : 'n:') + d.id;
+  // what to save for the place shown: every card's spot (V.layout.spots), plus the spots of cards not shown now (a note a
+  // reminder hides…) where no card shown sits
+  function spotsToSave(spots) {
+    const used = new Set(Object.values(spots).map((s) => `${s[0]},${s[1]}`));
+    const out = { ...spots };
+    for (const [k, s] of Object.entries(spotsAt(V.layout.place))) if (!out[k] && !used.has(`${s[0]},${s[1]}`)) { out[k] = s; used.add(`${s[0]},${s[1]}`); }
+    return out;
+  }
+  function saveSpots(spots, lifted = [], e = null) {
+    const place = V.layout.place;
+    const all = { ...(V.state.settings.listSpots || {}), [place]: spotsToSave(spots) };
+    V.state.settings.listSpots = all;
+    glide(lifted, e, () => render());
+    S.settings.set({ listSpots: { [place]: all[place] } });
+  }
+  // 1.4.83 (the owner's wish): after a move the cards glide to their new places (FLIP: measured before and after `change`,
+  // then each slides from where it was). The ones picked up fly from where they were dropped (`e`), lifted and on top of
+  // the others. On `translate` / `scale`, so the card's tilt (`transform`) stays; none when the system asks for less motion
+  function glide(lifted, e, change) {
+    const box = $('#cards');
+    const was = new Map([...box.children].filter((c) => c.dataset.key).map((c) => [c.dataset.key, c.getBoundingClientRect()]));
+    change();
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const c of box.children) {
+      const k = c.dataset.key;
+      const b = was.get(k);
+      if (!b || !c.animate) continue;
+      const a = c.getBoundingClientRect();
+      const up = lifted.includes(k);
+      const i = up ? lifted.indexOf(k) : 0;
+      // a card picked up starts under the mouse (the next ones a little behind it), the others where they were
+      const dx = up && e ? e.clientX - (a.left + a.width / 2) + i * 10 : b.left - a.left;
+      const dy = up && e ? e.clientY - (a.top + a.height / 2) + i * 10 : b.top - a.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && !up) continue;
+      if (up) { c.classList.remove('dragging'); c.style.zIndex = String(30 - i); }
+      const run = c.animate(up
+        ? [{ translate: `${dx}px ${dy}px`, scale: '1.08', filter: 'drop-shadow(0 14px 18px rgba(60,40,10,.35))' }, { translate: '0 0', scale: '1', filter: 'drop-shadow(0 0 0 rgba(60,40,10,0))' }]
+        : [{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }],
+      { duration: up ? 380 : 300, easing: 'cubic-bezier(.22,.9,.3,1)' });
+      if (up) run.onfinish = run.oncancel = () => { c.style.zIndex = ''; };
+    }
+  }
+  // the grid's measures (CSS px)
+  function gridOf(box) {
+    const cs = getComputedStyle(box);
+    const px = (v) => parseFloat(v) || 0;
+    return { cs, cw: px(cs.getPropertyValue('--cw')) || 156, ch: px(cs.getPropertyValue('--ch')) || 168, cg: px(cs.columnGap), rg: px(cs.rowGap) };
+  }
+  function colsOf(box) {
+    const { cs, cw, cg } = gridOf(box);
+    const w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    return Math.max(1, Math.floor((w + cg) / (cw + cg)));
+  }
+  // Free: the grid's spot under the mouse ([column, row]; the gaps between cards split in half). Anywhere in the view
+  // counts: right of the last column is the last column, below the last row is a new row
+  function spotUnder(box, e) {
+    const { cs, cw, ch, cg, rg } = gridOf(box);
+    const r = box.getBoundingClientRect();
+    const x = e.clientX - r.left - parseFloat(cs.paddingLeft);
+    const y = e.clientY - r.top - parseFloat(cs.paddingTop);
+    return [Math.min(V.layout.cols - 1, Math.max(0, Math.floor((x + cg / 2) / (cw + cg)))), Math.max(0, Math.floor((y + rg / 2) / (ch + rg)))];
+  }
+  // the cards being dragged that are shown here
+  const movers = (d) => dragList(d).map(dragKey).filter(shownHere);
+  function freeSpotFor(d, cell) {
+    if (!V.layout || V.layout.by !== 'free' || !d) return false;
+    const moving = new Set(movers(d));
+    if (!moving.size) return false;
+    for (const [k, c] of V.layout.cells) if (!moving.has(k) && c[0] === cell[0] && c[1] === cell[1]) return false;
+    return true;
+  }
+  // Free: drop on an empty spot. The card grabbed goes there; other selected ones take the next free spots after it
+  function dropAt(d, cell, e = null) {
+    const moving = movers(d);
+    const first = moving.includes(dragKey(d)) ? dragKey(d) : moving[0];
+    const order = [first, ...moving.filter((k) => k !== first)];
+    const spots = {};
+    const taken = new Set();
+    for (const [k, c] of V.layout.cells) if (!moving.includes(k)) taken.add(`${c[0]},${c[1]}`);
+    for (const [k, s] of Object.entries(V.layout.spots)) if (!moving.includes(k)) spots[k] = s;
+    const cols = V.layout.cols;
+    let i = cell[1] * cols + cell[0];
+    for (const k of order) {
+      while (taken.has(`${i % cols},${Math.floor(i / cols)}`)) i++;
+      spots[k] = [i % cols, Math.floor(i / cols)];
+      taken.add(`${i % cols},${Math.floor(i / cols)}`);
+    }
+    saveSpots(spots, order, e);
+    if (d.many) clearSel();
+  }
+  // My order: the cards shown, in their order
+  const shownCards = () => [...$('#cards').children].filter((c) => c.classList.contains('card') && shownHere(c.dataset.key));
+  const EDGE = 0.3; // the outer 30% of a card on each side: a drop there goes next to it; its middle makes a group
+  // where a drop at the mouse goes: { key, after } next to a card, or null (a card's middle, or nowhere to go)
+  // where a card sits in the grid on screen: its layout box, without the tilt (transform) or the room it makes while a
+  // drag goes by (translate). Measuring the moved boxes made the bar jump between the two sides of a gap (1.4.85)
+  function spotRect(c) {
+    const p = c.offsetParent;
+    const pr = p ? p.getBoundingClientRect() : { left: 0, top: 0 };
+    const left = pr.left + (p ? p.clientLeft - p.scrollLeft : 0) + c.offsetLeft;
+    const top = pr.top + (p ? p.clientTop - p.scrollTop : 0) + c.offsetTop;
+    return { left, top, right: left + c.offsetWidth, bottom: top + c.offsetHeight, width: c.offsetWidth, height: c.offsetHeight };
+  }
+  function insertAt(e, d) {
+    const moving = new Set(movers(d));
+    if (!moving.size) return null;
+    const { rg } = gridOf($('#cards'));
+    const all = shownCards().map((c) => ({ key: c.dataset.key, r: spotRect(c) }));
+    if (!all.length) return null;
+    const x = e.clientX; const y = e.clientY;
+    const hit = all.find((o) => x >= o.r.left && x <= o.r.right && y >= o.r.top && y <= o.r.bottom);
+    let at;
+    if (hit) {
+      const rel = (x - hit.r.left) / hit.r.width;
+      if (rel > EDGE && rel < 1 - EDGE) return null;
+      at = { key: hit.key, after: rel >= 0.5 };
+    } else {
+      const row = all.filter((o) => y >= o.r.top - rg / 2 && y <= o.r.bottom + rg / 2);
+      if (!row.length) at = y > all[all.length - 1].r.bottom ? { key: all[all.length - 1].key, after: true } : { key: all[0].key, after: false };
+      else {
+        const best = row.reduce((a, b) => (Math.abs(x - (b.r.left + b.r.right) / 2) < Math.abs(x - (a.r.left + a.r.right) / 2) ? b : a));
+        at = { key: best.key, after: x > (best.r.left + best.r.right) / 2 };
+      }
+    }
+    if (moving.has(at.key)) return null; // next to itself: nothing changes
+    const keys = all.map((o) => o.key); // nor where the drop would leave the order as it is
+    const rest = keys.filter((k) => !moving.has(k));
+    const i = rest.indexOf(at.key) + (at.after ? 1 : 0);
+    const next = [...rest.slice(0, i), ...keys.filter((k) => moving.has(k)), ...rest.slice(i)];
+    if (next.every((k, j) => k === keys[j])) return null;
+    return at;
+  }
+  function insertDrop(d, at, e = null) {
+    const keys = shownCards().map((c) => c.dataset.key);
+    const moving = keys.filter((k) => movers(d).includes(k)); // in their own order
+    if (!moving.length || moving.includes(at.key)) return;
+    const order = keys.filter((k) => !moving.includes(k));
+    order.splice(order.indexOf(at.key) + (at.after ? 1 : 0), 0, ...moving);
+    const cols = V.layout.cols;
+    const spots = {};
+    order.forEach((k, j) => { spots[k] = [j % cols, Math.floor(j / cols)]; });
+    saveSpots(spots, [dragKey(d), ...moving.filter((k) => k !== dragKey(d))].filter((k) => moving.includes(k)), e);
+    if (d.many) clearSel();
+  }
+  // Free: the sizes the window may take, so the cards area is always whole cards wide and high (main/list-window.js
+  // setListGrid): inside width = w0 + n * dw, height = h0 + m * dh. null when Free is off; nothing new while the notes
+  // can't be measured (another tab shown)
+  let gridSent = '';
+  function sendGrid() {
+    let g = null;
+    if (sortPrefs().by === 'free') {
+      const view = $('#viewNotes'); const box = $('#cards');
+      if (view.hidden || !box.clientWidth) return;
+      const { cs, cw, ch, cg, rg } = gridOf(box);
+      const content = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const top = box.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop + parseFloat(cs.paddingTop);
+      g = {
+        w0: Math.ceil(window.innerWidth - content - cg), dw: cw + cg,
+        h0: Math.ceil(window.innerHeight - view.clientHeight + top + parseFloat(getComputedStyle(view).paddingBottom) - rg), dh: ch + rg,
+      };
+    }
+    const j = JSON.stringify(g);
+    if (j === gridSent) return;
+    gridSent = j;
+    S.list.grid(g);
+  }
+  {
+    const view = $('#viewNotes'); const box = $('#cards');
+    const ghost = h('div', { class: 'spotghost', hidden: true });
+    const mark = h('div', { class: 'insmark', hidden: true });
+    const hideGhost = () => { ghost.hidden = true; ghost.remove(); };
+    const unroom = () => $$('#cards .room-l, #cards .room-r').forEach((c) => c.classList.remove('room-l', 'room-r'));
+    const hideMark = () => { mark.hidden = true; mark.remove(); unroom(); V.insert = null; };
+    // the grid's own ground: the cards area and the empty view around it, not the bars above it
+    const onGround = (t) => t === view || t === $('#tip') || box.contains(t);
+    // one bar, in the middle of the gap: "after A" and "before B" of the same gap draw the same bar. At the end of a row
+    // (no card right of it on that row) it stands after the card; at a row's start, before it
+    function showMark(at) {
+      const cards = shownCards().filter((c) => !c.classList.contains('dragging'));
+      const i = cards.findIndex((c) => c.dataset.key === at.key);
+      let left = at.after ? cards[i] : cards[i - 1];
+      let right = at.after ? cards[i + 1] : cards[i];
+      const lr = left && spotRect(left); const rr = right && spotRect(right);
+      const sameRow = lr && rr && Math.abs(lr.top - rr.top) < 2;
+      if (!sameRow) { if (at.after) right = null; else left = null; }
+      const { cg } = gridOf(box);
+      const x = sameRow ? (lr.right + rr.left) / 2 : left ? lr.right + cg / 2 : rr.left - cg / 2;
+      const r = left ? lr : rr;
+      unroom();
+      if (left) left.classList.add('room-l');
+      if (right) right.classList.add('room-r');
+      mark.style.left = `${Math.round(x - 2)}px`;
+      mark.style.top = `${r.top}px`;
+      mark.style.height = `${r.height}px`;
+      if (mark.parentNode !== document.body) document.body.append(mark);
+      mark.hidden = false;
+    }
+    // My order: decided before a card's own handlers (capture), so a card's edge or a gap is a place to drop, not a group
+    const mine = (e) => {
+      if (!V.layout || V.layout.by !== 'mine' || !V.drag || !onGround(e.target)) { if (V.insert) hideMark(); return null; }
+      const at = insertAt(e, V.drag);
+      if (!at) { if (V.insert) hideMark(); return null; }
+      V.insert = at;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      $$('#cards .drop-on').forEach((c) => c.classList.remove('drop-on'));
+      showMark(at);
+      return at;
+    };
+    view.addEventListener('dragenter', mine, true);
+    view.addEventListener('dragover', mine, true);
+    view.addEventListener('drop', (e) => {
+      if (!V.layout || V.layout.by !== 'mine') return;
+      const at = mine(e);
+      hideMark();
+      if (!at) return;
+      e.stopPropagation();
+      insertDrop(V.drag, at, e);
+    }, true);
+    // Free: an empty spot anywhere in the view
+    const free = (e) => {
+      if (!V.layout || V.layout.by !== 'free' || !V.drag || !onGround(e.target) || e.target.closest('.card')) { hideGhost(); return null; }
+      const cell = spotUnder(box, e);
+      if (!freeSpotFor(V.drag, cell)) { hideGhost(); return null; }
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      ghost.style.gridColumn = String(cell[0] + 1); ghost.style.gridRow = String(cell[1] + 1);
+      if (ghost.parentNode !== box) box.append(ghost);
+      ghost.hidden = false;
+      return cell;
+    };
+    view.addEventListener('dragenter', free);
+    view.addEventListener('dragover', free);
+    view.addEventListener('dragleave', (e) => { if (!view.contains(e.relatedTarget)) { hideGhost(); hideMark(); } });
+    view.addEventListener('drop', (e) => {
+      const cell = free(e);
+      hideGhost();
+      if (cell) dropAt(V.drag, cell, e);
+    });
+    document.addEventListener('dragend', () => { hideGhost(); hideMark(); }, true);
+    // a wider or narrower cards area: Free lays the cards out again, and the window's sizes follow (the sidebar's width)
+    let soon = 0;
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => {
+        if (V.layout && V.layout.by === 'free' && !V.drag && colsOf(box) !== V.layout.cols) render();
+        clearTimeout(soon);
+        soon = setTimeout(sendGrid, 150);
+      }).observe(box);
+    }
   }
 
   function noteCard(n, i, { inGroup = false } = {}) {
@@ -365,7 +626,7 @@
       'data-color': n.color,
       'data-font': n.font,
       'data-key': key,
-      draggable: shut ? 'false' : 'true',
+      draggable: 'true', // 1.4.82: a locked one too
       style: `--r:${tilt(n.id)}deg; animation-delay:${Math.min(i, 12) * 18}ms`,
       title: n.open ? 'Click to bring to front · Ctrl+click to select · right-click for more' : 'Click to open · Ctrl+click to select · right-click for more',
       onclick: (e) => { if (pickCard(e, key)) return; S.list.openNote(n.id); },
@@ -374,7 +635,8 @@
     card.addEventListener('dragstart', (e) => startDrag(e, { id: n.id, kind: 'note' }, card));
     card.addEventListener('dragend', endDrag);
     dropTarget(card,
-      () => !isShut('note', now()) && (V.drag.many ? !V.drag.many.some((x) => x.id === n.id) : V.drag.kind === 'note' && V.drag.id !== n.id && !shutDrag(V.drag)),
+      // 1.4.82: locked notes too (the owner's wish); not while My order puts it next to a card (V.insert)
+      () => !V.insert && (V.drag.many ? !V.drag.many.some((x) => x.id === n.id) : V.drag.kind === 'note' && V.drag.id !== n.id),
       async (d) => {
         if (!d.many) return S.groups.make(d.id, n.id);
         await S.groups.makeFrom([n.id, ...d.many.map((x) => x.id)], now().groupId || null);
@@ -421,7 +683,7 @@
     const lockBadge = g.locked ? h('span', { class: 'glock', html: g.open ? ICON.unlock : ICON.lockA }) : null;
     const label = h('div', { class: 'glabel' },
       h('b', { class: g.name ? '' : 'unnamed', 'data-font': g.titleFont || 'hand' }, g.name || 'Group'),
-      h('small', {}, plural(notes.length, 'note')));
+      h('small', {}, notes.length ? plural(notes.length, 'note') : 'Empty')); // 1.4.87: an empty group stays
     const style = g.style || 'stack';
     if (style === 'folder') {
       return h('div', { class: 'art folder' },
@@ -452,7 +714,7 @@
       back[1] ? h('div', { class: 'sheet s3', 'data-color': back[1].color }) : null,
       back[0] ? h('div', { class: 'sheet s2', 'data-color': back[0].color }) : null,
       h('div', { class: 'sheet s1', 'data-color': top ? top.color : 'yellow', 'data-font': top ? top.font : 'hand' },
-        front || h('div', { class: 'body' }, h('div', { class: 'lockmark', html: ICON.lockA }))),
+        front || h('div', { class: 'body' }, hiddenG ? h('div', { class: 'lockmark', html: ICON.lockA }) : null)), // empty: a blank sheet
       h('span', { class: 'clip' }),
       label,
       g.locked && g.open ? lockBadge : null);
@@ -465,7 +727,7 @@
     const card = h('div', {
       class: `card group look-${g.style || 'stack'}${g.open ? '' : ' locked'}`,
       'data-key': key,
-      draggable: isShut('group', g) ? 'false' : 'true',
+      draggable: 'true', // 1.4.82: a locked one too
       style: `--r:${tilt(g.id) * 0.5}deg; --gc:${GCOLORS[g.color] || GCOLORS.kraft}; animation-delay:${Math.min(i, 12) * 18}ms`,
       title: `${g.name || 'Group'} · ${plural(notes.length, 'note')}${subs ? ` · ${plural(subs, 'group')} inside` : ''}${g.locked ? ' · locked' : ''}\nClick to open · Ctrl+click to select · drop a note here to add it · right-click for more`,
       onclick: (e) => { if (pickCard(e, key)) return; openGroupView(g); },
@@ -474,7 +736,7 @@
       tagPills(g.tags));
     card.addEventListener('dragstart', (e) => startDrag(e, { id: g.id, kind: 'group' }, card));
     card.addEventListener('dragend', endDrag);
-    dropTarget(card, () => canMove(V.drag, g.id), (d) => (d.many ? moveInto(d, g.id) : S.groups.make(d.id, g.id)), () => 'Put inside');
+    dropTarget(card, () => !V.insert && canMove(V.drag, g.id), (d) => (d.many ? moveInto(d, g.id) : S.groups.make(d.id, g.id)), () => 'Put inside');
     return card;
   }
 
@@ -616,8 +878,25 @@
     const els = [];
     const old = new Set([...cardCache.values()].map((x) => x.el));
     refreshed.clear();
+    V.layout = null;
     const done = () => {
       placeCards(box, els);
+      // 1.4.82: Free puts each card on its spot of the grid (rows keep their height when empty, and one more row stays below
+      // to drop into); everything else flows as before
+      const cells = V.layout && V.layout.cells;
+      box.classList.toggle('free', !!cells);
+      box.style.minHeight = '';
+      if (cells) {
+        const { ch, rg } = gridOf(box);
+        const rows = Math.max(0, ...[...cells.values()].map((c) => c[1] + 1)) + 1;
+        box.style.minHeight = `${rows * ch + (rows - 1) * rg}px`;
+      }
+      $('#viewNotes').classList.toggle('freegrid', sortPrefs().by === 'free');
+      for (const el of els) {
+        const c = cells && cells.get(el.dataset.key);
+        el.style.gridColumn = c ? String(c[0] + 1) : '';
+        el.style.gridRow = c ? String(c[1] + 1) : '';
+      }
       cardCache = used;
       // 1.4.16: a picture the window already has (this card's, a moment ago) can be shown at once. Its load event only
       // comes a frame later, and until then it is hidden (.wait): the picture blinked on every refresh
@@ -632,6 +911,7 @@
       markMore(fresh
         ? [...new Set([...[...fresh].map((el) => el.querySelector(':scope > .body')).filter(Boolean), ...box.querySelectorAll('.card > .body:not([data-m])'), ...document.querySelectorAll('.sheet > .body')])]
         : box.querySelectorAll('.card > .body, .sheet > .body'));
+      sendGrid(); // 1.4.82: Free: the window's sizes follow the card size
     };
     // 1.4.10: the words typed (q) and the tags: picked under the search box or typed as #tag (fd.on)
     const fd = finding();
@@ -728,8 +1008,7 @@
           if ((inside && (!inside.has(x.id) || x.id === g.id)) || !groupShown(x) || !groupFits(x, fd)) continue;
           const up = x.parentId ? groupById(x.parentId) : null;
           if (up && (!g || up.id !== g.id) && groupFits(up, fd)) continue;
-          const ns = notesInTree(x.id);
-          if (ns.length) found.push({ kind: 'group', group: x, notes: ns });
+          if (groupHere(x.id)) found.push({ kind: 'group', group: x, notes: notesInTree(x.id) });
         }
       }
       const items = sortItems(found);
@@ -742,15 +1021,22 @@
     const here = g ? g.id : null;
     const items = [];
     for (const cg of childGroups(here)) {
-      const ns = notesInTree(cg.id);
-      if (ns.length) items.push({ kind: 'group', group: cg, notes: ns });
+      if (groupHere(cg.id)) items.push({ kind: 'group', group: cg, notes: notesInTree(cg.id) });
     }
     const known = new Set(V.state.groups.map((x) => x.id));
     for (const n of liveNotes) {
       const at = n.groupId && known.has(n.groupId) ? n.groupId : null;
       if (at === here) items.push({ kind: 'note', note: n });
     }
-    sortItems(items).forEach((it, i) => els.push(it.kind === 'group' ? groupEl(it.group, it.notes, i, used) : noteEl(it.note, i, !!g, used)));
+    let shown = sortItems(items);
+    const by = arrangedBy();
+    if (by) { // 1.4.82: Free / My order
+      const place = placeOf(here);
+      const a = arrange(shown, place, colsOf(box), by);
+      V.layout = { place, by, cols: colsOf(box), cells: a.cells, spots: a.spots };
+      shown = a.items;
+    }
+    shown.forEach((it, i) => els.push(it.kind === 'group' ? groupEl(it.group, it.notes, i, used) : noteEl(it.note, i, !!g, used)));
     done();
     if (g) $('#tip').textContent = 'To move a note up a level, drag it onto the button left of the group’s name.';
     else if (liveNotes.length >= 2 && !V.state.groups.length && !V.state.settings.madeGroup) $('#tip').textContent = 'Tip: drag a note onto another one to put them in a group.';

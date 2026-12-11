@@ -8,7 +8,7 @@ const { lockInfo } = require('./settings');
 const crypt = require('./crypt');
 const { notifyList } = require('./list-notify');
 const { groupOpenInList, groupShut, hiddenInList, hideNewlyLocked, revealedNow, seenTags, unlockedForNow } = require('./list-visibility');
-const { showList } = require('./list-window');
+const { setListGrid, showList } = require('./list-window');
 const { recorded, recordCopy, undoMove, redoMove, moveHistory } = require('./move-history');
 const REMIND = require('../src/reminders');
 const { S, wins } = require('./state');
@@ -16,6 +16,8 @@ const { S, wins } = require('./state');
 function registerGroupIpc() {
   // list window
   ipcMain.handle('list:show', () => showList());
+  // 1.4.82: Free: the sizes the list window may take (main/list-window.js setListGrid); only the list's own page sends it
+  ipcMain.on('list:grid', (e, g) => { if (S.listWin && !S.listWin.isDestroyed() && e && e.sender === S.listWin.webContents) setListGrid(g); });
   ipcMain.handle('list:get', () => {
     // 1.4.45: the sidebar's tag order forgets a tag the list may no longer see (its notes got locked): off the disk too
     const side = S.store.settings.sideOrder;
@@ -70,7 +72,8 @@ function registerGroupIpc() {
         deletedAt: n.deletedAt,
         restoredFrom: n.restoredFrom,
       })),
-      groups: [...S.store.groups.values()].map((g) => ({ ...g, open: groupOpenInList(g.id), forNow: !!g.locked && unlockedForNow.has(g.id) })),
+      // 1.4.87: not the groups in the Bin (Delete group): the list never shows them; their notes are in the Bin
+      groups: [...S.store.groups.values()].filter((g) => !S.store.inBin(g.id)).map((g) => ({ ...g, open: groupOpenInList(g.id), forNow: !!g.locked && unlockedForNow.has(g.id) })),
       // 1.4.55: reminders of their own (main/reminders.js): never a surprise before it goes off; a locked one's message only
       // after Unlock all
       solos: S.store.solos.filter((r) => !r.surprise).map((r) => REMIND.soloSeen(r, S.listUnlockedAll)),
@@ -84,12 +87,19 @@ function registerGroupIpc() {
   });
 
   // ---------- groups: a folder tree made by dragging in the list
-  // 1.3.28 (the owner's wish): nothing here changes a note or group its lock hides in the list (`hiddenInList`, `groupShut`),
-  // nor puts anything into such a group: unlock it first
-  const shut = (id) => (S.store.groups.has(id) ? groupShut(id) : !!S.store.get(id) && hiddenInList(S.store.get(id)));
+  // 1.3.28: nothing is put into a group its lock hides in the list (`groupShut`): unlock it first. 1.4.82 (the owner's wish):
+  // a note or group its lock hides can itself be moved (into a group, up a level, next to another), like any other: only
+  // where it sits changes, never what is in it (its sealed fields stay as they are: store.js setGroup writes diskForm)
+  const shutGroup = (id) => S.store.groups.has(id) && groupShut(id);
+  // inside a group a lock hides (the list doesn't show it): it stays where it is
+  const insideShut = (id) => {
+    const g = S.store.groups.get(id);
+    const around = g ? g.parentId : S.store.get(id)?.groupId;
+    return !!around && shutGroup(around);
+  };
   // 1.4.9: every change of where things sit goes through `recorded` (main/move-history.js), so Ctrl+Z in the list undoes it
   ipcMain.handle('groups:make', (e, dragId, targetId) => recorded('Move', () => {
-    if (!dragId || dragId === targetId || shut(dragId) || shut(targetId)) return null;
+    if (!dragId || dragId === targetId || shutGroup(targetId) || insideShut(dragId) || insideShut(targetId)) return null;
     const dragGroup = S.store.groups.get(dragId);
     const target = S.store.get(targetId);
     const targetGroup = S.store.groups.get(targetId);
@@ -105,7 +115,6 @@ function registerGroupIpc() {
         else S.store.createGroup([targetId, dragId], { parentId: target.groupId }); // new group, inside the current one
       } else return null;
     }
-    S.store.cleanupGroups();
     hideNewlyLocked();
     notifyList();
     // where the dragged note/group ended up
@@ -113,20 +122,19 @@ function registerGroupIpc() {
   }));
   // one level up: a note leaves its group, a group leaves its parent
   const moveUp = (id) => {
-    if (shut(id)) return;
+    if (insideShut(id)) return;
     const g = S.store.groups.get(id);
     if (g) S.store.setParent(id, g.parentId ? S.store.groups.get(g.parentId)?.parentId : null);
     else {
       const n = S.store.get(id);
       if (n && n.groupId) S.store.setGroup(id, S.store.groups.get(n.groupId)?.parentId || null);
     }
-    S.store.cleanupGroups();
     notifyList();
   };
   ipcMain.handle('groups:move-up', (e, id) => recorded('Move', () => moveUp(id)));
   // put one note or group straight into a group (or the top level with null); false = it can't go there
   const putIn = (id, groupId) => {
-    if (shut(id)) return false;
+    if (insideShut(id)) return false;
     if (S.store.groups.has(id)) return S.store.setParent(id, groupId);
     if (!S.store.get(id)) return false;
     S.store.setGroup(id, groupId);
@@ -136,7 +144,6 @@ function registerGroupIpc() {
   ipcMain.handle('groups:move-to', (e, id, groupId) => recorded('Move', () => {
     groupId = groupId && S.store.groups.has(groupId) ? groupId : null;
     if (groupShut(groupId) || !putIn(id, groupId)) return false;
-    S.store.cleanupGroups();
     hideNewlyLocked();
     notifyList();
     return true;
@@ -155,7 +162,6 @@ function registerGroupIpc() {
       if (was === groupId) continue; // already there
       if (putIn(id, groupId)) moved++; else kept++;
     }
-    S.store.cleanupGroups();
     hideNewlyLocked();
     notifyList();
     return { moved, kept };
@@ -169,6 +175,7 @@ function registerGroupIpc() {
     const list = [...new Set([].concat(ids))].filter((id) => S.store.groups.has(id) || S.store.get(id));
     if (groupShut(groupId)) return { copied: 0, kept: list.length };
     const made = [];
+    const madeGroups = []; // 1.4.87: a copied group stays even with nothing in it: Undo takes it away (move-history.js)
     const copyNote = (id, gid) => {
       const n = S.store.get(id);
       if (!n || n.deletedAt || hiddenInList(n)) return false;
@@ -182,6 +189,7 @@ function registerGroupIpc() {
       const notes = S.store.all().filter((n) => n.groupId === gid && !n.deletedAt); // what it holds now, before the copy
       const kids = [...S.store.groups.values()].filter((c) => c.parentId === gid);
       const copy = S.store.createGroup([], { name: g.name, parentId: parent });
+      madeGroups.push(copy.id);
       S.store.updateGroup(copy.id, { style: g.style, color: g.color, titleFont: g.titleFont, locked: g.locked });
       for (const n of notes) copyNote(n.id, copy.id);
       for (const c of kids) copyGroup(c.id, copy.id);
@@ -189,12 +197,20 @@ function registerGroupIpc() {
     };
     let copied = 0;
     for (const id of list) if (S.store.groups.has(id) ? copyGroup(id, groupId) : copyNote(id, groupId)) copied++;
-    S.store.cleanupGroups(); // a copied group with nothing in it goes, like any empty group
     hideNewlyLocked();
     notifyList();
-    recordCopy('Copy', made);
+    recordCopy('Copy', made, madeGroups);
     return { copied, kept: list.length - copied };
   });
+  // 1.4.87 (the owner's wish): a new empty group, from the right-click on the list's empty space, inside `parentId` (null =
+  // the top level), never inside a group a lock hides. One Undo step (Undo takes it away while it is still empty)
+  ipcMain.handle('groups:new', (e, parentId = null) => recorded('New group', () => {
+    parentId = parentId && S.store.groups.has(parentId) && !S.store.inBin(parentId) ? parentId : null;
+    if (groupShut(parentId)) return null;
+    const g = S.store.createGroup([], { parentId });
+    notifyList();
+    return g.id;
+  }));
   ipcMain.handle('groups:undo', () => undoMove());
   ipcMain.handle('groups:redo', () => redoMove());
   ipcMain.handle('groups:ungroup', (e, noteId) => recorded('Move', () => moveUp(noteId)));
@@ -220,15 +236,20 @@ function registerGroupIpc() {
     if (count) notifyList();
     return count;
   });
+  // Delete group: its notes and the group itself go to the Bin (1.4.87: an empty one is gone at once). A note restored
+  // from the Bin brings its group back (store.js restore)
   ipcMain.handle('groups:trash', (e, groupId) => {
+    if (!S.store.groups.has(groupId)) return false;
     const notes = S.store.notesInTree(groupId);
-    // the group or something in it is locked: nothing is moved (remove the lock first)
-    if (notes.some((n) => isLocked(n))) return { error: 'locked' };
+    // the group or something in it is locked: nothing is moved (remove the lock first). 1.4.87: an empty one too
+    const lockedGroup = S.store.chain(groupId).some((g) => g.locked) || [...S.store.subtree(groupId)].some((id) => S.store.groups.get(id)?.locked);
+    if (lockedGroup || notes.some((n) => isLocked(n))) return { error: 'locked' };
     for (const n of notes) {
       const win = wins.get(n.id);
       S.store.trash(n.id);
       if (win && !win.isDestroyed()) win.close();
     }
+    S.store.trashGroup(groupId);
     notifyList();
     return notes.length;
   });

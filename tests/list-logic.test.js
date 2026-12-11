@@ -1,6 +1,6 @@
 'use strict';
 // How the notes list decides things (its own code, run without a browser through tests/helpers/list-kit.js):
-// groups inside groups, what counts as locked, the Favourites and Locked tabs, sorting, where a dragged card may go,
+// groups inside groups, what counts as locked, the Favourites and Locked tabs, sorting (1.4.82: Free and My order, `arrange`), where a dragged card may go,
 // password / PIN rules, card sizes and window colours, dates on cards. Plus: the list's lists match store.js and main.
 const assert = require('assert'); const fs = require('fs'); const path = require('path');
 const store = require('../store.js');
@@ -104,10 +104,10 @@ const group = (id, o = {}) => ({ id, name: id, parentId: null, open: true, locke
   assert.equal(K.groupIsLocked(gById('plain')), false);
   assert.ok(/can’t be deleted/.test(K.LOCKED_NO_DELETE));
   // (main sends open: false for a locked group not opened with the password, and for every group inside one)
-  // the Locked tab: notes with their own lock and locked groups that hold notes; the ones inside a closed locked group are counted, not shown
+  // the Locked tab: notes with their own lock and locked groups (1.4.87: an empty one too); the ones inside a closed locked group are counted, not shown
   let L = K.lockedOnes();
   assert.deepEqual(L.notes.map((n) => n.id).sort(), ['h1', 'own']);
-  assert.deepEqual(L.groups.map((g) => g.id), ['safe'], 'an empty locked group is not listed');
+  assert.deepEqual(L.groups.map((g) => g.id).sort(), ['lockedEmpty', 'safe'], '1.4.87: an empty locked group is listed too (empty groups stay)');
   assert.equal(L.hidden, 0);
   K.V.state.notes.push(note('deep', { groupId: 'inner', ownLock: true }));
   L = K.lockedOnes();
@@ -121,8 +121,17 @@ const group = (id, o = {}) => ({ id, name: id, parentId: null, open: true, locke
   });
   const F = K.favourites();
   assert.deepEqual(F.notes.map((n) => n.id), ['f1'], 'binned favourites are not shown');
-  assert.deepEqual(F.groups.map((g) => g.id), ['fav'], 'a favourite group with no notes is not shown');
+  assert.deepEqual(F.groups.map((g) => g.id).sort(), ['fav', 'favEmpty'], '1.4.87: a favourite group with no notes shows too');
   assert.equal(F.hidden, 1, 'a favourite inside a closed locked group is counted, not shown');
+  // 1.4.87: which groups the list shows (groupHere): empty or not, also one whose notes went to the Bin one by one; not
+  // one whose notes all hide behind a reminder (main sends no group in the Bin at all)
+  K.set({
+    groups: [group('empty'), group('outer'), group('inner2', { parentId: 'outer' }), group('binnedOnes'), group('remOnly')],
+    notes: [note('b1', { groupId: 'binnedOnes', deletedAt: T0 }), note('r1', { groupId: 'remOnly', remHidden: true })],
+  });
+  assert.ok(K.groupHere('empty') && K.groupHere('outer') && K.groupHere('inner2'), 'empty groups show, and the ones holding them');
+  assert.ok(K.groupHere('binnedOnes'), 'notes binned one by one: it stays, empty');
+  assert.ok(!K.groupHere('remOnly'), 'its notes hide behind a reminder: so does it');
 
   // ---- sorting
   const items = () => [
@@ -138,6 +147,29 @@ const group = (id, o = {}) => ({ id, name: id, parentId: null, open: true, locke
   assert.deepEqual(sortWith({ by: 'created', dir: 'desc' }), ['g', 'b', 'a', 'h'], 'newest made first');
   assert.deepEqual(sortWith({ by: 'created', dir: 'asc', groups: 'first' }), ['h', 'g', 'a', 'b'], 'groups first');
   assert.deepEqual(sortWith({ by: 'created', dir: 'asc', groups: 'last' }), ['a', 'b', 'h', 'g'], 'groups last');
+  assert.deepEqual(sortWith({ by: 'free' }), ['g', 'a', 'b', 'h'], 'Free: where it does not apply, Last edited');
+  assert.deepEqual(sortWith({ by: 'mine', dir: 'asc' }), ['h', 'b', 'a', 'g'], 'My order: the same, oldest first');
+
+  // ---- 1.4.82: Free and My order (arrange): the cards stay on their spots (settings.listSpots)
+  const lay = (spots, cols, by) => {
+    K.set({ settings: { listSort: { by }, listSpots: { top: spots } } });
+    return K.arrange(K.sortItems(items()), 'top', cols, by);
+  };
+  let Ar = lay({ 'n:a': [2, 1], 'g:h': [0, 0] }, 3, 'free');
+  assert.deepEqual(Ar.cells.get('n:a'), [2, 1], 'Free: a card stays on its spot, gaps and all');
+  assert.deepEqual(Ar.cells.get('g:h'), [0, 0]);
+  assert.deepEqual([Ar.cells.get('g:g'), Ar.cells.get('n:b')], [[1, 0], [2, 0]], 'cards with no spot take the first free ones, Last edited first');
+  assert.deepEqual(ids(Ar.items), ['h', 'g', 'b', 'a'], 'the cards come in reading order');
+  assert.deepEqual(Ar.spots, { 'n:a': [2, 1], 'g:h': [0, 0], 'g:g': [1, 0], 'n:b': [2, 0] }, 'every card shown gets a spot to save');
+  Ar = lay({ 'n:a': [2, 1], 'g:h': [0, 0] }, 2, 'free');
+  assert.deepEqual(Ar.cells.get('n:a'), [0, 1], 'a narrower window: a card right of it shows in a free spot…');
+  assert.deepEqual(Ar.spots['n:a'], [2, 1], '…and keeps its own spot for a wider window');
+  Ar = lay({ 'n:a': [1, 0], 'n:b': [1, 0] }, 3, 'free');
+  assert.deepEqual([Ar.cells.get('n:a'), Ar.cells.get('n:b')], [[1, 0], [2, 0]], 'two on one spot: the first keeps it, the other moves');
+  Ar = lay({ 'n:a': [2, 1], 'g:h': [0, 0], 'n:b': [1, 0] }, 3, 'mine');
+  assert.equal(Ar.cells, null, 'My order: no spots on the grid');
+  assert.deepEqual(ids(Ar.items), ['h', 'b', 'a', 'g'], 'packed in the order of their spots; one with none comes last');
+  assert.deepEqual(Ar.spots['g:g'], [0, 2], 'and gets the spot after the last one');
 
   // ---- password / PIN rules (the pop-up checks before asking main)
   assert.equal(K.checkNew('abc', 'abc', 'password'), 'Use at least 4 characters.');

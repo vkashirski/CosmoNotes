@@ -3,7 +3,8 @@
 // back button, a new note made inside the open group, renaming from the header, how a group card moves under the mouse,
 // Edit (1.4.73: Edit title and the group settings in one pop-up; the bar's button opens its Card page: look, colour, name
 // font, ungroup, delete; several notes through picking), the group menu (Edit…, no Open group / Select / Cut / Copy), drag & drop (note onto note, into a group, up a level; never a group inside itself),
-// the mouse's back / forward buttons, and a locked group asking for the password.
+// the mouse's back / forward buttons, a locked group asking for the password, and 1.4.87's New group (right-click the
+// empty space: an empty group, Edit opens to name it).
 const assert = require('assert');
 
 (async () => {
@@ -257,7 +258,7 @@ const assert = require('assert');
   await ui.key('Escape');
   assert.ok(!(await ui.visible('#lookPop')), 'Escape closes the looks');
   await ui.key('Escape');
-  // Move out: the picked ones leave the open group (which then goes away, being empty); Ctrl+Z brings it all back
+  // Move out: the picked ones leave the open group (1.4.87: which stays, empty); Ctrl+Z brings it all back
   await ui.click(ui.groupKey(KITCHEN));
   assert.ok(!(await ui.visible('#bOut')), 'nothing picked: no Move out');
   await ui.click(ui.noteKey(C), { ctrlKey: true }); await ui.click(ui.noteKey(made.id), { ctrlKey: true });
@@ -265,12 +266,40 @@ const assert = require('assert');
   await ui.click('#bOut');
   d = await ui.get();
   assert.equal(d.notes.find((n) => n.id === C).groupId, null); assert.equal(d.notes.find((n) => n.id === made.id).groupId, null, 'both moved out');
-  assert.ok(!d.groups.some((x) => x.id === KITCHEN), 'the emptied group went away');
+  assert.ok(d.groups.some((x) => x.id === KITCHEN), 'the emptied group stays');
+  assert.ok(await ui.visible('#groupHead'), 'still open, empty');
   await ui.key('Control+z');
   d = await ui.get();
   assert.ok(d.groups.some((x) => x.id === KITCHEN && x.style === 'notebook'), 'Ctrl+Z: the group is back, with its look');
   assert.equal(d.notes.find((n) => n.id === C).groupId, KITCHEN); assert.equal(d.notes.find((n) => n.id === made.id).groupId, KITCHEN, 'both back inside');
   if (await ui.visible('#groupHead')) await ui.click('#crumbs button.crumb');
+  // 1.4.87 (the owner's wish): right-click the empty space → New group: an empty group card, and Edit opens by it at
+  // Title to name it; inside a group it is made there; Ctrl+Z takes a new one away
+  const had = new Set((await ui.get()).groups.map((x) => x.id));
+  await ui.rclick('#cards');
+  assert.deepEqual(await ui.menuLabels(), ['New note', 'New group', 'New reminder'], 'the empty space: New group too');
+  await ui.menu('#cards', 'New group');
+  const ng = (await ui.get()).groups.find((x) => !had.has(x.id));
+  assert.ok(ng && ng.parentId === null, 'an empty group at the top');
+  assert.ok(await ui.visible(ui.groupKey(ng.id)), 'its card shows');
+  assert.equal(await ui.text(`${ui.groupKey(ng.id)} .glabel small`), 'Empty');
+  assert.ok(await ui.visible('#tePop .eppage[data-page="title"]'), 'Edit opens at Title');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'teName', 'its name box ready to type');
+  await ui.type('#teName', 'Ideas');
+  await page.waitForTimeout(400);
+  assert.equal((await ui.get()).groups.find((x) => x.id === ng.id).name, 'Ideas', 'named');
+  await ui.key('Escape');
+  await ui.click(ui.groupKey(ng.id));
+  assert.ok(await ui.visible('#groupHead'), 'an empty group opens');
+  await ui.menu('#viewNotes', 'New group');
+  const inner = (await ui.get()).groups.find((x) => !had.has(x.id) && x.id !== ng.id);
+  assert.equal(inner && inner.parentId, ng.id, 'inside the open group');
+  await ui.key('Escape');
+  await ui.key('Control+z');
+  assert.ok(!(await ui.get()).groups.some((x) => x.id === inner.id), 'Ctrl+Z takes it away');
+  await ui.key('Control+z');
+  assert.ok(!(await ui.get()).groups.some((x) => x.id === ng.id), 'and the first one');
+  assert.ok(!(await ui.visible('#groupHead')), 'the view leaves the group that went');
   // Cut and Paste: Ctrl+X, open a group, Ctrl+V; one Ctrl+Z puts both back
   await ui.click(ui.noteKey(A), { ctrlKey: true }); await ui.click(ui.groupKey(pair), { ctrlKey: true });
   await ui.key('Control+x');

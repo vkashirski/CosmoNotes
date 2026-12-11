@@ -216,8 +216,9 @@
   $$('#lookStyles button').forEach((b) => b.addEventListener('click', () => setLook({ style: b.dataset.style })));
   $$('#lookFonts button').forEach((b) => b.addEventListener('click', () => setLook({ titleFont: b.dataset.font })));
   document.addEventListener('mousedown', (e) => { if (!lookPop.hidden && !e.target.closest('#lookPop, #bLook')) openLook(false); });
-  // the picked notes and groups. 1.3.28: shut ones (isShut) only count, and only locking and the Bin (which keeps
-  // locked ones) look at them: `all`. Everything else in the bar and its menu works on the others.
+  // the picked notes and groups. 1.3.28: shut ones (isShut) only count, and only locking, the Bin (which keeps locked
+  // ones) and moving them (1.4.82: Move out, a new group, Cut; the owner's wish) look at them: `all`. Everything else in
+  // the bar and its menu works on the others.
   function bulkParts(all = false) {
     const items = selItems().filter((it) => all || !isShut(it.kind, it.note || it.group));
     const notes = items.filter((it) => it.note).map((it) => it.note);
@@ -267,16 +268,17 @@
     toast(`${what} ${plural(r.moved, 'item')}${r.kept ? ` · ${r.kept} stayed` : ''} · Ctrl+Z undoes it`);
   };
   async function bulkOut() {
-    const { items } = bulkParts();
+    const { items } = bulkParts(true);
     if (!V.openGroup || V.tab !== 'notes' || !items.length) return;
     const r = await S.groups.moveMany(items.map((it) => it.id), upFromHere());
     clearSel();
     movedToast(r);
   }
-  // Cut / Copy keep the picked cards (shut ones are left out); Paste moves them, or puts copies of them, into the group
-  // that is open (or the top level). Copies can be pasted again; what was cut is pasted once.
+  // Cut / Copy keep the picked cards (Copy leaves shut ones out: nothing a lock hides is copied; 1.4.82: Cut moves them
+  // too); Paste moves them, or puts copies of them, into the group that is open (or the top level). Copies can be pasted
+  // again; what was cut is pasted once.
   function bulkCut(keys = [...sel], mode = 'cut') {
-    const ok = keys.filter((k) => thingOf(k) && !shutKey(k));
+    const ok = keys.filter((k) => thingOf(k) && (mode === 'cut' || !shutKey(k)));
     if (!ok.length) return;
     V.cut = new Set(ok);
     V.cutMode = mode;
@@ -328,8 +330,8 @@
     $('#bLook').hidden = !pickedGroups().length;
     if (lookPop.hidden === false) { if (!pickedGroups().length) openLook(false); else paintLook(); }
     $('#bBin').hidden = !every.items.length;
-    $('#bOut').hidden = !(V.tab === 'notes' && V.openGroup && items.length);
-    $('#bCut').hidden = !items.length;
+    $('#bOut').hidden = !(V.tab === 'notes' && V.openGroup && every.items.length); // 1.4.82: locked ones move too
+    $('#bCut').hidden = !every.items.length;
     $('#bCopy').hidden = !items.length;
     $('#bulkCount').textContent = every.items.length ? `${every.items.length} selected` : `${V.cut.size} ${V.cutMode === 'copy' ? 'copied' : 'cut'}`;
     $('#bOpen').hidden = !notes.some((n) => !n.open);
@@ -343,7 +345,7 @@
     $('#bEdit').hidden = !design.length;
     $('#bEdit').title = `Colour, see-through and effects of ${plural(design.length, 'note')}${pickedGroups().length ? ': the selected ones and the notes inside the selected groups' : ''}`;
     $('#bTags').hidden = !items.length;
-    $('#bGroup').hidden = items.length < 2;
+    $('#bGroup').hidden = every.items.length < 2;
     $('#bLock').hidden = !every.notes.some((n) => !n.ownLock) && !every.groups.some((g) => !g.locked);
     const canBin = every.notes.some((n) => !noteIsLocked(n)) || every.groups.some((g) => !groupIsLocked(g));
     $('#bBin').disabled = !canBin;
@@ -385,7 +387,7 @@
   async function bulkOpen() { for (const n of bulkParts().notes) if (!n.open) await S.list.openNote(n.id); }
   async function bulkClose() { for (const n of bulkParts().notes) if (n.open) await S.list.closeNote(n.id); }
   async function bulkGroup() {
-    const { items } = bulkParts();
+    const { items } = bulkParts(true);
     if (items.length < 2) return;
     const id = await S.groups.makeFrom(items.map((it) => it.id), V.tab === 'notes' ? V.openGroup || null : null);
     clearSel();

@@ -367,6 +367,7 @@ body.dark { --searchShade: rgba(0,0,0,.7); }
 .sortpop[hidden] { display: none; }
 .sortpop h4 { margin: 10px 2px 6px; font: 800 10.5px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--mute); }
 .sortpop .seg button { font-size: 12px; padding: 6px 2px; }
+#sortPop { width: 372px; } /* 1.4.82: four ways to sort on one line */
 
 /* ---------- inside a group ---------- */
 /* 1.4.12: the group's parts sit straight in the scrolling view (display: contents), so its bar (.gstick: Back, name,
@@ -611,10 +612,12 @@ body.dark .sitem.on, body.dark .appside .setnav button.on { box-shadow: inset 0 
 .sitem.on .si { color: var(--ink); }
 .sitem .si svg { width: 16px; height: 16px; }
 .sitem .si[style] svg { width: 12px; height: 12px; } /* a tag with a colour: a small coloured square */
-/* 1.4.80: a note added to the sidebar (list/events.js noteRow): a small sheet of its paper colour, a dot while it is open */
-.sitem .spaper { display: block; width: 12px; height: 14px; border-radius: 2px 5px 2px 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.16); }
-body.dark .sitem .spaper { box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
-.sitem .sopen { display: block; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: currentColor; opacity: .5; }
+/* 1.4.80: a note added to the sidebar (list/events.js noteRow): a small sheet of its paper colour, a dot while it is open.
+   1.4.86: the same on a note's tab (.ntab, list/events.js noteTab: the shortcuts are the note tabs too) */
+.sitem .spaper, .ntab .spaper { display: block; flex: none; width: 12px; height: 14px; border-radius: 2px 5px 2px 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.16); }
+body.dark .sitem .spaper, body.dark .ntab .spaper { box-shadow: inset 0 0 0 1px rgba(255,255,255,.22); }
+.sitem .sopen, .ntab .sopen { display: block; flex: none; width: 6px; height: 6px; margin-right: 3px; border-radius: 50%; background: currentColor; opacity: .5; }
+.ntab .gtname { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sitem .sl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sitem .sn { flex: none; font: 800 11px var(--ui); color: var(--mute); }
 .sitem .sn svg { display: block; width: 13px; height: 13px; }

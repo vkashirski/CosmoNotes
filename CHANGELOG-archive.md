@@ -6,6 +6,149 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.4.86 – 11 December 2026
+
+The sidebar's shortcuts are the note tabs of the Tabs layout: a note added in either layout shows in both (the owner's wish).
+
+- **One list, `settings.sideNotes`.** Until now only the sidebar showed it, and the Tabs layout had no way to keep a note at
+  hand. No new setting and no change on disk: the tab bar reads the same list, in the same order.
+- **`list/events.js`:** `noteTab` (a `.ntab` after the `listTabs` tabs, before Settings: its paper colour or a lock, its
+  title, a dot while open, × while editing); a click opens the note (`S.list.openNote`), never a place; right-click = Move
+  left / right among the note tabs + Edit tabs + the card's menu; » opens it too; a note card dropped on the bar is added.
+  While editing, note tabs move only among themselves (`followTab`, `endTabDrag`), the other tabs only among themselves.
+  `setSideNote` → `setShortcut` / `setShortcuts`, `sideNotesNow` → base.js `shortcutsNow`, `sideNoted` → `isShortcut`;
+  `shownShortcuts` (the Bin and a hidden group hide a row and a tab alike).
+- **`list/settings-menus.js` `sideLine`:** the card's line names the layout: Add to / Remove from sidebar, or tabs.
+- CSS list-base.css: `.ntab` shares the sidebar row's `.spaper` / `.sopen`. Tests: list-ui-tabs.test.js (the tab, Add /
+  Remove from tabs, a click opens the note, Move left, the Bin, the sidebar showing the same).
+
+## 1.4.85 – 10 December 2026
+
+My order: one bar in the middle of a gap shows where a dragged card goes, instead of a bar jumping between the two sides
+of the gap (the owner's report).
+
+- **The cause:** `insertAt` and `showMark` measured the cards with `getBoundingClientRect`, which includes the tilt and the
+  9 px the two cards beside the gap move aside (`.room-l` / `.room-r`). Once they had moved, "after the left card" and
+  "before the right card" (the same gap) measured 9 px apart, so the bar flipped from side to side as the mouse moved.
+- **`list/cards.js` `spotRect`:** a card's layout box on screen (`offsetLeft` / `offsetTop` from its offset parent), which
+  neither the tilt nor the room changes. `insertAt` hit-tests on it; `showMark` puts the bar halfway between the two
+  cards of the gap (at a row's end after the card, at its start before it) and only moves aside the cards that really are
+  beside it. `insertAt` also returns nothing where the drop would leave the order as it is.
+- `ui-gotchas.md` → "My order's drop bar". Tests: list-ui-cards.test.js (either side of a gap, and one drag across it,
+  give the same bar, in the middle; this fails on 1.4.84).
+
+## 1.4.84 – 10 December 2026
+
+In Free and My order the cards glide to their new places after a drop, and the card that was picked up flies in on top
+(the owner's wish).
+
+- **`list/cards.js` `glide(lifted, e, change)`** (FLIP): `saveSpots` measures every card, renders, measures again and
+  animates each card that moved from where it was (Web Animations on `translate`, so the tilt in `transform` stays). The
+  cards picked up (`dropAt` / `insertDrop` pass them and the drop event) start under the mouse instead, a little apart
+  when there are several, lifted (`scale` 1.08, a shadow) and above the others (`z-index` while they fly); their
+  `.dragging` fade goes at once. Normal cards 300 ms, the lifted ones 380 ms. Nothing when Windows asks for less motion
+  (`prefers-reduced-motion`).
+- Tests: none new (motion only); list-ui-cards.test.js still covers the drops.
+
+## 1.4.83 – 10 December 2026
+
+Free and My order, round two (the owner's wishes): My order moves a card by dropping it between two others (a drop on a
+card's middle makes a group again, as everywhere), Free keeps the window at whole-card sizes and takes a drop anywhere in
+the view, and locked notes and groups can be moved.
+
+- **My order (`list/cards.js` `insertAt`, `insertDrop`):** while dragging, a capture-phase listener on `#viewNotes`
+  decides first: over a card's outer 30% (`EDGE`) or in a gap (the nearest card of that row; below the last row = after the
+  last card) the drop goes next to that card (`V.insert = { key, after }`), `.insmark` (a fixed bar) shows where and the
+  two cards beside it make room (`.room-l` / `.room-r`, CSS `translate`, which leaves the card's tilt `transform` alone).
+  A card's `dropTarget` takes the drop only while `V.insert` is null, so the middle still groups / puts inside. The drop
+  saves the new order packed (`[i % cols, i / cols]`). The swap (`canSwap`, `swapWith`) is gone.
+- **Free, the drop area (the cause of "only two spots past the cards"):** the drag listeners sat on `#cards`, whose height
+  was the rows used + 1, so below that (and in the view around it) nothing took a drop. They now sit on `#viewNotes`
+  (only on its own ground: the cards area, the empty view, the tip; not the bars above), and `spotUnder` clamps to the
+  last column and adds rows below.
+- **Free, whole-card window sizes:** the list sends `{ w0, dw, h0, dh }` (`sendGrid`, after each render and when the cards
+  area changes size, e.g. the sidebar; null when Free is off) through `S.list.grid` → `list:grid` (only from the list's own
+  page) → `main/list-window.js` `setListGrid`: the window snaps once, and `will-resize` snaps every mouse resize
+  (`snapped`: nearest whole number of cards, at least one, at least the minimum size; the edge not dragged stays). Not
+  while maximised. `.view.freegrid` keeps the scrollbar's room (`scrollbar-gutter: stable`) so the sizes stay whole.
+- **Locked notes and groups move (main):** `groups:make` / `move-to` / `move-up` / `move-many` / `make-from` and Undo / Redo
+  take a note `hiddenInList` or a group `groupShut` like any other; still never into a shut group (`shutGroup`), and
+  nothing inside one moves (`insideShut`). Only `groupId` / `parentId` change (store.js `setGroup` writes `diskForm`).
+  List: shut cards are draggable, `canMoveInto` no longer refuses them, a drag of picked cards keeps the shut ones, and the
+  bar's Move out, Group and Cut take them (`bulkParts(true)`; Copy still leaves them out). CLAUDE.md and architecture.md
+  → "Locks and hidden notes" say so.
+- Tests: list-ui-cards.test.js (the edge drop, the room, the middle still groups, a locked card moved in Free, the far
+  corner, the window's snapping on and off), locks.test.js (a hidden note moves and comes back with Undo, nothing else of
+  it changes; nothing moves out of a shut group), list-ui-locks-bin.test.js (locked cards draggable, Group takes them).
+  `tests/fake-electron`: `getContentBounds`, `isFullScreen`.
+
+## 1.4.82 – 10 December 2026
+
+Two new ways to sort the cards (the owner's wish): **Free** (cards stay on the grid spot they are dropped on, gaps and
+all, like icons on a desktop) and **My order** (packed, in the order you choose; a card dropped on another swaps with it).
+
+- **Data:** `settings.listSort.by` also takes `mine` / `free`. `settings.listSpots` = `{ [place]: { [card key]: [col, row] } }`,
+  place = `'top'` or a group id, key = `n:<id>` / `g:<id>`. A list setting, never a note field (moving a card is not an
+  edit, and a hidden card's spot can change). store.js `cleanListSpots` (`SPOT_LIMITS`): at load (cards and places that
+  exist, whole numbers), in main's `settings:set` (a patch replaces whole places; an empty one is dropped; one of the keys
+  that don't tell the list again) and in `Store.destroy` (a note deleted for good loses its spot).
+- **Both modes read the same spots** (`list/base.js` `arrange`), so switching keeps the arrangement. Free: each card on its
+  spot; one with no spot (a new note), or whose spot another took, gets the first free one in reading order; a spot right
+  of the window's columns is kept and only shown elsewhere meanwhile. My order: packed by the spots' reading order; a card
+  with none comes last. Only the top level and the inside of a group are arranged; Favourites, Locked and a search go by
+  Last edited (`sortItems` falls back), with the saved direction and groups choice.
+- **Cards (`list/cards.js`):** `V.layout` = `{ place, by, cols, cells, spots }` while arranged. Free sets `grid-column` /
+  `grid-row` on each card (`.cards.free`: `grid-auto-rows: var(--ch)`, one empty row below to drop into); the grid takes a
+  drop on an empty spot (`spotUnder`, `freeSpotFor`, `dropAt`: picked cards take the next free spots after it) and shows
+  `.spotghost`; a drop on a card still makes a group / puts it inside. My order: a drop on a card swaps (`canSwap`,
+  `swapWith`, label "Swap"); making a group is the bar's Make a group. Shut cards don't move. `saveSpots` writes every card
+  shown plus the spots of cards not shown now where nothing shown sits. A ResizeObserver lays Free out again when the
+  number of columns changes.
+- **Sort menu:** `#sortPop` has four ways (372 px wide) and `#sortTip` says how to move cards in Free / My order.
+- Tests: list-logic.test.js (`arrange`), list-ui-cards.test.js (drop on a spot, a taken spot, the swap, the styles go),
+  settings.test.js (main's cleaning, destroy), store.test.js (load).
+
+## 1.4.81 – 10 December 2026
+
+In the sidebar, one click on a group does both: it opens the group and shows its groups, or (on the group shown) closes
+both. Fast clicks all count, and the arrow is no button of its own (the owner's wishes).
+
+- **The cause:** the 1.4.46 double-click rule (`press`, `DOUBLE_MS` 450 ms) paired a quick second click with the first and
+  went by the tree as it was before the first, so when clicking fast every other click did nothing (it felt delayed).
+  Together with 1.4.78's "click the group shown toggles its tree", one click never did both.
+- **`list/events.js` `groupNode`:** a click on the group shown (`V.openGroup`, in All notes, not the reminders) runs
+  `closeGroupHere`: its id leaves `settings.sideOpen` and the view goes up to the group around it (`openGroupView`), or All
+  notes at the top (`sideGo`). A click on any other group opens it (`openGroupView`; `openWayTo` shows its tree). No timer.
+  `press`, `DOUBLE_MS` and `setOpen` are gone; the drag code no longer skips a press on the arrow.
+- **The arrow (`.schev`):** only shows which groups have groups inside (and turns when open): `aria-hidden`, no title,
+  `pointer-events: none`, no hover (`list-base.css`).
+- **What's new:** 1.4.78's line now only says the other groups fade (its click rule is replaced); About's feature line
+  says click instead of double-click.
+- Test: list-ui-tabs.test.js (a click opens a group with its tree; on the group shown it closes both and goes up; 7, 4
+  and 1 fast real mouse clicks each count; a group inside goes up to the group around it; the arrow is no button).
+
+## 1.4.80 – 10 December 2026
+
+A note can be added to the sidebar: right-click its card → Add to sidebar; it shows under "Shortcuts" and a click opens it
+(the owner's wish; "pinned" already means a note kept on top, so the menu says "Add to sidebar").
+
+- **Data:** `settings.sideNotes` (store.js `cleanSideNotes`, `SIDE_NOTES_MAX` 100): note ids in their sidebar order. Not a
+  note field: adding or removing never changes the note (not an edit). Cleaned at load (notes that exist, each once) and by
+  main's `settings:set` (`ipc-settings.js`, one of the keys that don't tell the list again); `Store.destroy` takes a note
+  off it when it is deleted for good. A note in the Bin keeps its place and comes back with Restore.
+- **Sidebar (`list/events.js`):** a `Shortcuts` section (`data-sec="notes"`, `.snotes`) between the places and the groups,
+  only when one shows (`sideNoteRows`, `noteRow`, `noteLabel`). A row only for a note shown as a card (`live()` +
+  `noteShown`): not in the Bin, not inside a hidden group. A locked note's row shows what its card shows ("Locked note" or
+  its title while locked, a lock icon); others have a small sheet of their paper colour (`.spaper`) and a dot while open
+  (`.sopen`). Click = `S.list.openNote`. Right-click = Move up / Move down, then the card's own menu (`noteMenu(n, e,
+  extra)`, read live with `noteById`). Dragging and the menu reorder it (`saveOrder` writes `sideNotes`; hidden ones stay
+  at the end).
+- **Card menu (`list/settings-menus.js` `sideLine`):** only in the Sidebar view: Add to sidebar (under favourites; not for
+  a note its lock hides) / Remove from sidebar (also for a locked one). `setSideNote` (events.js); `sideNoted` (base.js);
+  `ICON.side`.
+- Tests: list-ui-tabs.test.js (add / remove from the card and the row, the click opens it, the open dot, the order, the
+  Bin, a hidden group, a locked note, main's cleaning, no line in Tabs), store.test.js (load and `destroy` clean it).
+
 ## 1.4.79 – 10 December 2026
 
 A tab's colour goes from 10% to 65% strong (was 20–80%; the owner's wish).

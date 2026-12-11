@@ -40,18 +40,18 @@ const assert = require('assert');
   assert.ok((await note(A)).ownLock, 'and the note is locked');
   assert.ok(!/dear diary/.test(await page.content()), 'its words left the window');
 
-  // ---- a locked note (1.3.28, the owner's wish): only Select and its lock options; no buttons, no dragging, no star,
-  // the bar's actions leave it alone, the Delete key refuses
+  // ---- a locked note (1.3.28, the owner's wish): only Select and its lock options; no buttons, no star, the bar's actions
+  // leave it alone (but moving: 1.4.82, the owner's wish), the Delete key refuses
   const LOCK_MENU = ['Select (Ctrl+click)', '-', 'Unlock…', 'Remove lock…'];
   assert.equal(await ui.count(`${N(A)} .acts`), 0, 'no buttons on the card (no Bin, no open/close)');
   await ui.rclick(N(A));
   assert.deepEqual(await ui.menuLabels(), LOCK_MENU, 'the menu: only Select and the lock');
   await ui.key('Escape');
-  assert.equal(await page.getAttribute(N(A), 'draggable'), 'false', 'it can’t be dragged');
+  assert.equal(await page.getAttribute(N(A), 'draggable'), 'true', 'it can be dragged (1.4.82)');
   assert.ok(await page.isDisabled(`${N(A)} > .fav`), 'its star can’t be clicked');
   await ui.click(N(A), { ctrlKey: true }); await ui.click(N(C), { ctrlKey: true });
   assert.equal(await ui.text('#bulkCount'), '2 selected', 'it can be picked');
-  assert.ok(await ui.visible('#bFav') && !(await ui.visible('#bGroup')), 'Favourite is for the other one; no Group (one isn’t enough)');
+  assert.ok(await ui.visible('#bFav') && await ui.visible('#bGroup'), 'Favourite is for the other one; Group takes both (1.4.82)');
   await ui.click('#bFav');
   assert.ok(!(await note(A)).favorite && (await note(C)).favorite, 'only the unlocked one became a favourite');
   await ui.click('#bFav');
@@ -62,7 +62,7 @@ const assert = require('assert');
   await ui.rclick(ui.groupKey(G));
   assert.deepEqual(await ui.menuLabels(), LOCK_MENU.slice(2), 'a locked group’s menu: only the lock (1.4.73: a group’s menu has no Select)');
   await ui.key('Escape');
-  assert.equal(await page.getAttribute(ui.groupKey(G), 'draggable'), 'false', 'it can’t be dragged');
+  assert.equal(await page.getAttribute(ui.groupKey(G), 'draggable'), 'true', 'it can be dragged (1.4.82)');
   await ui.menu(ui.groupKey(G), 'Remove lock…'); await ui.modalOk(['4321']);
   assert.ok(!(await ui.get()).groups.find((g) => g.id === G).locked, '(its lock removed again)');
   await ui.click(N(A), { ctrlKey: true }); await ui.key('Delete');

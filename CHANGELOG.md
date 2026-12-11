@@ -4,7 +4,7 @@ The app shows no version history (since 1.1.41): it lives only here and in [`CHA
 Settings → About shows the version, the date of the last update and the feature list. After an update the app shows
 What's new (`src/news.js`, since 1.4.49): short lines for people who use the app, not this file.
 
-This file keeps only the **two newest versions**. Older ones (1.4.79 back to 1.0.0) are in the archive. When a new
+This file keeps only the **two newest versions**. Older ones (1.4.86 back to 1.0.0) are in the archive. When a new
 version is added at the top, move the oldest one here to the top of the archive.
 
 **Renumbered in 1.1.41.** Six big versions were split into smaller ones, so the numbers from 1.1.13 on moved up. Each
@@ -25,43 +25,51 @@ heading says what it was. Version numbers written before 1.1.41 (in code comment
 | 1.1.23 | 1.1.30, 1.1.31 and 1.1.32 |
 | 1.1.24 – 1.1.31 | 1.1.33 – 1.1.40 (old + 9) |
 
-## 1.4.81 – 10 December 2026
+## 1.4.88 – 11 December 2026
 
-In the sidebar, one click on a group does both: it opens the group and shows its groups, or (on the group shown) closes
-both. Fast clicks all count, and the arrow is no button of its own (the owner's wishes).
+App pins: the pin's list showed one VS Code window when three were open (the owner's report, from his work laptop). The
+other two showed as apps of their own, named after their folders.
 
-- **The cause:** the 1.4.46 double-click rule (`press`, `DOUBLE_MS` 450 ms) paired a quick second click with the first and
-  went by the tree as it was before the first, so when clicking fast every other click did nothing (it felt delayed).
-  Together with 1.4.78's "click the group shown toggles its tree", one click never did both.
-- **`list/events.js` `groupNode`:** a click on the group shown (`V.openGroup`, in All notes, not the reminders) runs
-  `closeGroupHere`: its id leaves `settings.sideOpen` and the view goes up to the group around it (`openGroupView`), or All
-  notes at the top (`sideGo`). A click on any other group opens it (`openGroupView`; `openWayTo` shows its tree). No timer.
-  `press`, `DOUBLE_MS` and `setOpen` are gone; the drag code no longer skips a press on the arrow.
-- **The arrow (`.schev`):** only shows which groups have groups inside (and turns when open): `aria-hidden`, no title,
-  `pointer-events: none`, no hover (`list-base.css`).
-- **What's new:** 1.4.78's line now only says the other groups fade (its click rule is replaced); About's feature line
-  says click instead of double-click.
-- Test: list-ui-tabs.test.js (a click opens a group with its tree; on the group shown it closes both and goes up; 7, 4
-  and 1 fast real mouse clicks each count; a group inside goes up to the group around it; the arrow is no button).
+- **Cause:** PowerShell's `Get-Process` names one window per program (`MainWindowHandle`). A program's other windows were
+  known only by a title ending like its main window's (`tails`). VS Code windows whose title is just the folder (a
+  custom `window.title`) have no common ending, so each one was read by its title alone and became its own app.
+- **Fix:** `readMainWindows(hwnds)` also asks UI Automation for the process of every window in desktopCapturer's list
+  (`AutomationElement.FromHandle(h).Current.ProcessId`, then `Get-Process` by id), so every window has its own program.
+  `Add-Type -AssemblyName UIAutomationClient` loads a signed framework assembly (nothing compiled). In Constrained
+  Language Mode it is blocked and caught: the main windows and `tails` work as before. ApplicationFrameHost is left
+  out (UWP apps' frames, not the app): those windows go by their titles.
+- Tests: `app-pins.test.js` checks that every new window's handle is asked about and that three VS Code windows titled
+  only by their folders make one VS Code with three workspaces. tests/helpers/app.js: `E.__programs` may be a
+  function of the asked handles.
+- Not confirmed on a real PC: UI Automation's answer and its cost (it runs only when a new window shows up), and the
+  fallback under Constrained Language Mode.
 
-## 1.4.80 – 10 December 2026
+## 1.4.87 – 11 December 2026
 
-A note can be added to the sidebar: right-click its card → Add to sidebar; it shows under "Shortcuts" and a click opens it
-(the owner's wish; "pinned" already means a note kept on top, so the menu says "Add to sidebar").
+Right-click the list's empty space → New group: an empty group, made where the view is, with Edit open to name it. Empty
+groups stay (the owner's choice): the rule "a group goes once nothing is in it" is gone, and Delete group puts the group
+itself in the Bin.
 
-- **Data:** `settings.sideNotes` (store.js `cleanSideNotes`, `SIDE_NOTES_MAX` 100): note ids in their sidebar order. Not a
-  note field: adding or removing never changes the note (not an edit). Cleaned at load (notes that exist, each once) and by
-  main's `settings:set` (`ipc-settings.js`, one of the keys that don't tell the list again); `Store.destroy` takes a note
-  off it when it is deleted for good. A note in the Bin keeps its place and comes back with Restore.
-- **Sidebar (`list/events.js`):** a `Shortcuts` section (`data-sec="notes"`, `.snotes`) between the places and the groups,
-  only when one shows (`sideNoteRows`, `noteRow`, `noteLabel`). A row only for a note shown as a card (`live()` +
-  `noteShown`): not in the Bin, not inside a hidden group. A locked note's row shows what its card shows ("Locked note" or
-  its title while locked, a lock icon); others have a small sheet of their paper colour (`.spaper`) and a dot while open
-  (`.sopen`). Click = `S.list.openNote`. Right-click = Move up / Move down, then the card's own menu (`noteMenu(n, e,
-  extra)`, read live with `noteById`). Dragging and the menu reorder it (`saveOrder` writes `sideNotes`; hidden ones stay
-  at the end).
-- **Card menu (`list/settings-menus.js` `sideLine`):** only in the Sidebar view: Add to sidebar (under favourites; not for
-  a note its lock hides) / Remove from sidebar (also for a locked one). `setSideNote` (events.js); `sideNoted` (base.js);
-  `ICON.side`.
-- Tests: list-ui-tabs.test.js (add / remove from the card and the row, the click opens it, the open dot, the order, the
-  Bin, a hidden group, a locked note, main's cleaning, no line in Tabs), store.test.js (load and `destroy` clean it).
+- **The cause it needed fixing:** `store.cleanupGroups` removed every group with no note in it after each move, delete or
+  Ungroup, and the list hid a group with no live note. An empty group could not last, and Undo leaned on the cleanup to
+  take away the groups a step made. Removed, with every call (ipc-groups.js, ipc-list-actions.js, move-history.js,
+  `destroy`, `dissolveGroup`, `restoreBackup`).
+- **Groups in the Bin (`group.deletedAt`):** `groups:trash` bins the notes and then the group (`store.trashGroup`; an
+  empty one is gone at once; a locked empty one is refused like a locked full one). `inBin` = it or a group around it.
+  `restore` and a live note or group moved in bring the chain back (`reviveGroups`, from `setGroup` / `setParent`);
+  `purgeGroups` (from `destroy`) removes a binned group once none of its notes is left, Bin included. `list:get` and
+  `seenTags` leave binned groups out. groups.json is now `{ v: 2, groups }`; loading an older one bins, once, every group
+  whose notes are all in the Bin (it hid before, so it doesn't turn up empty).
+- **The list:** base.js `groupHere(id)` replaces the "has live notes" checks (cards, sidebar tree, Locked, Favourites,
+  tags, the open group, Back / forward): a group shows empty or not, except one whose notes all hide behind a reminder.
+  An empty card's label says "Empty"; the stack look draws a blank sheet (the lock mark was for a hidden group).
+- **New group:** `groups:new(parentId)` (one Undo step, never inside a group a lock hides; preload `groups.add`);
+  settings-menus.js `spaceMenu` (Notes tab, not the Reminders view) → events.js `newGroup`: loads the list, then
+  `openEditPop` by the new card at Title with the name box focused.
+- **Undo / Redo (move-history.js):** a step keeps the groups it made (`made`) and took away (`gone`, Ungroup) with
+  copies; Undo brings back `gone` and drops `made`, Redo the other way, only while nothing is in them
+  (`store.dropEmptyGroups`). Undo of a paste sends the copied groups to the Bin with their copies (`recordCopy`).
+- Delete group's toast says "Group deleted" for an empty one. Tests: groups.test.js (empty groups stay, the Bin, New group
+  with Undo / Redo / Ungroup / a lock), store.test.js (the one-time load of old groups, purge), list-ui-groups.test.js
+  (the menu, the "Empty" card, Edit opens to name it, inside a group, Ctrl+Z; Move out leaves the group).
+

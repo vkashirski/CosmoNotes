@@ -6,6 +6,24 @@
   display: grid; grid-template-columns: repeat(auto-fill, min(var(--cw), 100%)); justify-content: start; align-items: start;
   gap: 14px; padding: 4px 2px;
 }
+/* 1.4.82: Free (list/cards.js): each card on its own spot of the grid (grid-column / grid-row set on it); an empty row keeps
+   a card's height. .spotghost = where a dragged card will land */
+.cards.free { grid-auto-rows: var(--ch); }
+.spotghost {
+  height: var(--ch); box-sizing: border-box; pointer-events: none;
+  border: 2px dashed rgba(142,123,239,.65); border-radius: 3px 3px 3px 14px; background: rgba(142,123,239,.08);
+}
+.spotghost[hidden] { display: none; }
+/* 1.4.82: My order (list/cards.js insertAt): the bar where a dragged card will go, and the two cards beside it make room */
+.insmark {
+  position: fixed; z-index: 60; width: 4px; border-radius: 4px; pointer-events: none;
+  background: #8E7BEF; box-shadow: 0 0 0 3px rgba(142,123,239,.22), 0 0 12px rgba(142,123,239,.55);
+}
+.insmark[hidden] { display: none; }
+.cards .card.room-l { translate: -9px 0; }
+.cards .card.room-r { translate: 9px 0; }
+/* Free: the scrollbar's room is always kept, so the window's whole-card sizes (main/list-window.js) stay whole */
+.view.freegrid { scrollbar-gutter: stable; }
 .card {
   --d-paper: #FFF4A3; --d-bar: #FBE278; --d-accent: #7A5C00; --d-cink: #3B3220;
   position: relative;
@@ -16,7 +34,7 @@
   color: var(--cink);
   box-shadow: 0 1px 1px rgba(0,0,0,.08), 0 6px 14px -6px rgba(80,60,20,.35);
   transform: rotate(var(--r, 0deg));
-  transition: transform .15s, box-shadow .15s;
+  transition: transform .15s, box-shadow .15s, translate .14s; /* translate: My order's room (.room-l / .room-r) */
   cursor: pointer;
   overflow: hidden;
 }

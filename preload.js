@@ -101,6 +101,7 @@ contextBridge.exposeInMainWorld('sticky', {
     destroy: (id) => inv('list:destroy', id),
     emptyBin: () => inv('list:empty-bin'),
     bringToFront: () => inv('list:bring-front'),
+    grid: (g) => ipcRenderer.send('list:grid', g || null), // 1.4.82: Free: the window's sizes snap to whole cards
     onChanged: (cb) => ipcRenderer.on('notes:changed', () => cb()),
     onNav: (cb) => ipcRenderer.on('list:nav', (e, dir) => cb(dir)), // mouse back / forward buttons
     onNewReminder: (cb) => ipcRenderer.on('list:new-reminder', () => cb()), // 1.4.67: the tray's / taskbar's New reminder
@@ -139,6 +140,7 @@ contextBridge.exposeInMainWorld('sticky', {
     reveal: (groupId, pw) => inv('groups:reveal', groupId, pw),
     hide: (groupId) => inv('groups:hide', groupId),
     makeFrom: (ids, parentId) => inv('groups:make-from', ids, parentId || null),
+    add: (parentId) => inv('groups:new', parentId || null), // 1.4.87: a new empty group
     // 1.4.9: several at once (one Undo step), the look of several groups, and Undo / Redo of moves
     moveMany: (ids, groupId, how) => inv('groups:move-many', ids, groupId || null, how),
     copyMany: (ids, groupId) => inv('groups:copy-many', ids, groupId || null),

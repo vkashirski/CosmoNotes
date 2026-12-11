@@ -4,7 +4,7 @@
 (() => {
   const K = window.COSMO_LIST_KIT;
   const { V, S, $, $$, COLORS, DARK_COLORS, COLOR_NAMES, SWATCH, THEMES, themeNow, ICON, sel, h, plural, noteIsLocked,
-    groupIsLocked, isShut, render, setFav, paintCards, unlockedNow, bulkCut, bulkCopy, pasteCut, pinnedTab, sideNoted } = K;
+    groupIsLocked, isShut, render, setFav, paintCards, unlockedNow, bulkCut, bulkCopy, pasteCut, pinnedTab, isShortcut } = K;
   // defined in a later part:
   const fxSummary = K.later('fxSummary'), openEdit = K.later('openEdit'), trashNote = K.later('trashNote'),
     dissolveGroup = K.later('dissolveGroup'), trashGroup = K.later('trashGroup'), lockNote = K.later('lockNote'),
@@ -12,9 +12,10 @@
     unlockNoteNow = K.later('unlockNoteNow'), relockNote = K.later('relockNote'), unlockGroupNow = K.later('unlockGroupNow'),
     relockGroup = K.later('relockGroup'),
     paintCrypt = K.later('paintCrypt'),
-    openRemindSheet = K.later('openRemindSheet'), openTagSheet = K.later('openTagSheet'), pinTab = K.later('pinTab'), setSideNote = K.later('setSideNote'),
+    openRemindSheet = K.later('openRemindSheet'), openTagSheet = K.later('openTagSheet'), pinTab = K.later('pinTab'), setShortcut = K.later('setShortcut'),
     unpinTab = K.later('unpinTab'), openGroupEdit = K.later('openGroupEdit'), openSoloSheet = K.later('openSoloSheet'),
-    deleteSolo = K.later('deleteSolo'), lockSolo = K.later('lockSolo'), unlockSolo = K.later('unlockSolo'), newNote = K.later('newNote');
+    deleteSolo = K.later('deleteSolo'), lockSolo = K.later('lockSolo'), unlockSolo = K.later('unlockSolo'), newNote = K.later('newNote'),
+    newGroup = K.later('newGroup');
   // ---- Settings → For new notes → Colour (1.1.15): pick one or more colours; each new note gets one of them at random
   const newColors = () => {
     const s = V.state.settings || {};
@@ -598,11 +599,15 @@
 
   // "Select" in a note's menu (and nothing else but the lock options on a shut note: isShut, 1.3.28); a group's has none (1.4.73)
   const pickItem = (key) => ({ label: 'Select (Ctrl+click)', icon: ICON.check, run: () => { sel.add(key); V.selAnchor = key; paintCards(); } });
-  // 1.4.80: in the Sidebar view, a note can be added to the sidebar (list/events.js setSideNote): only the sidebar changes,
-  // never the note. A note its lock hides isn't added, but one in the sidebar can be taken off it
-  const sideLine = (n) => (V.state.settings.listView !== 'sidebar' ? null
-    : sideNoted(n.id) ? { label: 'Remove from sidebar', icon: ICON.side, run: () => setSideNote(n.id, false) }
-      : isShut('note', n) ? null : { label: 'Add to sidebar', icon: ICON.side, run: () => setSideNote(n.id, true) });
+  // 1.4.80: a note can be added to the sidebar as a shortcut (list/events.js setShortcut); 1.4.86: in the Tabs layout the
+  // same shortcut is a tab, so the line names where it shows. Only the shortcuts change, never the note. A note its lock
+  // hides isn't added, but one already there can be taken off
+  function sideLine(n) {
+    const where = V.state.settings.listView === 'sidebar' ? 'sidebar' : 'tabs';
+    const icon = where === 'sidebar' ? ICON.side : ICON.pin;
+    if (isShortcut(n.id)) return { label: `Remove from ${where}`, icon, run: () => setShortcut(n.id, false) };
+    return isShut('note', n) ? null : { label: `Add to ${where}`, icon, run: () => setShortcut(n.id, true) };
+  }
   // extra: lines above the rest (1.4.80: the sidebar's Move up / Move down)
   function noteMenu(n, e, extra = []) {
     // 1.1.47 (the owner's wish): "Unlock…" lasts until CosmoNotes restarts; "Remove lock…" under it is for good
@@ -690,10 +695,12 @@
       { label: r.locked && !V.state.settings.unlockedAll ? 'Delete…' : 'Delete', icon: ICON.trash, danger: true, run: () => deleteSolo(r) },
     ]);
   }
-  // 1.4.55 (the owner's wish): right-click on the list's empty space: a new note or a new reminder
+  // 1.4.55 (the owner's wish): right-click on the list's empty space: a new note or a new reminder. 1.4.87: a new empty
+  // group too, in All notes and inside a group, not in the Reminders view (list/events.js newGroup)
   function spaceMenu(e) {
     showCtx(e, [
       { label: 'New note', icon: ICON.edit, run: () => newNote() },
+      V.tab === 'notes' && !V.remOnly ? { label: 'New group', icon: ICON.folder, run: () => newGroup(e) } : null,
       { label: 'New reminder', icon: ICON.clock, run: () => openSoloSheet(null) },
     ]);
   }

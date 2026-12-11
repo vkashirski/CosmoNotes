@@ -3,14 +3,18 @@
 // A move is anything that changes where notes and groups sit: dragging into a group or up a level, Move out, Paste,
 // making a group from several, Ungroup. `recorded(label, fn)` runs the change and keeps what moved: for each note
 // ('n:id') and group ('g:id') whose place changed, where it was and where it went (a group id or null = top level),
-// plus a copy of every group on those paths, so a group the move emptied (and cleanupGroups took away) or Ungroup
-// removed can come back with its own id, look and lock (store.js `restoreGroup`).
-// Undo puts everything back where it was, Redo where it went. Things that are gone (deleted for good), or hidden by
-// a lock that isn't open in the list, stay where they are (1.3.28: a locked one is never changed). The history lives
-// in memory only: it starts empty each time CosmoNotes starts.
+// plus a copy of every group on those paths, so a group Ungroup removed can come back with its own id, look and lock
+// (store.js `restoreGroup`). 1.4.87: an emptied group stays (only Delete group and Ungroup take one away), so a step
+// keeps the groups it made (`made`: New group, a note dropped on a note, a group from several) and the ones it took away
+// (`gone`: Ungroup): Undo takes away the made ones while nothing is in them and brings the gone ones back; Redo the
+// other way round.
+// Undo puts everything back where it was, Redo where it went. Things that are gone (deleted for good) stay where they
+// are, and nothing goes into a group a lock hides (1.3.28); a locked note or group itself moves back like any other
+// (1.4.82, the owner's wish: only where it sits changes). The history lives in memory only: it starts empty each time
+// CosmoNotes starts.
 // Paste of copies (`recordCopy`) is a step too, so Ctrl+Z after it never undoes an older move instead: Undo moves the
-// copies to the Bin (never deleted: the Bin keeps them; a locked copy stays, since locked notes can't be binned) and
-// Redo brings them back from the Bin.
+// copies to the Bin (never deleted: the Bin keeps them; a locked copy stays, since locked notes can't be binned), and the
+// copied groups with them (1.4.87: store.js trashGroup; an empty one is gone at once), and Redo brings them back.
 const { notifyList } = require('./list-notify');
 const { groupShut, hiddenInList, hideNewlyLocked } = require('./list-visibility');
 const { S, wins } = require('./state');
@@ -36,9 +40,11 @@ function push(step) {
   if (undos.length > LIMIT) undos.shift();
   redos.length = 0;
 }
-// the notes a paste of copies made (ids)
-function recordCopy(label, made) {
-  if (made.length) push({ label, copies: [...made] });
+// the notes a paste of copies made (ids), and the groups (ids, parents before the groups inside them)
+function recordCopy(label, made, madeGroups = []) {
+  const groups = {};
+  for (const id of madeGroups) if (S.store.groups.has(id)) groups[id] = { ...S.store.groups.get(id) };
+  if (made.length || madeGroups.length) push({ label, copies: [...made], made: [...madeGroups], groups });
 }
 
 function recorded(label, fn) {
@@ -48,14 +54,18 @@ function recorded(label, fn) {
   const after = places();
   const moves = [];
   for (const [k, to] of after) if (before.has(k) && before.get(k) !== to) moves.push({ k, from: before.get(k), to });
-  if (moves.length) {
+  const made = [...S.store.groups.keys()].filter((id) => !groupsBefore.has(id)); // 1.4.87: groups this step made
+  const gone = [...groupsBefore.keys()].filter((id) => !S.store.groups.has(id)); // and took away
+  if (moves.length || made.length || gone.length) {
     const groups = {};
     for (const m of moves) {
       copyChain(m.from, groupsBefore, groups);
       copyChain(m.to, S.store.groups, groups);
       if (m.k[0] === 'g') copyChain(m.k.slice(2), groupsBefore, groups);
     }
-    push({ label, moves, groups });
+    for (const id of made) copyChain(id, S.store.groups, groups);
+    for (const id of gone) copyChain(id, groupsBefore, groups);
+    push({ label, moves, groups, made, gone });
   }
   return result;
 }
@@ -74,6 +84,8 @@ function ensureGroup(id, step) {
 function replayCopies(step, back) {
   let moved = 0;
   let kept = 0;
+  const made = step.made || [];
+  if (!back) for (const id of made) ensureGroup(id, step); // the copied groups first, so their notes have a place
   for (const id of step.copies) {
     const n = S.store.get(id);
     if (!n || hiddenInList(n) || n.locked || !!n.deletedAt === back) { kept++; continue; }
@@ -84,6 +96,9 @@ function replayCopies(step, back) {
     } else S.store.restore(id);
     moved++;
   }
+  // the copied groups go to the Bin with their notes (the outermost ones; a group still holding a locked copy stays)
+  if (back) for (const id of made) if (S.store.groups.has(id) && !made.includes(S.store.groups.get(id).parentId) && !S.store.notesInTree(id).length) S.store.trashGroup(id);
+  if (!back) for (const id of made) S.store.reviveGroups(id); // an empty copied group too
   notifyList();
   return { label: step.label, moved, kept };
 }
@@ -93,19 +108,24 @@ function replay(step, back) {
   if (step.copies) return replayCopies(step, back);
   let moved = 0;
   let kept = 0;
+  const appear = (back ? step.gone : step.made) || []; // groups to bring back first, so things have a place
+  const vanish = (back ? step.made : step.gone) || []; // and to take away again after
+  for (const id of appear) ensureGroup(id, step);
   for (const m of step.moves) {
     const id = m.k.slice(2);
     const want = back ? m.from : m.to;
     const isGroup = m.k[0] === 'g';
     const thing = isGroup ? (S.store.groups.has(id) || step.groups[id]) : S.store.get(id);
-    if (!thing || (isGroup ? (S.store.groups.has(id) && groupShut(id)) : hiddenInList(thing))) { kept++; continue; }
+    if (!thing) { kept++; continue; }
+    const around = isGroup ? (S.store.groups.get(id) || {}).parentId : thing.groupId; // inside a group a lock hides: it stays
+    if (around && S.store.groups.has(around) && groupShut(around)) { kept++; continue; }
     if (!ensureGroup(want, step) || groupShut(want)) { kept++; continue; }
     if (isGroup) {
       if (!ensureGroup(id, step) || !S.store.setParent(id, want)) { kept++; continue; }
     } else if ((S.store.get(id).groupId || null) !== want) S.store.setGroup(id, want);
     moved++;
   }
-  S.store.cleanupGroups();
+  if (vanish.length) S.store.dropEmptyGroups(vanish); // only while nothing is in them
   hideNewlyLocked();
   notifyList();
   return { label: step.label, moved, kept };

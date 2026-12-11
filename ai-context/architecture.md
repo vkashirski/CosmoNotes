@@ -137,12 +137,15 @@ no loose `store` / `listWin` / `quitting` / `listUnlockedAll` is left.
   `hidden`, and `applyPatch` takes only `WHILE_HIDDEN` (pinned, clickThrough, rolled) from a hidden window. Keep both guards.
 - List cards for locked notes get `text:''` and `firstImage:null` from main, so never send content to the list.
 - **Nothing of a hidden locked note or group changes until it is unlocked (the owner's wish).** While its lock hides it, it can only be picked, unlocked or have its lock removed (and opened: its
-  window asks for the PIN). Main is the guard: `applyPatch` (`WHILE_HIDDEN` only), `note:duplicate`, and every list action
-  that changes a note or group (`list:favorite` / `edit` / `apply` / `duplicate` / `close-note`, `groups:make` /
-  `make-from` / `move-to` / `move-up` / `rename` / `update` / `apply` / `dissolve`) refuse a note `hiddenInList` or a group
-  `groupShut` (locked and not open in the list, or inside one; a shut group can't be filled either). The windows only hide
-  what would be refused: the list's `isShut` (list/base.js: menu = Select + lock options, no card buttons, no dragging, star
-  shown only, `bulkParts(all)`, no Edit design), the note's ⋯ menu and effects button (note-text.css). A new action on a
+  window asks for the PIN), and moved (1.4.82, the owner's wish: where it sits, never what is in it). Main is the guard:
+  `applyPatch` (`WHILE_HIDDEN` only), `note:duplicate`, and every list action that changes a note or group
+  (`list:favorite` / `edit` / `apply` / `duplicate` / `close-note`, `groups:rename` / `update` / `apply` / `dissolve`)
+  refuse a note `hiddenInList` or a group `groupShut` (locked and not open in the list, or inside one). Moves
+  (`groups:make` / `make-from` / `move-to` / `move-up` / `move-many`, Undo / Redo in move-history.js) take a hidden note or
+  shut group like any other, but never put anything into a shut group and never move what is inside one (`insideShut`):
+  the list doesn't show it. The windows only hide what would be refused: the list's `isShut` (list/base.js: menu = Select +
+  lock options, no card buttons, star shown only, `bulkParts(all)` for locking, the Bin and moving, no Edit design; shut
+  cards can be dragged), the note's ⋯ menu and effects button (note-text.css). A new action on a
   note or group needs the same check in main. The exceptions (the owner's picks): Snooze and Done on a reminder that
   rings, when that reminder doesn't ask for the PIN (`unlock` off; `remind:act`); and renaming or deleting a tag in every
   note (Manage tags, `main/ipc-tags.js`): when a hidden note or shut group has it (or a note is still sealed), only with
@@ -340,10 +343,16 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   a real PC yet: the order, the cost. Another app's always-on-top window counts as in front.
 - **An app is its program (1.4.68), the title gives only its parts:** every app writes its title its own way (1.4.47's
   " | " split for Teams failed on real titles), so the app is never worked out from the title when the program is known.
-  PowerShell `Get-Process` (main windows only: `MainWindowHandle` → `ProcessName`, `Description`; no `Add-Type`, so
-  Constrained Language Mode allows it; ~0.5 s) runs only when a window shows up that hasn't been asked about
-  (`learnPrograms`, `asked`); answers are kept per window (`programs`). A program's other windows are known by how its
-  main window's title ends (`tails`, from `MainWindowTitle` too: works while that window is minimised). `windowOf` cuts the title into parts without the app's name; a title that doesn't
+  PowerShell (`readMainWindows`, ~0.5 s) runs only when a window shows up that hasn't been asked about
+  (`learnPrograms`, `asked`); answers are kept per window (`programs`). It answers for every window in the list by its
+  handle (1.4.88: UI Automation `AutomationElement.FromHandle(h).Current.ProcessId` → `Get-Process` by id; the handles
+  go into the script as digits only), plus each program's main window (`MainWindowHandle`, with `MainWindowTitle`).
+  Main windows alone are one window per program: before 1.4.88 a second VS Code window was known only by a title ending
+  like its main window's, so VS Code windows titled with just their folder (a custom `window.title`) each showed as an
+  app of its own. `Add-Type -AssemblyName` (a signed framework assembly, nothing compiled) is blocked in Constrained
+  Language Mode; it sits in a `try`, so there the main windows are all there is and the title ending is the fallback
+  (`tails`: works while that main window is minimised). ApplicationFrameHost (UWP apps' frames) is left out: those
+  windows go by their titles. `windowOf` cuts the title into parts without the app's name; a title that doesn't
   split is one part. A rule with `exe` matches that program and a part anywhere in the title (or the whole title).
   Unknown program (PowerShell failed or blocked, no main window seen yet): the window and the old rules (no `exe`) go by
   `parseTitle` as before (the last part after " - " / " – " / " — " / " | " is the app; store.js `cleanPinApps` still

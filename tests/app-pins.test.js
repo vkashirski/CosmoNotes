@@ -279,6 +279,15 @@ const app = require('./helpers/app');
   E.__sources = [{ id: 'window:712:0', name: 'y.js - Shown - Visual Studio Code' }, { id: 'window:713:0', name: 'z.js - Other - Visual Studio Code' }];
   const apps3 = await H['pin:apps'](ev(w4));
   assert.deepEqual(apps3.map((a) => [a.app, a.exe, a.parts]), [['Visual Studio Code', 'code', ['Other', 'Shown']]], 'one VS Code with its workspaces, its main window minimised');
+  // every window's own program (UI Automation, by its handle): VS Code windows whose titles are only their folder (a
+  // custom window.title) are one VS Code with three workspaces, not three apps
+  const CODE = { n: 'Code', d: 'Visual Studio Code' };
+  let askedFor = null;
+  E.__programs = (hs) => { askedFor = hs; return [{ h: '721', ...CODE, t: 'DevHealthRoster2' }, ...hs.filter((h) => ['721', '722', '723'].includes(h)).map((h) => ({ h, ...CODE, t: '' }))]; };
+  E.__sources = [{ id: 'window:722:0', name: 'DevHealthRoster' }, { id: 'window:723:0', name: 'SafeCare' }, { id: 'window:721:0', name: 'DevHealthRoster2' }, { id: 'window:724:0', name: 'Notes - Notepad' }];
+  const apps4 = await H['pin:apps'](ev(w4));
+  assert.deepEqual(askedFor && askedFor.slice().sort(), ['721', '722', '723', '724'], 'PowerShell is asked about every new window by its handle');
+  assert.deepEqual(apps4.map((a) => [a.app, a.exe, a.parts]), [['Notepad', null, ['Notes']], ['Visual Studio Code', 'code', ['DevHealthRoster', 'DevHealthRoster2', 'SafeCare']]], 'one VS Code with its three workspaces, whatever their titles');
   E.__programs = undefined;
 
   // ---- a hidden locked note: it may be pinned over apps (a kind of pin), the list doesn't get the names

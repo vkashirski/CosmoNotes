@@ -49,8 +49,9 @@ there, everything else is LF); a new CRLF file needs a line there.
   and the backups) and locks.js `viewOf`. It is sealed with a locked note and goes neither to a hidden window nor to the
   list with the cards. A new field with note contents is a secret field.
 - **Hidden** = a locked note `hiddenInList` or a group `groupShut`. A hidden window never saves, and nothing of a hidden
-  note changes: it can only be selected, unlocked / have its lock options changed, and opened. Every new list or note
-  action in main does the hidden check. `architecture.md` → "Locks and hidden notes".
+  note changes: it can only be selected, unlocked / have its lock options changed, opened, and moved (where it sits:
+  its group, its spot; never into a shut group, nor anything out of one). Every new list or note action in main does the
+  hidden check. `architecture.md` → "Locks and hidden notes".
 - **Encrypted notes** (`main/crypt.js`): `checkPassword` is async (always `await` it); every note write goes through
   `S.store.diskForm` (backups too), or a locked note lands on disk in plain text; a note with `enc` set is sealed: its
   empty fields are never saved. The recovery key is the only way back (no "reset by editing settings.json").

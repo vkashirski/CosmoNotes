@@ -181,3 +181,9 @@ selectable line may sit in a clickable row or label. In a note window, a pop-up'
 A switch's name says what turning it on does, so it starts with a verb: "Allow click-through", "Show the panic button",
 not "Click-through" or "Panic button". The hint below it says what happens or where the feature shows up, not how to turn
 it on. "Mouse can interact with the background" is the owner's wording and stays. `texts.test.js` checks the verb.
+
+## My order's drop bar (1.4.85)
+While a card is dragged in My order the cards beside the gap move aside (`translate`) and every card is tilted
+(`transform`), so `getBoundingClientRect` moves under the mouse. Where the bar goes and which card the mouse is over are
+measured on the layout boxes (`list/cards.js` `spotRect`: `offsetLeft` / `offsetTop`), never the moved ones, or the bar
+jumps between the two sides of a gap.

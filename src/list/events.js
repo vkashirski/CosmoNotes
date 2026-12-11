@@ -7,10 +7,10 @@
     dropTarget, canMove, moveInto, visibleKeys, clearSel, paintCards, bulkTrash, renderSettings, renderBackups,
     bulkCut, bulkCopy, cancelCut, pasteCut, undoMove, openLook,
     pickBackup, modal, toast, hideCtx, closeFxSheet, closeEdit, emptyBin, NEW_INPUTS, checkNew, savedLock,
-    showKeyIfNeeded, clearSettingsSearch, showSection, closeRemindSheet, closeTagSheet, h, isShut, notesInTree,
+    showKeyIfNeeded, clearSettingsSearch, showSection, closeRemindSheet, closeTagSheet, h, isShut, notesInTree, groupHere,
     chainOf, showCtx, tabsNow, pinnedTab, tabKey, openGroupView, live, childGroups, knownTags, setTagPick, toggleTag,
     tagStyle, groupMenu, openSoloSheet, spaceMenu, GCOLORS, GNAMES, THEMES, themeNow, groupIsLocked, lockGroup, unlockGroup,
-    dissolveGroup, trashGroup, noteMenu, noteById, noteShown, SWATCH } = K;
+    dissolveGroup, trashGroup, noteMenu, noteById, noteShown, SWATCH, shortcutsNow, isShortcut } = K;
   // ================================================================ events
   // Settings is a toggle: clicking it while it's open goes back to the tab that was open before. v is a tabKey():
   // 'g:<id>' is a group's tab (it opens at the group itself; a locked one asks for the password first)
@@ -31,6 +31,9 @@
   // Notes first, Settings last; between them the tabs of settings.listTabs in order: Favourites, Locked, Bin and the groups
   // pinned as tabs (.gtab). The pencil (#btnTabsEdit) edits them: drag to move, × unpins a group, the eye shows / hides
   // Locked, + Group pins one. A group card dragged onto the bar is pinned, and right-click a group card → Pin as tab.
+  // 1.4.86 (the owner's wish): after them the note tabs (.ntab), which are the sidebar's shortcuts (settings.sideNotes, "the
+  // shortcuts" below): one list, so a note added in either layout shows in both. A click opens the note; they move only
+  // among themselves; × or a card's "Remove from tabs" takes one off. A note card dragged onto the bar is added
   // Tabs that don't fit go into » (#tabMore), the last ones first, never the one open.
   const bar = $('#tabs');
   const saveTabs = (list) => {
@@ -48,7 +51,17 @@
     toast('Pinned as a tab');
   }
   function unpinTab(gid) { saveTabs(tabsNow().filter((t) => t.group !== gid)); }
-  function moveTab(key, to) { // to: the key it goes before, or null = the end
+  const isNoteKey = (key) => String(key).startsWith('n:');
+  function moveTab(key, to) { // to: the key it goes before, or null = the end (a note tab: among the note tabs)
+    if (isNoteKey(key)) {
+      const id = key.slice(2);
+      const rest = shortcutsNow().filter((x) => x !== id);
+      if (rest.length === shortcutsNow().length || key === to) return;
+      const at = to ? rest.indexOf(to.slice(2)) : -1;
+      rest.splice(at < 0 ? rest.length : at, 0, id);
+      setShortcuts(rest);
+      return;
+    }
     const list = tabsNow();
     const it = list.find((t) => tabOf(t) === key);
     if (!it || key === to) return;
@@ -70,6 +83,21 @@
     el.innerHTML = (icon ? TI.svg(icon) : '');
     el.append(h('span', { class: 'gtname' }, g.name || 'Group'),
       shut ? h('span', { class: 'tlock', html: ICON.lock }) : h('span', { class: 'count' }, String(notesInTree(g.id).length)),
+      h('span', { class: 'tx', title: 'Remove from tabs', html: ICON.x }));
+    return el;
+  }
+  // a note's tab (1.4.86): what its sidebar row shows (its paper colour or a lock, its title, a dot while open). A note the
+  // list shows no card of (in the Bin, in a hidden group, gone) keeps a hidden tab, so the order around it stays
+  function noteTab(id, n) {
+    const key = `n:${id}`;
+    let el = bar.querySelector(`.ntab[data-key="${CSS.escape(key)}"]`);
+    if (!el) el = h('button', { class: 'tab ntab', 'data-key': key });
+    el.hidden = !n;
+    if (!n) return el;
+    const label = noteLabel(n);
+    el.title = n.locked ? 'Locked note' : label;
+    el.innerHTML = n.locked ? ICON.lock : `<i class="spaper" style="background: ${SWATCH[n.color] || SWATCH.yellow}"></i>`;
+    el.append(h('span', { class: 'gtname' }, label), n.open ? h('i', { class: 'sopen', title: 'Open' }) : null,
       h('span', { class: 'tx', title: 'Remove from tabs', html: ICON.x }));
     return el;
   }
@@ -107,7 +135,13 @@
         eye.title = off ? 'Show this tab' : 'Hide this tab';
       }
     }
-    bar.querySelectorAll('.gtab').forEach((el) => { if (!keep.has(el)) el.remove(); });
+    const shown = shownShortcuts();
+    for (const id of shortcutsNow()) {
+      const el = noteTab(id, shown.get(id));
+      keep.add(el);
+      bar.insertBefore(el, before);
+    }
+    bar.querySelectorAll('.gtab, .ntab').forEach((el) => { if (!keep.has(el)) el.remove(); });
     $$('.tab').forEach((el) => {
       const key = el.dataset.key || el.dataset.tab;
       el.classList.toggle('on', key === now);
@@ -139,6 +173,7 @@
   window.addEventListener('resize', () => { clearTimeout(fitTabs.t); fitTabs.t = setTimeout(fitTabs, 80); });
   const tabName = (key) => {
     if (key.startsWith('g:')) { const g = groupById(key.slice(2)); return g ? g.name || 'Group' : ''; }
+    if (isNoteKey(key)) { const n = noteById(key.slice(2)); return n ? noteLabel(n) : ''; }
     return { favs: 'Favourites', locks: 'Locked', bin: 'Bin' }[key] || key;
   };
   // the groups not pinned yet, A–Z by their path (a sub-group shows it). A hidden one (shut) can't be pinned
@@ -420,6 +455,17 @@
   document.addEventListener('mousedown', (e) => { if (editFor && !e.target.closest('#tePop, #ctx, #btnGroupSettings')) closeEditPop(); });
   const tabEl = (key) => bar.querySelector(`.tab[data-key="${CSS.escape(key)}"]`);
   function tabMenu(e, key) {
+    if (isNoteKey(key)) { // a note's tab: Move left / right among the note tabs, then its card's menu (Remove from tabs…)
+      const n = noteById(key.slice(2));
+      if (!n) return;
+      const keys = [...bar.querySelectorAll('.ntab:not([hidden])')].map((el) => el.dataset.key);
+      const i = keys.indexOf(key);
+      noteMenu(n, e, [
+        i > 0 ? { label: 'Move left', icon: '', run: () => moveTab(key, keys[i - 1]) } : null,
+        i >= 0 && i < keys.length - 1 ? { label: 'Move right', icon: '', run: () => moveTab(key, keys[i + 2] || null) } : null,
+        { label: 'Edit tabs', icon: ICON.edit, run: () => { V.tabsEditing = true; paintTabs(); } }, '-']);
+      return;
+    }
     const list = tabsNow().map(tabOf);
     const i = list.indexOf(key);
     const t = tabsNow().find((x) => tabOf(x) === key);
@@ -442,13 +488,15 @@
     if (t.closest('#btnTabsEdit')) { V.tabsEditing = !V.tabsEditing; paintTabs(); return; }
     if (t.closest('#tabAddGroup')) { addGroupMenu(under(t.closest('#tabAddGroup'))); return; }
     if (t.closest('#tabMore')) {
-      showCtx(under(t.closest('#tabMore')), tabsOut.map((key) => ({ label: tabName(key), icon: key.startsWith('g:') ? ICON.folder : '', run: () => setTab(key) })));
+      showCtx(under(t.closest('#tabMore')), tabsOut.map((key) => ({ label: tabName(key), icon: key.startsWith('g:') ? ICON.folder : '',
+        run: () => (isNoteKey(key) ? S.list.openNote(key.slice(2)) : setTab(key)) })));
       return;
     }
     const tab = t.closest('.tab');
     if (!tab) return;
     const key = tab.dataset.key || tab.dataset.tab;
     if (t.closest('.tx') && key.startsWith('g:')) { unpinTab(key.slice(2)); return; }
+    if (isNoteKey(key)) { if (t.closest('.tx')) setShortcut(key.slice(2), false); else S.list.openNote(key.slice(2)); return; }
     if (t.closest('.teye')) { setLocksHidden(!locksHidden()); return; }
     setTab(key);
   });
@@ -462,8 +510,15 @@
     if (e.target.closest('button')) return;
     showCtx(e, [locksLine(), '-', { label: V.tabsEditing ? 'Done editing tabs' : 'Edit tabs', icon: ICON.edit, run: () => { V.tabsEditing = !V.tabsEditing; paintTabs(); } }]);
   });
-  // a group card dropped on the bar is pinned (at the end)
-  dropTarget(bar, () => !V.drag.many && V.drag.kind === 'group' && !pinnedTab(V.drag.id), (d) => pinTab(d.id), () => 'Pin as tab');
+  // a group card dropped on the bar is pinned (at the end); a note card is added to the note tabs (1.4.86)
+  const tabDrop = () => {
+    const d = V.drag;
+    if (d.many) return false;
+    if (d.kind === 'group') return !pinnedTab(d.id);
+    const n = d.kind === 'note' && noteById(d.id);
+    return !!n && !isShortcut(n.id) && !isShut('note', n);
+  };
+  dropTarget(bar, tabDrop, (d) => (d.kind === 'group' ? pinTab(d.id) : setShortcut(d.id, true)), () => (V.drag.kind === 'group' ? 'Pin as tab' : 'Add to tabs'));
   // ---- while editing, a tab is moved by dragging it. Pointer events, not the browser's drag and drop (that only started
   // in the app's window after a resize, and showed nothing until the drop): the tab follows the mouse and the other tabs
   // slide aside at once, so where it lands is always in sight; it is saved when let go. A press that doesn't move is a
@@ -490,9 +545,12 @@
   function followTab(e) {
     const { el } = td;
     const [px, py] = inBar(e);
-    // it goes before the first tab after the mouse (a later row, or this row and past its middle); else at the end
-    const others = movables().filter((o) => o !== el);
-    const next = others.find((o) => py < o.offsetTop || (py < o.offsetTop + o.offsetHeight && px < o.offsetLeft + o.offsetWidth / 2)) || $('#tabAddGroup');
+    // it goes before the first tab after the mouse (a later row, or this row and past its middle); else at the end. A note
+    // tab moves among the note tabs, the others among themselves (the note tabs come after them: two lists)
+    const note = isNoteKey(td.key);
+    const others = movables().filter((o) => o !== el && isNoteKey(o.dataset.key) === note);
+    const end = note ? $('#tabAddGroup') : bar.querySelector('.ntab') || $('#tabAddGroup');
+    const next = others.find((o) => py < o.offsetTop || (py < o.offsetTop + o.offsetHeight && px < o.offsetLeft + o.offsetWidth / 2)) || end;
     if (el.nextElementSibling !== next) slide(others, () => bar.insertBefore(el, next));
     el.style.transform = `translate(${px - td.gx - el.offsetLeft}px, ${py - td.gy - el.offsetTop}px)`;
   }
@@ -504,9 +562,12 @@
     try { bar.releasePointerCapture(t.id); } catch { /* already let go */ }
     t.el.classList.remove('tdrag');
     t.el.style.transform = ''; // it glides into its place
-    if (save) {
+    if (save && isNoteKey(t.key)) {
+      const ids = movables().map((el) => el.dataset.key).filter(isNoteKey).map((k) => k.slice(2));
+      if (ids.length === shortcutsNow().length && ids.some((id, i) => id !== shortcutsNow()[i])) { setShortcuts(ids); return; }
+    } else if (save) {
       const list = tabsNow();
-      const keys = movables().map((el) => el.dataset.key);
+      const keys = movables().map((el) => el.dataset.key).filter((k) => !isNoteKey(k));
       const next = keys.map((k) => list.find((x) => tabOf(x) === k)).filter(Boolean);
       if (next.length === list.length && next.some((x, i) => x !== list[i])) { saveTabs(next); return; }
     }
@@ -610,10 +671,10 @@
     if (V.tab === tab && V.tab !== 'settings') { render(true); $('#viewNotes').scrollTop = 0; return; }
     setTab(tab);
   }
-  // ---- the groups' tree. Shown: a hidden group (with its lock) or one with notes; an empty one is gone already
+  // ---- the groups' tree. Shown: a hidden group (with its lock) or one the list shows (groupHere: an empty one too)
   const gname = (g) => g.name || 'Group';
   const sideKids = (pid) => (pid && isShut('group', groupById(pid)) ? [] // a hidden group shows nothing of its own
-    : inOrder(childGroups(pid).filter((g) => isShut('group', g) || notesInTree(g.id).length), (g) => g.id, sideOrder().groups,
+    : inOrder(childGroups(pid).filter((g) => isShut('group', g) || groupHere(g.id)), (g) => g.id, sideOrder().groups,
       (a, b) => gname(a).localeCompare(gname(b), undefined, { sensitivity: 'base' })));
   const openSet = () => new Set(V.state.settings.sideOpen || []);
   // a group opened anywhere (a card, a tab, a path, here): the way to it opens in the tree, and the group itself
@@ -657,17 +718,26 @@
     return h('div', { class: 'snode', 'data-node': `g:${g.id}` }, row,
       open ? h('div', { class: 'skids', role: 'group' }, ...kids.map((k) => groupNode(k, depth + 1, mark, path))) : null);
   }
-  // ---- 1.4.80 (the owner's wish): the notes added to the sidebar (settings.sideNotes, in their order there; a card's menu →
-  // Add to sidebar). "Pinned" already means a note kept on top, so these are Shortcuts. A click opens the note, as its card
-  // does. A row only for a note the list shows as a card: one in the Bin or in a hidden group stays in the list (back with
-  // it); a note its lock hides shows what its card shows (its title while locked and a lock). Never a change to the note
-  const sideNotesNow = () => (Array.isArray(V.state.settings.sideNotes) ? V.state.settings.sideNotes : []);
-  function setSideNote(id, on) {
+  // ---- the shortcuts. 1.4.80 (the owner's wish): notes added to the sidebar (settings.sideNotes, in their order; a card's
+  // menu → Add to sidebar). "Pinned" already means a note kept on top, so these are Shortcuts. 1.4.86 (the owner's wish): the
+  // same list is the note tabs of the Tabs layout (.ntab above; a card's menu there → Add to tabs), so adding or removing
+  // one in either layout shows in both. A click opens the note, as its card does. Shown only for a note the list shows as a
+  // card: one in the Bin or in a hidden group stays in the list (back with it); a note its lock hides shows what its card
+  // shows (its title while locked and a lock). Never a change to the note
+  function setShortcuts(ids) {
+    saveSide({ sideNotes: ids });
+    paintTabs(); // the sidebar too
+  }
+  function setShortcut(id, on) {
     const n = noteById(id);
-    if (on && (!n || isShut('note', n) || sideNotesNow().includes(id))) return;
-    saveSide({ sideNotes: on ? [...sideNotesNow(), id] : sideNotesNow().filter((x) => x !== id) });
-    paintSide();
-    if (on) toast('Added to the sidebar');
+    if (on && (!n || isShut('note', n) || isShortcut(id))) return;
+    setShortcuts(on ? [...shortcutsNow(), id] : shortcutsNow().filter((x) => x !== id));
+    if (on) toast(sideOn() ? 'Added to the sidebar' : 'Added to the tabs');
+  }
+  // the shortcuts shown now: id → note
+  function shownShortcuts() {
+    const ids = new Set(shortcutsNow());
+    return new Map(live().filter((n) => ids.has(n.id) && noteShown(n)).map((n) => [n.id, n]));
   }
   function noteLabel(n) {
     const title = (n.title || '').trim();
@@ -687,8 +757,8 @@
     return row;
   }
   const sideNoteRows = () => {
-    const shown = new Map(live().filter(noteShown).map((n) => [n.id, n]));
-    return sideNotesNow().filter((id) => shown.has(id)).map((id) => noteRow(shown.get(id)));
+    const shown = shownShortcuts();
+    return shortcutsNow().filter((id) => shown.has(id)).map((id) => noteRow(shown.get(id)));
   };
   // the row shown as the place: the open group, or the nearest group around it whose tree is closed
   function markOf() {
@@ -802,8 +872,7 @@
       o.places = keys;
     } else if (sec === 'notes') { // 1.4.80: the shortcuts are their own list; ones not shown now (in the Bin…) stay at the end
       const ids = keys.map((k) => k.slice(2));
-      saveSide({ sideNotes: [...ids, ...sideNotesNow().filter((id) => !ids.includes(id))] });
-      paintSide();
+      setShortcuts([...ids, ...shortcutsNow().filter((id) => !ids.includes(id))]);
       return;
     } else if (sec === 'tags') o.tags = keys.map((k) => k.slice(2));
     else { // groups: only their order among these siblings counts
@@ -934,6 +1003,15 @@
     S.list.newNote(V.tab === 'notes' ? V.openGroup || null : null).finally(() => { if (--coming === 0) $$('#btnNew, #sideNew').forEach((b) => b.classList.remove('busy')); });
   };
   $('#btnNew').addEventListener('click', newNote);
+  // 1.4.87 (the owner's wish): an empty group, from the right-click on the list's empty space (spaceMenu), made where the
+  // view is (inside the open group). Edit opens by its new card, at Title, to name it
+  async function newGroup(e) {
+    const id = await S.groups.add(V.tab === 'notes' ? V.openGroup || null : null);
+    if (!id) { toast('Could not make a group'); return; }
+    await load();
+    if (!groupById(id)) return;
+    openEditPop({ gid: id }, $(`#viewNotes .card[data-key="g:${CSS.escape(id)}"]`), e, 'title');
+  }
   // 1.4.55 (the owner's wish): a reminder of its own: the clock by New note (in the Sidebar view: under it), and a
   // right-click on the list's empty space (New note / New reminder)
   $$('#btnNewRem, #sideNewRem').forEach((b) => b.addEventListener('click', () => openSoloSheet(null)));
@@ -1063,6 +1141,10 @@
   function paintSort() {
     const p = sortPrefs();
     $$('#sortPop .seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', p[seg.dataset.key] === b.dataset.v)));
+    // 1.4.82: Free and My order say how to move the cards (list/cards.js)
+    const tip = { free: 'Drag a card to any spot.', mine: 'Drop a card between two others to move it there.' }[p.by];
+    $('#sortTip').hidden = !tip;
+    $('#sortTip').textContent = tip || '';
   }
   $$('#sortPop .seg button').forEach((b) => b.addEventListener('click', () => {
     const key = b.parentElement.dataset.key;
@@ -1244,5 +1326,5 @@
   const firstLoad = (async () => { V.state = await S.list.get(); V.lastSig = JSON.stringify(V.state); render(true); showKeyIfNeeded(); })(); // 1.1.30: a recovery key waiting to be seen
   // 1.4.67: the tray's / taskbar's New reminder (main/list-window.js newReminder): once the settings are in
   S.list.onNewReminder(() => { firstLoad.then(() => openSoloSheet(null)); });
-  Object.assign(K, { newNote, clearSearch, paintTabs, pinTab, unpinTab, openGroupEdit, closeEditPop, paintEditPop, paintSide, setSideNote });
+  Object.assign(K, { newNote, newGroup, clearSearch, paintTabs, pinTab, unpinTab, openGroupEdit, closeEditPop, paintEditPop, paintSide, setShortcut });
 })();

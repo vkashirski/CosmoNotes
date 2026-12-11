@@ -6,6 +6,8 @@
 // old sizes that showed nothing come off once, `sizes`). 1.3.27: a note's evening / panic choice and the settings for them,
 // cleaned on load; which settings a note has its own value of (overrideCounts) and the patch that puts Settings back (resetPatch).
 // 1.4.80: the notes added to the sidebar (settings.sideNotes), cleaned on load and when a note is deleted for good.
+// 1.4.82: where cards sit in Free / My order (settings.listSpots), cleaned on load.
+// 1.4.87: groups saved before groups had a place in the Bin: one whose notes are all in the Bin goes there, once.
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -44,6 +46,13 @@ s.destroy(c.id);
 assert.deepEqual(s.settings.sideNotes, [a.id], 'deleted for good: off the sidebar');
 assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).sideNotes, [a.id], 'on disk too');
 s.settings.sideNotes = []; s.saveSettings();
+// ---- 1.4.82: where cards sit in Free / My order (settings.listSpots): spots of notes and groups gone, and places (groups)
+// gone, are dropped on load
+s.settings.listSpots = { top: { [`n:${a.id}`]: [1, 0], 'n:gone': [0, 0], 'g:gone': [2, 0], [`n:${b.id}`]: [-1, 0] }, gone: { [`n:${a.id}`]: [0, 0] } };
+s.saveSettings();
+s = new Store(dir);
+assert.deepEqual(s.settings.listSpots, { top: { [`n:${a.id}`]: [1, 0] } }, 'listSpots: only cards and places that exist, whole spots');
+s.settings.listSpots = {}; s.saveSettings();
 
 // ---- a broken file: the previous version comes back from .bak
 fs.writeFileSync(path.join(dir, 'notes', a.id + '.json'), '{broken');
@@ -311,5 +320,34 @@ assert.equal(store.normalize({ id: 'e', panic: false }).panic, false);
   assert.equal(t.pruneSolos(), true);
   assert.ok(!t.solo('solo5') && t.solo('solo1'), 'only the old past one went');
   assert.equal(t.pruneSolos(), false, 'nothing more');
+}
+// ---- 1.4.87: an empty group stays. Groups saved before (no `v` in groups.json): one whose notes are all in the Bin hid
+// with them, so it goes to the Bin now (an empty one stays); only once, since a group emptied later stays out of the Bin
+{
+  const gdir = fs.mkdtempSync(path.join(os.tmpdir(), 'cosmo-groups-'));
+  let t = new Store(gdir);
+  const live = t.create({ text: 'here' });
+  const binned = t.create({ text: 'gone' });
+  t.flush();
+  fs.writeFileSync(path.join(gdir, 'groups.json'), JSON.stringify({ groups: [
+    { id: 'gLive', name: 'Live', createdAt: 1 }, { id: 'gBin', name: 'Binned', createdAt: 1 }, { id: 'gEmpty', name: 'Empty', createdAt: 1 }] }));
+  t = new Store(gdir);
+  t.setGroup(live.id, 'gLive'); t.setGroup(binned.id, 'gBin'); t.trash(binned.id); t.flush();
+  fs.writeFileSync(path.join(gdir, 'groups.json'), JSON.stringify({ groups: [...t.groups.values()].map((g) => ({ ...g, deletedAt: null })) }));
+  t = new Store(gdir);
+  assert.ok(t.inBin('gBin'), 'all its notes in the Bin: the group goes there too');
+  assert.ok(!t.inBin('gLive') && t.groups.has('gEmpty') && !t.inBin('gEmpty'), 'one with notes, and an empty one, stay');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(gdir, 'groups.json'), 'utf8')).v, 2, 'saved as v 2');
+  t.restore(binned.id);
+  assert.ok(!t.inBin('gBin'), 'a restored note brings its group back');
+  t.trash(binned.id);
+  t = new Store(gdir);
+  assert.ok(!t.inBin('gBin'), 'only once: a group emptied into the Bin later stays');
+  t.trashGroup('gEmpty');
+  assert.ok(!t.groups.has('gEmpty'), 'an empty group deleted is gone at once');
+  t.trashGroup('gBin');
+  assert.ok(t.inBin('gBin'));
+  t.destroy(binned.id);
+  assert.ok(!t.groups.has('gBin'), 'gone for good with its last note');
 }
 console.log('ok');

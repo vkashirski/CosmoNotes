@@ -98,10 +98,25 @@ const app = require('./helpers/app');
   await H['groups:set-locked'](null, g1, false, 'kitty cat');
   assert.equal(await H['list:destroy'](null, b), true, 'deletable once the lock is gone');
 
-  // ---- a locked note or group its lock hides can only be picked, unlocked or have its lock removed (1.3.28, the owner's wish)
+  // ---- a locked note or group its lock hides can only be picked, unlocked or have its lock removed (1.3.28, the owner's wish),
+  // and moved (1.4.82, the owner's wish: where it sits, nothing of the note)
   const { S } = require('../main/state');
   const dw = app.winOf(d);
   await H['note:relock'](ev(dw)); // (its window hid itself when told to lock)
+  {
+    const home = { d: S.store.get(d).groupId || null, a: S.store.get(a).groupId || null };
+    const words = JSON.stringify({ ...S.store.get(d), groupId: 0 });
+    assert.ok(await H['groups:make'](null, d, a), 'dragged onto a note: a new group');
+    assert.equal(S.store.get(d).groupId, S.store.get(a).groupId, 'with that note');
+    assert.equal(await H['groups:move-to'](null, d, g2), true, 'moved into a group');
+    assert.equal(S.store.get(d).groupId, g2);
+    assert.ok(await H['groups:make-from'](null, [d], null), 'put in a new group');
+    assert.ok((await H['groups:undo']()).moved, 'Undo moves it back too');
+    assert.equal(await H['groups:move-to'](null, d, home.d), true);
+    await H['groups:move-to'](null, a, home.a);
+    assert.equal(JSON.stringify({ ...S.store.get(d), groupId: 0 }), words, 'nothing else of the note changed');
+    assert.ok(S.store.diskForm(S.store.get(d)).enc || !S.store.get(d).enc, 'still sealed on disk');
+  }
   const before = JSON.stringify(S.store.get(d));
   const count = S.store.all().length;
   assert.equal(await H['list:favorite'](null, [d], true), 0, 'no favourite');
@@ -109,10 +124,6 @@ const app = require('./helpers/app');
   assert.equal(await H['list:apply'](null, [d], { color: 'mint', font: 'round' }), 0, 'no colour or font');
   assert.equal(await H['list:duplicate'](null, d), null, 'no copy');
   assert.equal(await H['note:duplicate'](ev(dw)), null, 'not from its hidden window either');
-  assert.equal(await H['groups:make'](null, d, a), null, 'not dragged onto a note');
-  assert.equal(await H['groups:make'](null, a, d), null, 'nothing dragged onto it');
-  assert.equal(await H['groups:make-from'](null, [d], null), null, 'not put in a new group');
-  assert.equal(await H['groups:move-to'](null, d, g2), false, 'not moved into a group');
   await H['list:close-note'](null, d);
   assert.ok(!dw.isDestroyed(), 'the list doesn’t close its window');
   // its hidden window: only pinning and rolling up (where the window sits), nothing of the note

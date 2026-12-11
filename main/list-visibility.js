@@ -57,7 +57,7 @@ function hiddenInList(n) { return !!n.enc || (!S.listUnlockedAll && !openForNow(
 // on disk in settings.json because of it
 function seenTags() {
   const out = new Set(Object.keys(S.store.settings.tagColors || {}));
-  for (const g of S.store.groups.values()) if (!groupShut(g.id)) for (const t of g.tags) out.add(t);
+  for (const g of S.store.groups.values()) if (!groupShut(g.id) && !S.store.inBin(g.id)) for (const t of g.tags) out.add(t);
   for (const n of S.store.all()) if (!n.deletedAt && !hiddenInList(n)) for (const t of n.tags) out.add(t);
   return out;
 }

@@ -247,8 +247,8 @@ function registerListActionIpc() {
     notifyList();
     return count;
   });
-  // put several notes and groups together in a new group, made inside `parentId` (null = top level).
-  // Things hidden by a locked group that isn't open in the list are left where they are.
+  // put several notes and groups together in a new group, made inside `parentId` (null = top level), never inside a group
+  // a lock hides. 1.4.82 (the owner's wish): a locked note or group goes in too: only where it sits changes.
   ipcMain.handle('groups:make-from', (e, ids = [], parentId = null) => recorded('New group', () => {
     parentId = parentId && S.store.groups.has(parentId) ? parentId : null;
     if (groupShut(parentId)) return null;
@@ -257,18 +257,17 @@ function registerListActionIpc() {
     for (const id of [].concat(ids)) {
       if (S.store.groups.has(id)) {
         const g = S.store.groups.get(id);
-        if (groupShut(id)) continue; // also when only a group around it is shut
+        if (g.parentId && groupShut(g.parentId)) continue; // inside a group a lock hides: not to be seen, so not moved
         if (parentId && (parentId === id || S.store.isInside(parentId, id))) continue; // never inside itself
         groupIds.push(id);
       } else {
         const n = S.store.get(id);
-        if (n && !n.deletedAt && !hiddenInList(n)) noteIds.push(id);
+        if (n && !n.deletedAt && !(n.groupId && groupShut(n.groupId))) noteIds.push(id);
       }
     }
     if (noteIds.length + groupIds.length < 1) return null;
     const g = S.store.createGroup(noteIds, { parentId });
     for (const id of groupIds) S.store.setParent(id, g.id);
-    S.store.cleanupGroups();
     hideNewlyLocked();
     notifyList();
     return g.id;

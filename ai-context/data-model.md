@@ -14,7 +14,8 @@ models/<id>/           the downloaded voice-to-text model (whisper-small-en, the
                        main/stt-models.js, then ready.json { run: 'gpu'|'cpu', at } written last (no ready.json = not
                        complete). Not in backups; the uninstaller leaves it. A .part left by a quit mid-download is
                        removed at the next start.
-groups.json            { groups: [{ id, name, createdAt, parentId, style, color, titleFont, locked, favorite, tags, icon, tabColor, tabAlpha }] }
+groups.json            { v: 2, groups: [{ id, name, createdAt, parentId, style, color, titleFont, locked, favorite, tags, icon, tabColor, tabAlpha, deletedAt }] }
+                       v: 2 since 1.4.87 (groups in the Bin); deletedAt: in the Bin since then, else null (see Groups)
                        titleFont: the name's font on the card's label and in the group's bar: hand | round | medieval
                        (default hand). icon (1.4.33): one of src/tab-icons.js's 40 ids, or null (none: its tab shows only
                        its name); on its tab and its bar in the list, not on its card
@@ -130,7 +131,7 @@ Pictures: `img.fixed` = keep size (`max-width: none`); otherwise they shrink wit
 
 ## Settings
 
-Changing only `listSort`, `listSize`, `listTheme`, `listView`, `listTabs` or `tagAny` deliberately does *not* send `notes:changed`: the list has
+Changing only `listSort`, `listSpots`, `listSize`, `listTheme`, `listView`, `listTabs` or `tagAny` deliberately does *not* send `notes:changed`: the list has
 already redrawn (sending it caused a double refresh).
 
 - `startWithWindows`, `firstRunDone`, `listBounds`.
@@ -141,7 +142,10 @@ already redrawn (sending it caused a double refresh).
   colour).
 - `defaultOpacity` (0.25–1: see-through of new notes), `defaultSolidOnHover` (true: new notes turn solid on hover).
 - `spellCheck` (false), `spellCyrillic` (false).
-- `listSort` {by: updated | created, dir: desc | asc, groups: mixed | first | last}; `listSize` (s | m | l | xl | xxl, card
+- `listSort` {by: updated | created | mine | free, dir: desc | asc, groups: mixed | first | last} (1.4.82: mine = My order,
+  free = Free); `listSpots` (1.4.82): where cards sit in those two, `{ [place: 'top' | group id]: { ['n:<id>' | 'g:<id>']:
+  [col, row] } }`, both modes read it; a list setting, never a note field. store.js `cleanListSpots` at load (cards and places
+  that exist), in `settings:set` (a patch replaces whole places) and in `Store.destroy`; `listSize` (s | m | l | xl | xxl, card
   size in the list, also Ctrl + mouse wheel); `listTheme` (cream | rose | mint | sky | lilac, dark: night | midnight | forest
   | plum: the list window's colours).
 - `listView` (1.4.44): `tabs` (the first way) | `sidebar`: how the list shows its places (Settings → General → Layout).
@@ -152,7 +156,7 @@ already redrawn (sending it caused a double refresh).
   Groups gone are dropped at load. `sideOrder.tags` holds only tags the list may see (`seenTags`): main filters it when it
   is saved and on every `list:get`, and a tag rename / delete everywhere updates it, so no tag of a hidden note stays on disk.
 - `sideNotes` (1.4.80; store.js `cleanSideNotes`, at most `SIDE_NOTES_MAX` 100): the notes added to the sidebar ("Shortcuts"),
-  as ids in their order there. A list setting, not a note field: changing it never touches the note. Cleaned at load and in
+  as ids in their order there. 1.4.86: the same list is the note tabs of the Tabs layout (one list for both layouts). A list setting, not a note field: changing it never touches the note. Cleaned at load and in
   `settings:set` (notes that exist, each once); `Store.destroy` drops a note deleted for good. One in the Bin stays (its row
   hides until Restore). A note its lock hides may be in it: its row shows only what its card shows.
 - `listTabs`: the list's tabs between Notes (always first) and Settings (always last), in order: `{ id: favs | locks | bin }`
@@ -244,11 +248,20 @@ graphite, and `locked` is a boolean. 1.4.73: `tabColor` (src/tab-icons.js `COLOR
 steps of 0.05, 0.4 at first): the colour of its tab and its sidebar row, and how strong it shows (not secret, like its name;
 a hidden group's stays as it is). `tags` (like a note's but not secret, like the name) count for everything inside the
 group: its notes and its groups (the list's `tagsOfNote` / `tagsOfGroup`). store.js helpers: `chain` (group and its
-ancestors), `subtree`, `notesInTree`, `isInside`, `setParent` (refuses loops), `lockedGroupsOf`. A group is removed
-automatically once nothing in its subtree (including notes in the Bin) is left. A group with one note stays. **Ungroup**
-(`dissolveGroup`) moves the notes and sub-groups up one level, never deletes. Notes restored from the Bin go back into
-their group if it still exists (backup restores go into their own new group, see Backups). Broken parent links on load
-are reset to top level.
+ancestors), `subtree`, `notesInTree`, `isInside`, `setParent` (refuses loops), `lockedGroupsOf`.
+
+**An empty group stays** (1.4.87, the owner's choice: right-click the list's empty space → New group, `groups:new`; a
+move that empties a group leaves it). Nothing removes a group by itself except the Bin rule below; code never removes
+one for being empty. **Ungroup** (`dissolveGroup`) moves the notes and sub-groups up one level and removes the group,
+never deletes a note. **Delete group** (`groups:trash`) bins the notes, then the group itself (`trashGroup`:
+`deletedAt`; `inBin` = it or a group around it); an empty one goes at once. A group in the Bin is not sent to the list
+(`list:get`). A note restored from the Bin, or a live note or group moved in, brings its group chain back
+(`reviveGroups`); `purgeGroups` (after `destroy`) removes a binned group, with its subtree, once none of its notes is
+left (Bin included). groups.json without `v: 2` (before 1.4.87) is read once with the old meaning: a group whose notes
+are all in the Bin was hidden with them, so it goes to the Bin. Undo / Redo add and remove the groups a step made or
+took away (main/move-history.js `made` / `gone`, `dropEmptyGroups`). The list shows a group unless its notes all hide
+behind a reminder (list/base.js `groupHere`). Notes restored from the Bin go back into their group if it still exists
+(backup restores go into their own new group, see Backups). Broken parent links on load are reset to top level.
 
 **Drag rules** (`groups:make(dragId, targetId)`): note→note in the same place makes a new group *inside* the current one;
 note→note in another group joins that group; note→group or group→group puts it inside (not into itself or its own

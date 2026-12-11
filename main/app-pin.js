@@ -14,12 +14,16 @@
 // (Windows' EnumWindows order; WebRTC, which makes the list, leaves out minimised and hidden windows). Our own windows
 // (the notes are always on top, so they come first) are skipped by their handle; the first one left is the app in front.
 // 1.4.68: which app a window belongs to is its PROGRAM (ms-teams, Code, EXCEL), not its title: every app writes its title
-// its own way (Teams' titles didn't split as 1.4.47 expected), so no title rule fits them all. Windows tells the program
-// of each program's main window (PowerShell's Get-Process: MainWindowHandle, ProcessName, Description; signed by
-// Microsoft, nothing compiled, so Smart App Control and Constrained Language Mode allow it). It takes about half a second,
-// so it runs only when a window we haven't asked about shows up (programOf), and the answer is kept per window. Another
-// window of the same program (a second VS Code window) is known by how that program's main window title ends (tails;
-// the title comes with the answer, so it works while that main window is minimised).
+// its own way (Teams' titles didn't split as 1.4.47 expected), so no title rule fits them all. PowerShell tells it
+// (readMainWindows; signed by Microsoft, nothing compiled, so Smart App Control allows it). It takes about half a second,
+// so it runs only when a window we haven't asked about shows up (programOf), and the answer is kept per window.
+// 1.4.88: it asks for EVERY window in the list, by its handle (UI Automation's ProcessId), not only each program's main
+// window (Get-Process's MainWindowHandle is one window per program). Before, a second VS Code window was known only by
+// a title ending like its main window's, so VS Code windows whose titles don't end in "Visual Studio Code" (a custom
+// window.title) each showed as an app of its own, named after its folder. Where UI Automation can't be loaded
+// (Constrained Language Mode), the main windows are all there is, and the title ending is the fallback (tails; the
+// title comes with the answer, so it works while that main window is minimised).
+// UWP apps' windows belong to ApplicationFrameHost, which is not the app: those are read from their titles.
 // The title gives only the part under the app (the chat, folder or file: windowOf); a title that doesn't split is one
 // part. A window whose program is unknown (PowerShell failed, or no main window seen yet) is read from its title alone,
 // as before 1.4.68 (parseTitle), and so is a rule saved before (no `exe`). Browsers get no parts (the tab changes).
@@ -87,13 +91,22 @@ function matches(rule, w) {
 const appPinned = (n) => !!(n && n.pinned && Array.isArray(n.pinApps) && n.pinApps.length);
 
 // ------------------------------------------------------------------ which program a window is (1.4.68)
-// readMainWindows() → [{ h: '<hwnd>', n: 'ProcessName', d: 'Description', t: 'MainWindowTitle' }] (the tests answer via child_process)
-const PS = "try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}; " +
-  "@(Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object @{n='h';e={[string]$_.MainWindowHandle}}, " +
-  "@{n='n';e={$_.ProcessName}}, @{n='d';e={$_.Description}}, @{n='t';e={$_.MainWindowTitle}}) | ConvertTo-Json -Compress";
-function readMainWindows() {
+// readMainWindows(hwnds) → [{ h: '<hwnd>', n: 'ProcessName', d: 'Description', t: 'MainWindowTitle' }]: each program's
+// main window (with its title), then each of `hwnds` whose program UI Automation tells (t: ''). (The tests answer via
+// child_process.) The handles are digits only (openWindows), written into the script as numbers.
+const psScript = (hwnds) => "try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}; " +
+  "$ps = @{}; foreach ($p in Get-Process) { if ($p.ProcessName -ne 'ApplicationFrameHost') { $ps[$p.Id] = $p } }; " +
+  "$out = @(foreach ($p in $ps.Values) { if ($p.MainWindowHandle -ne 0) { [pscustomobject]@{ h = [string]$p.MainWindowHandle; " +
+  "n = $p.ProcessName; d = $p.Description; t = $p.MainWindowTitle } } }); " +
+  `$hs = @(${hwnds.join(',')}); ` +
+  "if ($hs.Count) { try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; foreach ($h in $hs) { try { " +
+  "$id = [System.Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$h).Current.ProcessId; $p = $ps[$id]; " +
+  "if ($p) { $out += [pscustomobject]@{ h = [string]$h; n = $p.ProcessName; d = $p.Description; t = '' } } } catch {} } } catch {} }; " +
+  "ConvertTo-Json -Compress -InputObject @($out)";
+function readMainWindows(hwnds) {
+  const hs = [...new Set(hwnds)].filter((h) => /^\d{1,20}$/.test(h));
   return new Promise((res, rej) => {
-    childProcess.execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', PS],
+    childProcess.execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript(hs)],
       { windowsHide: true, timeout: SLOW_MS, maxBuffer: 1 << 20 }, (err, out) => {
         if (err) return rej(err);
         try { const j = JSON.parse(String(out).trim() || '[]'); res(Array.isArray(j) ? j : [j]); } catch (e) { rej(e); }
@@ -110,23 +123,24 @@ async function learnPrograms(wins) {
     asking = (async () => {
       for (const w of wins) asked.add(w.hwnd);
       let list;
-      try { list = await readMainWindows(); } catch { return; } // can't tell: titles alone, as before
+      try { list = await readMainWindows(wins.map((w) => w.hwnd)); } catch { return; } // can't tell: titles alone, as before
       for (const p of list) {
         const exe = clean(p && p.n).toLowerCase().slice(0, 80);
         if (!p || !p.h || !exe) continue;
         const prog = { exe, name: clean(p.d).slice(0, 80) || clean(p.n).slice(0, 80) };
         programs.set(String(p.h), prog);
-        // its title's ending from Windows too: the program's other windows are known even while this one is
-        // minimised (out of desktopCapturer's list)
-        const t = parseTitle(p.t);
+        // its title's ending from Windows too (a main window's): the program's other windows are known by it where
+        // UI Automation can't tell, even while this one is minimised (out of desktopCapturer's list)
         tails.set(prog.name.toLowerCase(), prog);
+        const t = parseTitle(p.t);
         if (t && t.segs.length) tails.set(t.app.toLowerCase(), prog);
       }
     })().finally(() => { asking = null; });
   }
   await asking;
 }
-// the program of a window: Windows said (its main window), or the same title ending as a main window of a program
+// the program of a window: Windows said (UI Automation, or it is its program's main window), or the same title ending
+// as a main window of a program
 function programOf(hwnd, t) {
   return programs.get(hwnd) || (t && tails.get(t.app.toLowerCase())) || null;
 }
