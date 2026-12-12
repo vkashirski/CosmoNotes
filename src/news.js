@@ -17,6 +17,13 @@
 (() => {
   const NEWS = [
     {
+      v: '1.5.2',
+      items: [],
+      fixes: [
+        'A card dragged and dropped very quickly no longer stays faded.',
+      ],
+    },
+    {
       v: '1.5.1',
       items: [],
     },

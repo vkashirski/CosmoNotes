@@ -347,7 +347,11 @@ const assert = require('assert');
     const spotOf = (key) => page.$eval(`#cards [data-key="${key}"]`, (c) => [c.style.gridColumn, c.style.gridRow].map(Number));
     // a drag from card `key` to a point: { cell: [col, row] } of the grid, { card, rel } = at `rel` of a card's width, or
     // { corner: true } = the view's bottom-right corner. → what showed while over it
-    const dragTo = (key, to, drop = true) => page.evaluate(([k, to, drop]) => {
+    const settled = () => page.evaluate(() => Promise.all(document.querySelector('#cards').getAnimations({ subtree: true })
+      .filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+    // like a person, it aims at the cards where they rest: after a move they glide to their new places (glide, 0.3 s),
+    // and on a busy PC the next drag came while they were still on the way (its "middle" was the card's edge) (1.5.2)
+    const dragTo = async (key, to, drop = true) => { await settled(); return page.evaluate(([k, to, drop]) => {
       const box = document.querySelector('#cards'); const view = document.querySelector('#viewNotes');
       const src = box.querySelector(`[data-key="${k}"]`);
       let x; let y; let el = box;
@@ -373,7 +377,7 @@ const assert = require('assert');
       if (drop) el.dispatchEvent(new DragEvent('drop', o));
       src.dispatchEvent(new DragEvent('dragend', o));
       return seen;
-    }, [key, to, drop]);
+    }, [key, to, drop]); };
     const lockedKeys = async () => (await ui.get()).notes.filter((n) => n.locked && !n.deletedAt).map((n) => `n:${n.id}`);
 
     await sortBy('free');
@@ -472,6 +476,10 @@ const assert = require('assert');
     for (const k of plain) if (!(await lockedKeys()).includes(k)) unlockedNotes.push(k);
     const middle = await dragTo(unlockedNotes[0], { card: unlockedNotes[1], rel: 0.5 }, false);
     assert.ok(middle.group && !middle.mark, 'over a card’s middle: Make a group, as always');
+    // these drags start and end within one frame: the drag's look (from the next frame) never stays behind (1.5.2)
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.ok(!(await page.$('#cards .card.dragging')), 'no card left faded');
+    assert.ok(!(await page.evaluate(() => document.body.classList.contains('is-dragging'))), 'nor the back button glowing');
     await sortBy('updated'); await ui.down('body');
   }
   await ui.done();

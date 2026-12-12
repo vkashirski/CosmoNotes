@@ -83,6 +83,9 @@ code (regex) is for rules a test can't easily click through (each such line says
   real wait. Traps: events go straight to elements (cards wobble, Playwright's mouse would wait forever); clicking Settings
   while in Settings goes back to the tab before; a PIN of the saved length submits by itself (`modalOk` handles it);
   pressing the hidden pop-up's OK would reload the page (`modalOk` refuses). A first start has a welcome note too.
+  Cards glide to their new places after a move (cards.js `glide`, Web Animations, 0.3 s), and "idle" doesn't wait for
+  that: aim a drag at a card only once they rest (list-ui-cards `settled()`: its animations finished), or on a busy PC
+  the point lands elsewhere than the list measures (1.5.2: GitHub's runner, "Make a group" became a bar).
 - `note-ui.js`: a note window in Chromium with a stand-in `window.sticky` (main is not running): `const nu = await
   require('./helpers/note-ui')(); const page = await nu.open({ html }, width)`, `nu.press(page, sel)` (mousedown + click),
   `await page.updates()` (what the window saved), `await nu.done()`. `nu.open(note, w, h, init)`: `init` runs in the page

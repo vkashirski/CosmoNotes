@@ -295,7 +295,10 @@
     }
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', item.id);
+    // the drag's look from the next frame on, and only while this drag still goes on: a drag over within one frame (a
+    // quick flick) had already ended, and left its card faded and the back button glowing (1.5.2)
     requestAnimationFrame(() => {
+      if (V.drag !== item) return;
       card.classList.add('dragging');
       if (V.drag && V.drag.many) $$('#cards .card.sel').forEach((c) => c.classList.add('dragging'));
       document.body.classList.add('is-dragging');
