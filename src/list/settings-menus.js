@@ -3,7 +3,7 @@
 // (src/list.js until 1.1.28; the parts load in order from list.html. How they share names: ai-context/splitting-code.md)
 (() => {
   const K = window.COSMO_LIST_KIT;
-  const { V, S, $, $$, COLORS, DARK_COLORS, COLOR_NAMES, SWATCH, THEMES, themeNow, ICON, sel, h, plural, noteIsLocked,
+  const { V, S, OS, $, $$, COLORS, DARK_COLORS, COLOR_NAMES, SWATCH, THEMES, themeNow, ICON, sel, h, plural, noteIsLocked,
     groupIsLocked, isShut, render, setFav, paintCards, unlockedNow, bulkCut, bulkCopy, pasteCut, pinnedTab, isShortcut } = K;
   // defined in a later part:
   const fxSummary = K.later('fxSummary'), openEdit = K.later('openEdit'), trashNote = K.later('trashNote'),
@@ -68,6 +68,8 @@
   $('#sPickLight').addEventListener('click', () => setNewColors(COLORS.filter((c) => !DARK_COLORS.includes(c))));
   $('#sPickDark').addEventListener('click', () => setNewColors(DARK_COLORS));
   $('#sPickOne').addEventListener('click', () => setNewColors([newColors()[0]]));
+  // 1.5.0: the start switch's name on each system (the tray's too: main/tray.js startupLabel)
+  $('#sStartupName').textContent = OS === 'darwin' ? 'Open at login' : OS === 'linux' ? 'Start at login' : 'Start with Windows';
 
   async function renderSettings() {
     const s = V.state.settings;
@@ -329,35 +331,56 @@
     $('#aboutLine').textContent = `${version ? `Version ${version} · ` : ''}Last updated ${niceDate(A.LAST_UPDATED)}`;
     if (aboutDone) return;
     aboutDone = true;
+    // 1.5.0: what only Windows has (about.js WINDOWS_ONLY) is left out on a Mac and on Linux
+    const here = (it) => OS === 'win32' || !(A.WINDOWS_ONLY || []).includes(it);
     $('#features').append(...A.FEATURES.map((f) => h('div', { class: 'fgroup' },
       h('h5', {}, f.title),
-      h('ul', {}, f.items.map((it) => h('li', {}, it))))));
+      h('ul', {}, f.items.filter(here).map((it) => h('li', {}, it))))));
   }
 
   // ---- Settings → About → updates (1.4.0; main/ipc-update.js, main/updater.js). A newer version that is ready (or whose
-  // download or start failed) also puts a dot on the Settings tab and on About's heading, wherever the list is.
+  // download or start failed) puts a dot on every Settings button (the tab, the sidebar's, the rail's), on About's
+  // heading and on About in Settings' list. 1.4.93: by one class on <body> (body.hasupd, list-cards.css), so a button that
+  // is drawn again (the sidebar's, by paintSide) has it too; it used to be a class on each button, and the sidebar's
+  // never got it.
   const UPD_LINE = {
     idle: () => '', checking: () => 'Checking…', none: () => 'You have the newest version.',
     checkfailed: () => 'Couldn’t check for updates.', available: (u) => `Version ${u.latest} is ready.`,
     downloading: (u) => `Downloading… ${u.pct || 0}%${u.size ? ` of ${Math.max(1, Math.round(u.size / 1048576))} MB` : ''}`,
-    installing: () => 'Closing to install. A small window shows the progress.', // 1.4.49: the installer's own window
+    // 1.4.49: the installer's own window (Windows); 1.5.0: a Mac and an AppImage just open again (u.how 'swap')
+    installing: (u) => (u.how === 'swap' ? 'Closing to install.' : 'Closing to install. A small window shows the progress.'),
     failed: (u) => (u.failure === 'start' ? 'Couldn’t start the update.' : 'Couldn’t download the update.'),
   };
+  // 1.4.93: why a check failed (main/updater.js whyFailed), under "Couldn't check for updates." with the time and what
+  // the network said (net::ERR_…), so a blocked work network can be told from no network
+  const UPD_WHY = {
+    offline: () => 'No internet connection.',
+    timeout: () => 'GitHub took too long to answer.',
+    blocked: () => 'The connection was blocked. A firewall or proxy may stop it.',
+    server: (f) => `GitHub answered with code ${f.status}.`,
+    bad: () => 'The update details could not be read.',
+    other: () => 'Something went wrong.',
+  };
+  const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   function paintUpdate(u) {
     if (!u || !UPD_LINE[u.state]) return;
     const ready = u.state === 'available' || u.state === 'failed';
-    $('.tab[data-tab="settings"]').classList.toggle('hasupd', ready);
-    $('.abouthead h3').classList.toggle('hasupd', ready);
-    $('#setNav [data-sec="about"]').classList.toggle('hasupd', ready); // 1.4.25: and on About in the sidebar
+    document.body.classList.toggle('hasupd', ready);
     const line = $('#updLine');
-    line.textContent = UPD_LINE[u.state](u);
+    const f = u.state === 'checkfailed' && u.fail ? u.fail : null;
+    line.textContent = UPD_LINE[u.state](u) + (f ? ` ${(UPD_WHY[f.reason] || UPD_WHY.other)(f)}` : '');
     line.classList.toggle('err', u.state === 'failed' || u.state === 'checkfailed');
+    const why = $('#updWhy');
+    why.hidden = !f;
+    why.textContent = f ? `Tried at ${clock(f.at)}${f.detail ? ` · ${f.detail}` : ''}` : '';
+    paintUpdPop(u);
     $('#updBar').hidden = u.state !== 'downloading';
     $('#updBar i').style.width = `${u.pct || 0}%`;
     const btn = (label, run, ghost) => h('button', { class: `pill small${ghost ? ' ghost' : ''}`, onclick: run }, label);
     const box = $('#updBtns');
     box.innerHTML = '';
-    if (u.state === 'available') box.append(btn('Install', installUpdate));
+    // 1.5.0: where CosmoNotes can't replace itself (u.how 'page', main/updater.js) Download gets the new file in the browser
+    if (u.state === 'available') box.append(u.how === 'page' ? btn('Download', getUpdate) : btn('Install', installUpdate));
     else if (u.state === 'downloading') box.append(btn('Cancel', async () => paintUpdate(await S.updates.cancel()), true));
     else if (u.state === 'failed') box.append(btn('Open the download page', () => S.updates.openPage(), true), btn('Try again', installUpdate));
     else if (u.state !== 'installing') {
@@ -366,15 +389,34 @@
       box.append(b);
     }
   }
+  async function getUpdate() {
+    await S.updates.openFile();
+    toast('The download starts in your browser. Open it to install the new version.');
+  }
   async function installUpdate() {
+    if (updNow && updNow.how === 'page') { getUpdate(); return; } // the pop-up's button
     // 1.4.49: what happens, and how long: the installer's window shows while CosmoNotes is closed (main/updater.js)
-    const ok = await modal({ title: 'Install the update?', text: 'CosmoNotes saves your notes and closes. A small window shows the install. Then CosmoNotes opens again, in about a minute.', okLabel: 'Install' });
+    const text = updNow && updNow.how === 'swap' // 1.5.0: a Mac, an AppImage: no installer window
+      ? 'CosmoNotes saves your notes and closes. Then it opens again with the new version.'
+      : 'CosmoNotes saves your notes and closes. A small window shows the install. Then CosmoNotes opens again, in about a minute.';
+    const ok = await modal({ title: 'Install the update?', text, okLabel: 'Install' });
     if (!ok) return;
     const u = await S.updates.install();
     if (u && u.error === 'busy') toast('Wait for the voice recording or voice to text to finish.');
     else if (u && u.error === 'notinstalled') toast('Updates work in the installed app.');
     paintUpdate(u);
   }
+  // 1.4.93 (the owner's wish): a newer version that is ready also shows a small pop-up at the bottom right of the cards,
+  // above the tip (list.html #updPop). Later hides it until CosmoNotes starts again; Install is About's Install.
+  let updLater = null; // the version Later was clicked for
+  let updNow = null;
+  function paintUpdPop(u) {
+    updNow = u;
+    $('#updPop').hidden = !(u.state === 'available' && u.latest !== updLater);
+    $('#updPopInstall').textContent = u.how === 'page' ? 'Download' : 'Install';
+  }
+  $('#updPopLater').addEventListener('click', () => { updLater = updNow && updNow.latest; $('#updPop').hidden = true; });
+  $('#updPopInstall').addEventListener('click', installUpdate);
   S.updates.onChanged(paintUpdate);
   (async () => paintUpdate(await S.updates.status()))(); // the dot, as soon as the list opens
 

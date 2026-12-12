@@ -67,13 +67,18 @@
 .setnav button.on::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: #E8B830; }
 .setnav button:focus-visible { outline: 2px solid #E8C547; outline-offset: -2px; }
 .setnav .ls { display: none; }
-/* 1.4.28: the version line, under the sections (the owner's wish) */
-.setnav .version { margin: 14px 10px 0; padding-top: 10px; border-top: 1px solid var(--soft2); text-align: left; font-size: 11px; line-height: 1.35; }
+.setnav button[hidden] { display: none; }
+/* 1.4.28: the version line, under the sections (the owner's wish). 1.4.89: Dev (dev mode only) right above it, under the
+   same line: the very bottom of the sidebar (the owner's wish) */
+.setfoot { display: flex; flex-direction: column; gap: 2px; margin: 14px 10px 0; padding-top: 10px; border-top: 1px solid var(--soft2); }
+.setfoot > button { margin: 0 -10px; }
+.setfoot > button:not([hidden]) + .version { margin-top: 8px; }
+.setnav .version { margin: 0; text-align: left; font-size: 11px; line-height: 1.35; }
 /* while searching, no section is the current one: the matches can be in any of them */
 #viewSettings.finding .setnav button.on { background: transparent; box-shadow: none; color: var(--ink2); }
 #viewSettings.finding .setnav button.on::before { display: none; }
 /* a newer version is ready (paintUpdate): a dot on About, as on the Settings tab */
-.setnav button.hasupd::after { content: ''; position: absolute; top: 8px; left: 22px; width: 8px; height: 8px; border-radius: 50%; background: #3DAA5C; box-shadow: 0 0 0 2px var(--bg); }
+body.hasupd .setnav button[data-sec="about"]::after { content: ''; position: absolute; top: 8px; left: 22px; width: 8px; height: 8px; border-radius: 50%; background: #3DAA5C; box-shadow: 0 0 0 2px var(--bg); }
 /* the rail is for a narrow Settings: under 560 px of window. --setrail on the body says so; the rules below read it (a style
    query). 1.4.45: in the Sidebar view the sections are in the sidebar itself (list-base.css body.sideset): no rail, and the
    search sits above the section */
@@ -90,10 +95,12 @@ body.sidebar #viewSettings .setpane { grid-area: 2 / 1; padding-top: 0; }
   .setnav button { flex-direction: column; gap: 3px; padding: 8px 2px; font-size: 10.5px; line-height: 1.1; text-align: center; }
   .setnav button svg { width: 19px; height: 19px; }
   .setnav button.on::before { top: 10px; bottom: auto; height: 18px; }
-  .setnav button.hasupd::after { top: 5px; left: auto; right: 12px; }
+  body.hasupd .setnav button[data-sec="about"]::after { top: 5px; left: auto; right: 12px; }
   .setnav .lw { display: none; }
   .setnav .ls { display: block; overflow-wrap: anywhere; }
-  .setnav .version { margin: 10px 0 0; text-align: center; font-size: 8.5px; }
+  .setfoot { margin: 10px 0 0; }
+  .setfoot > button { margin: 0; }
+  .setnav .version { text-align: center; font-size: 8.5px; }
 }
 /* one section at a time; while searching, every section that has a match, its name above the matches */
 .setsec { display: none; flex-direction: column; gap: 12px; }
@@ -101,6 +108,7 @@ body.sidebar #viewSettings .setpane { grid-area: 2 / 1; padding-top: 0; }
 .sectitle { display: flex; align-items: center; gap: 8px; margin: 0 2px -2px; font: 700 28px/1.1 var(--hand); }
 .seclead { margin: -6px 4px 0; color: var(--mute); font-size: 12.5px; font-weight: 700; line-height: 1.4; }
 #viewSettings.finding .setsec { display: flex; }
+#viewSettings .setsec[hidden], #viewSettings.finding .setsec[hidden] { display: none; } /* Dev without dev mode */
 #viewSettings.finding .setsec:not(:has(> .panel:not(.unfound))) { display: none; }
 #viewSettings.finding .sectitle { font: 800 11.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); margin: 4px 4px -6px; }
 #viewSettings.finding .seclead { display: none; }
@@ -289,6 +297,8 @@ body.dark #editSheet { background: transparent; }
 .card:hover > .lockb, .card > .lockb:focus-visible { opacity: 1; }
 .card > .lockb:hover { transform: scale(1.12); background: rgba(255,255,255,.45); }
 .card > .lockb svg { width: 17px; height: 17px; stroke-width: 2.2; }
+/* 1.4.91: a shut note's star is off, so its lock is the only button: it sits at the far right, where the star was */
+.card:not(.group):has(> .fav:disabled:not(.on)) > .lockb { right: 4px; }
 .card.group > .lockb { top: -2px; right: 31px; z-index: 6; background: var(--card); box-shadow: 0 2px 6px rgba(0,0,0,.18); color: var(--ink3); }
 .card.group > .lockb:hover { background: var(--card); }
 /* 1.3.33: on a note card the star and the lock sit right on the card, often over a photo: while you point at the card
@@ -453,16 +463,13 @@ button.fbstat.busy { opacity: .55; cursor: progress; }
 .pvn { min-width: 44px; text-align: center; font: 800 12.5px var(--ui); font-variant-numeric: tabular-nums; }
 body:has(.picview:not([hidden])) .toast { bottom: 64px; } /* above its buttons */
 .pvsep { width: 1px; height: 20px; margin: 0 6px; background: rgba(255,255,255,.25); }
-/* dev mode: All reports (list/feedback.js; only with a dev-secret.json) */
+/* Settings → Dev: All reports (list/feedback.js; only with a dev-secret.json) */
 .fbdevhead { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
 .fbdevhead h4 { flex: 1; margin: 0; display: flex; align-items: center; gap: 8px; }
-.fbdevtag { padding: 1px 8px; border-radius: 99px; background: var(--ink); color: var(--pillfg); font: 800 11px/18px var(--ui); font-style: normal; }
 .fbdevhead .seg button { flex: none; padding: 4px 12px; white-space: nowrap; }
 #fbDevLine:empty { display: none; }
-/* the Dev button right of the title: on = All reports alone (no line above it) */
-.fbdevbtn[hidden] { display: none; }
-.pill.fbdevbtn.on, .pill.fbdevbtn.on:hover { background: var(--ink); color: var(--pillfg); box-shadow: none; }
-.fb.devview .fbdev { margin-top: 0; padding-top: 0; border-top: 0; }
+/* Settings → Dev: All reports are the panel's first part (no line above them) */
+#devPanel .fbdev { margin-top: 0; padding-top: 0; border-top: 0; }
 #fbDevLine { margin: 0 0 6px; }
 .fbfoot { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .fbfoot[hidden], #fbViewGhRow[hidden] { display: none; }

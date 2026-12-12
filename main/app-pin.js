@@ -45,6 +45,7 @@ const REMIND = require('../src/reminders');
 const { showInk } = require('./ink-window');
 const { applyState } = require('./note-state');
 const { S, wins } = require('./state');
+const OS = require('./os');
 
 const POLL_MS = 500;
 const SLOW_MS = 3000;
@@ -88,7 +89,10 @@ function matches(rule, w) {
   if (same(rule.app, t.app) && partOk(t.segs)) return true;
   return !!w.exe && same(rule.app, w.app) && partOk(w.segs, w.title);
 }
-const appPinned = (n) => !!(n && n.pinned && Array.isArray(n.pinApps) && n.pinApps.length);
+// 1.5.0: Windows only (main/os.js). On a Mac, reading other apps' windows asks for Screen Recording; on Linux it asks to
+// share the screen. There the list of apps is empty (openApps), and a note pinned over apps on Windows (its notes folder
+// copied over) is just pinned: on top. Its apps stay saved for Windows.
+const appPinned = (n) => OS.isWin() && !!(n && n.pinned && Array.isArray(n.pinApps) && n.pinApps.length);
 
 // ------------------------------------------------------------------ which program a window is (1.4.68)
 // readMainWindows(hwnds) → [{ h: '<hwnd>', n: 'ProcessName', d: 'Description', t: 'MainWindowTitle' }]: each program's
@@ -188,6 +192,7 @@ async function openWindows() {
 // its title only). `was`: how a rule saved before 1.4.68 (no exe) named it, lower case → the part it meant (null = the
 // whole app), so the list shows that rule under this app. null: can't tell
 async function openApps() {
+  if (!OS.isWin()) return []; // 1.5.0: only "Every app" (appPinned)
   let list;
   try { list = await openWindows(); } catch { return null; }
   const by = new Map();

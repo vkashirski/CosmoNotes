@@ -6,6 +6,7 @@ const { isLocked } = require('./locks');
 const { BAR_KINDS } = require('./ink-geometry');
 const { showInk } = require('./ink-window');
 const { S, wins } = require('./state');
+const OS = require('./os');
 
  // note id -> BrowserWindow
 
@@ -31,7 +32,9 @@ const onTop = (n, win) => (!!n.pinned && !(win && win.appBehind)) || REMIND.ring
 let raises = 0;
 const raised = (win) => { win.raisedAt = ++raises; };
 function setOnTop(w, on) {
-  if (w && !w.isDestroyed() && w.isAlwaysOnTop() !== on) w.setAlwaysOnTop(on, 'screen-saver');
+  if (!w || w.isDestroyed() || w.isAlwaysOnTop() === on) return;
+  w.setAlwaysOnTop(on, 'screen-saver');
+  OS.onEverySpace(w, on); // 1.5.1: a Mac: on every desktop and over full-screen apps while on top
 }
 function applyState(win, n) {
   if (win.isDestroyed()) return;

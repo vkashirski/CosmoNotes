@@ -255,12 +255,15 @@
 .row.upd { flex-wrap: wrap; border-top: 1px solid var(--soft); }
 .upd .pickbtns { flex: none; }
 .upd small.err { color: var(--danger); }
-.tab[data-tab="settings"].hasupd, .abouthead h3.hasupd { position: relative; }
-.tab[data-tab="settings"].hasupd::after, .abouthead h3.hasupd::after {
+/* 1.4.93: one class on <body> (paintUpdate) reaches every Settings button, the sidebar's too (drawn again by paintSide) */
+body.hasupd .tab[data-tab="settings"], body.hasupd .abouthead h3, body.hasupd .sitem[data-side="settings"] .si { position: relative; }
+body.hasupd .tab[data-tab="settings"]::after, body.hasupd .abouthead h3::after, body.hasupd .sitem[data-side="settings"] .si::after {
   content: ''; position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #3DAA5C; box-shadow: 0 0 0 2px var(--bg);
 }
-.tab[data-tab="settings"].hasupd::after { top: 3px; right: 5px; }
-.abouthead h3.hasupd::after { top: 2px; right: -12px; }
+body.hasupd .tab[data-tab="settings"]::after { top: 3px; right: 5px; }
+body.hasupd .abouthead h3::after { top: 2px; right: -12px; }
+body.hasupd .sitem[data-side="settings"] .si::after { top: -2px; right: -2px; }
+.upd small.updwhy:not([hidden]) { display: block; font-size: 11px; opacity: .8; overflow-wrap: anywhere; }
 .toggle { cursor: pointer; }
 /* 1.1.20: a switch sits right after its text (it used to be pushed to the far right). Switches one after another
    are grouped (.switches, made by list.js groupSwitches) so they still line up under each other */
@@ -356,8 +359,9 @@ code { display: block; padding: 8px 10px; margin-bottom: 10px; border-radius: 9p
 .ctag:hover { background: color-mix(in oklab, var(--accent, var(--ink3)) 24%, transparent); }
 .ctag.tc:hover { filter: brightness(.95); } /* 1.4.30: a tag with a colour (set on the pill) keeps it */
 .cards.size-s .ctag { font-size: 9.5px; height: 15px; line-height: 15px; padding: 0 5px; }
-/* the Tags pop-up (list/actions-locks.js openTagSheet; the editor is src/tags.js) */
-.mbox.tbox { width: 360px; }
+/* the Tags pop-up (list/actions-locks.js openTagSheet; the editor is src/tags.js): an .mbox of its own, sized by what is in
+   it (not .rbox: that is the reminders' fixed size with no padding) */
+.mbox.tbox { max-width: 360px; text-align: left; }
 .tagedit { display: flex; flex-direction: column; gap: 8px; }
 .tchips { display: flex; flex-wrap: wrap; gap: 5px; }
 .tchips[hidden] { display: none; }

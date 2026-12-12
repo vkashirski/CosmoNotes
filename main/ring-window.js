@@ -12,6 +12,7 @@ const path = require('path');
 const { PRELOAD, WIN_ICON } = require('./constants');
 const { hardenContents } = require('./web');
 const { S } = require('./state');
+const OS = require('./os');
 
 const W = 344; // its width; its height follows what it shows (ring:size)
 const GAP = 16;
@@ -50,6 +51,7 @@ function make() {
   win.on('closed', () => { win = null; loaded = false; });
   hardenContents(win.webContents);
   win.setAlwaysOnTop(true, 'screen-saver');
+  OS.onEverySpace(win, true); // 1.5.1: a Mac: a reminder rings on whichever desktop you're on, over full-screen apps too
   win.once('ready-to-show', () => {
     if (!alive()) return;
     win.showInactive();

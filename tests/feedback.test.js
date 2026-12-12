@@ -249,6 +249,11 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   assert.deepEqual(info.drafts, { feature: null, bug: null });
   assert.equal(info.wait, 0);
   assert.match(info.details, /^CosmoNotes 1\.0\.0 · Windows .+/, 'the details shown are the ones sent');
+  // Windows 11 reports 10.0 as its release: the build names it
+  assert.equal(fb.windowsName('10.0.22631'), 'Windows 11 (build 22631)');
+  assert.equal(fb.windowsName('10.0.22000'), 'Windows 11 (build 22000)');
+  assert.equal(fb.windowsName('10.0.19045'), 'Windows 10 (build 19045)');
+  assert.equal(fb.windowsName('6.3.9600'), 'Windows 6.3.9600');
 
   // ---- pictures: made smaller, never refused (the fake: PNG = 1 byte a pixel, JPEG = quality / 400 a pixel); each one is a
   // file in feedback-pics/ from the start, and the list gets its id and a small copy to show
@@ -477,9 +482,13 @@ const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from([0x89, 0x50, 0x4
   fs.mkdirSync(path.dirname(secretFile), { recursive: true });
   fs.writeFileSync(secretFile, JSON.stringify({ githubToken: 'short' }));
   assert.deepEqual(await H['feedback:dev-list'](L), { on: false }, 'no usable token: no dev mode');
+  assert.equal(await H['feedback:dev-on'](L), false, 'Settings → Dev stays hidden');
   assert.equal(devAsks.length, 0, 'and nothing went online');
   const TOKEN = 'github_pat_' + 'x'.repeat(40);
   fs.writeFileSync(secretFile, JSON.stringify({ githubToken: TOKEN, repo: 'me/fb' }));
+  assert.equal(await H['feedback:dev-on'](L), true, 'a usable token: Settings shows Dev');
+  assert.equal(await H['feedback:dev-on'](note), false, 'a note window can’t ask');
+  assert.equal(devAsks.length, 0, 'asking that goes nowhere online');
   assert.deepEqual(await H['feedback:dev-list'](note), { on: false }, 'a note window can’t ask');
   let dl = await H['feedback:dev-list'](L);
   assert.equal(dl.on, true);

@@ -1,6 +1,6 @@
 # CosmoNotes – context for AI assistants and developers
 
-**Last updated: 11 December 2026 · App version 1.4.88**
+**Last updated: 12 December 2026 · App version 1.5.1**
 
 `CLAUDE.md` comes first (rules, commands, the areas' rules, which topic file to open, the release checklist). This file
 is the map: what the app is and where each piece of code lives. Keep the "Last updated" line above current on every
@@ -34,6 +34,7 @@ The project is a git repo (public on GitHub: `vkashirski/CosmoNotes`); on the ow
 main.js            Electron main process, entry only: start-up, single instance, app lifecycle. The rest is in main/.
 main/              (grep a function name here; files only require() files below them)
   state            S.store, S.listWin, S.quitting, S.listUnlockedAll + wins
+  os               1.5.0: which system runs (isWin / isMac / isLinux; the tests play the others: setOs)
   constants        paper colours, sizes, paths, SECRET
   locks            isLocked, viewOf, checkPassword
   crypt            encryption of locked notes: the store's sealer/opener, keys, recovery key, syncSeals
@@ -46,13 +47,15 @@ main/              (grep a function name here; files only require() files below 
   list-visibility  hidden-in-list rules, unlockedForNow, pushLook
   note-window      openNoteWindow, createNote, duplicateNote, bringToFront, enforcePinned, touchNote
   list-window      showList, themes
-  tray             buildTray, start with Windows, pause effects, the taskbar button's New note / New reminder (setJumpList, 1.4.54/1.4.67)
+  tray             buildTray, start with Windows, pause effects, the taskbar button's New note / New reminder (setJumpList, 1.4.54/1.4.67);
+                   1.5.0: the start switch on each system (a Mac's login item, Linux's autostart file), a Mac's menu bar
   recordings       voice recordings on disk while made, finished on close / lock / quit, recovered after a crash
   move-history     Undo / Redo of moves and pastes in the list
   evening · panic · closed-notes   evening colours' one clock · the panic button and its shortcut · "Reopen closed note"
   stt-models · stt-engine · stt-download   voice to text: the model (files, commit, sha256) · the hidden engine window,
                    cosmomodel://, its session · the download, Remove, .part cleanup
-  updater          updates: GitHub's latest.yml, the installer's download + sha512, starting it on quit
+  updater          updates: GitHub's latest.yml, the installer's download + sha512, starting it on quit (Windows);
+                   1.5.0: a Mac / Linux: Download (this system's file, in the browser)
   reminders        the reminders' one clock, popping a note up, hiding, remind:* / list:remind-* IPC; 1.4.55: reminders of
                    their own (no note: S.store.solos), solo:* (the list) and ring:* (the pop-up) IPC
   ring-window      1.4.55: the pop-up of the reminders of their own (one window, top-right, on top; src/ring.html)
@@ -60,7 +63,7 @@ main/              (grep a function name here; files only require() files below 
   bar-hover        the mouse over a note's top bar (a drag area the page can't see): polled, sent as note:bar-hover
   feedback         Settings → Feedback (1.4.34): feedback:* for the list only, pictures made smaller, the drafts, the puzzle, Send
                    to the relay (RELAY); 1.4.36 "Your reports" (the sent ones with their tickets, their status from the relay)
-  feedback-dev     dev mode only (a dev-secret.json with a GitHub token): "All reports", every issue in the feedback repo,
+  feedback-dev     dev mode only (a dev-secret.json with a GitHub token): Settings → Dev, every issue in the feedback repo,
                    read from api.github.com (feedback:dev-*)
   ipc + ipc-*      registerIpc calls ipc-common (senderNote, applyPatch) · ipc-notes · ipc-ink · ipc-files (+ rec:*) ·
                    ipc-groups (list:get, groups:*) · ipc-list-actions (list locks, open/close/trash/edit/apply, Bin) ·

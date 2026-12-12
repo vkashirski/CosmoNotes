@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('sticky', {
   getNote: () => inv('note:get'),
   getDates: () => inv('note:dates'),
   locale: () => inv('app:locale'), // 1.4.38: the PC's region format (both windows: a typed date in the reminders)
+  os: process.platform, // 1.5.0: 'win32', 'darwin' or 'linux' (a value, not a call): what only Windows has hides elsewhere
   unlock: (pw) => inv('note:unlock', pw),
   relock: () => inv('note:relock'),
   setLocked: (locked) => inv('note:set-locked', !!locked),
@@ -187,6 +188,7 @@ contextBridge.exposeInMainWorld('sticky', {
     install: () => inv('update:install'),
     cancel: () => inv('update:cancel'),
     openPage: () => inv('update:open-page'),
+    openFile: () => inv('update:open-file'), // 1.5.0: a Mac or Linux: the new version's file, in the browser
     onChanged: (cb) => ipcRenderer.on('update:changed', (e, s) => cb(s)),
     onShow: (cb) => ipcRenderer.on('update:show', () => cb()),
     onNews: (cb) => ipcRenderer.on('update:news', (e, x) => cb(x)), // 1.4.49: What's new after an update
@@ -201,6 +203,7 @@ contextBridge.exposeInMainWorld('sticky', {
     reports: () => inv('feedback:reports'), // 1.4.36: "Your reports", as last known
     check: () => inv('feedback:check'), // asks the relay (at most every 10 minutes)
     report: (n) => inv('feedback:report', n), // one sent report, to look back at
+    devOn: () => inv('feedback:dev-on'), // dev mode works (a dev-secret.json with a token): Settings shows Dev
     devList: (force) => inv('feedback:dev-list', force), // dev mode only (dev-secret.json): every issue in the feedback repo
     devIssue: (n) => inv('feedback:dev-issue', n), // one of them: its words and pictures
     devStatus: (n, state, of) => inv('feedback:dev-status', n, state, of), // sets its status in GitHub (of: Duplicate's original)

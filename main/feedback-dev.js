@@ -234,6 +234,7 @@ async function setStatus(n, state, of) {
 
 // ---------------------------------------------------------------- IPC (the list window only)
 function registerFeedbackDevIpc() {
+  ipcMain.handle('feedback:dev-on', (e) => fromList(e) && !!secret()); // Settings → Dev shows: reads the file, never goes online
   ipcMain.handle('feedback:dev-list', (e, force) => (fromList(e) ? list(!!force) : { on: false }));
   ipcMain.handle('feedback:dev-issue', (e, n) => (fromList(e) ? issue(n) : null));
   ipcMain.handle('feedback:dev-status', (e, n, state, of) => (fromList(e) ? setStatus(n, state, of) : { error: 'failed' }));

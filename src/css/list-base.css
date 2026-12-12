@@ -87,6 +87,10 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
 }
 .brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .drag-space { flex: 1; align-self: stretch; }
+/* 1.5.0: a Mac's list window has its own title bar (main/list-window.js), so the strip keeps no room for buttons */
+html[data-os="darwin"] .titlebar { padding-right: 14px; }
+/* 1.5.0: what only Windows has (list/base.js sets html[data-os]) */
+html:not([data-os="win32"]) .winonly { display: none !important; }
 .brand .logo { width: 26px; height: 26px; stroke: none; }
 .brand span { font: 700 25px var(--hand); white-space: nowrap; transform: translateY(-1px); }
 .newbtn {
@@ -102,7 +106,7 @@ svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width:
   transition: transform .12s;
   white-space: nowrap;
 }
-.newbtn:hover { transform: translateY(-1px); }
+.newbtn:hover { transform: translateY(-1px); background: var(--ink); box-shadow: 0 4px 10px rgba(59,50,38,.3); }
 /* 1.4.6: new notes on their way (events.js newNote): the + turns into a spinning ring */
 .newbtn { position: relative; }
 .newbtn.busy { cursor: progress; }
@@ -456,6 +460,31 @@ body.dark { --searchShade: rgba(0,0,0,.7); }
 .pill.small { height: 28px; padding: 0 11px; font-size: 11.5px; }
 .tip { margin: 14px 4px 0; color: var(--mute); font: 700 12px var(--ui); text-align: center; }
 .tip:empty { display: none; }
+/* 1.4.90 (the owner's wish): a tip is a small button at the bottom right of the cards; a click shows it in a bubble above
+   (list/cards.js paintTip). It steps aside while cards are picked (the bar for them is at the bottom) */
+/* 1.4.93: the corner holds a new version's pop-up (.updpop) above the tip */
+.cornerdock { position: fixed; right: 16px; bottom: 14px; z-index: 30; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+body.selecting .cornerdock { display: none; }
+.cornerdock > .updpop { pointer-events: auto; }
+.tipdock { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.tipdock[hidden] { display: none; }
+.tipdock > * { pointer-events: auto; }
+.tipchip {
+  display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border: 0; border-radius: 999px;
+  background: var(--card); color: var(--ink3); font: 800 11.5px var(--ui); cursor: pointer;
+  box-shadow: 0 1px 4px rgba(59,50,38,.18), inset 0 0 0 1px var(--soft2);
+  opacity: .8; transition: opacity .12s, color .12s;
+}
+.tipchip:hover, .tipchip[aria-expanded="true"] { opacity: 1; color: var(--ink); }
+.tipchip svg { width: 14px; height: 14px; stroke-width: 2.2; }
+.tipbub {
+  width: max-content; max-width: min(280px, calc(100vw - 32px)); padding: 10px 12px; border-radius: 12px;
+  background: var(--card2); color: var(--ink); box-shadow: 0 12px 32px rgba(60,40,10,.22), 0 1px 3px rgba(0,0,0,.12);
+  animation: popup .15s ease-out;
+}
+.tipbub[hidden] { display: none; }
+.tipbub p { margin: 0 0 9px; font: 700 12.5px/1.4 var(--ui); }
+.tipbtns { display: flex; justify-content: flex-end; gap: 6px; }
 
 /* ---------- dragging & dropping ---------- */
 .card.dragging { opacity: .35; }
@@ -565,23 +594,26 @@ body.sidebar > .view { grid-column: 2; grid-row: 2; }
   transition: transform 160ms cubic-bezier(.23, 1, .32, 1);
 }
 .snew svg { width: 14px; height: 14px; stroke-width: 2.6; }
+.snew:hover { background: var(--ink); box-shadow: 0 4px 10px rgba(59,50,38,.3); }
 .snew:active { transform: scale(.97); }
 .snew.busy { cursor: progress; }
 .snew.busy svg { animation: newSpin .7s linear infinite; } /* new notes on their way: the + spins (events.js newNote) */
 @media (prefers-reduced-motion: reduce) { .snew.busy svg { animation-duration: 2s; } }
 /* 1.4.55: New reminder, small under New note */
-.snewrem {
+.snewrem { /* 1.4.90 (the owner's wish): as big as New note, in the softer colour */
   flex: none; display: flex; align-items: center; justify-content: center; gap: 6px;
-  height: 28px; margin: 0 14px 12px; border: 0; border-radius: 999px;
-  background: var(--soft); color: var(--ink); font: 800 12px var(--ui); cursor: pointer;
+  height: 34px; margin: 0 2px 12px; border: 0; border-radius: 999px;
+  background: var(--soft); color: var(--ink); font: 800 13px var(--ui); cursor: pointer;
   transition: transform 160ms cubic-bezier(.23, 1, .32, 1), background .12s;
 }
 .snewrem:hover { background: var(--soft2); }
 .snewrem:active { transform: scale(.97); }
 .snewrem svg { width: 14px; height: 14px; stroke-width: 2.4; }
-.sidelist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; margin: 0 -8px; padding: 0 8px 8px; overflow: hidden auto; }
-.sidelist::-webkit-scrollbar { width: 8px; }
-.sidelist::-webkit-scrollbar-thumb { background: var(--soft2); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+/* 1.4.90 (the owner's wish): the scrollbar's room is always kept (scrollbar-gutter), in place of most of the right padding,
+   so the rows keep their width and nothing moves when a group opens and the list starts to scroll */
+.sidelist { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; margin: 0 -8px; padding: 0 2px 8px 8px; overflow: hidden auto; scrollbar-gutter: stable; }
+.sidelist::-webkit-scrollbar, .appside .setnav::-webkit-scrollbar { width: 6px; }
+.sidelist::-webkit-scrollbar-thumb, .appside .setnav::-webkit-scrollbar-thumb { background: var(--soft2); border-radius: 6px; border: 1px solid transparent; background-clip: padding-box; }
 .sgroup, .skids, .snode { position: relative; display: flex; flex-direction: column; gap: 3px; } /* 1.4.77: 3 px (the owner's wish), so coloured rows' edges don't touch */
 .shead { display: flex; align-items: center; justify-content: space-between; height: 22px; padding: 0 4px 0 10px; font: 800 10.5px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
 .sclear { width: 20px; height: 20px; border: 0; border-radius: 50%; background: transparent; color: var(--ink3); display: grid; place-items: center; cursor: pointer; }
@@ -622,9 +654,15 @@ body.dark .sitem .spaper, body.dark .ntab .spaper { box-shadow: inset 0 0 0 1px 
 .sitem .sn { flex: none; font: 800 11px var(--ui); color: var(--mute); }
 .sitem .sn svg { display: block; width: 13px; height: 13px; }
 /* 1.4.45: a group with groups inside opens like a folder: the arrow (in the row's left edge), its sub-groups under it, a
-   step further in (--d); a group without any keeps the arrow's room, so the icons stay in line. 1.4.81: the arrow only
-   shows it (a click anywhere on the row opens or closes), so it is no button: no hover, the row's own cursor */
+   step further in (--d); a group without any keeps the arrow's room, so the icons stay in line. 1.4.81: a click
+   anywhere on the row opens or closes (1.4.96: a click on the arrow itself only opens or closes, below). 1.4.94: the
+   places keep its room too (Favourites shows it while it has favourites to show under it) */
 .sitem .schev { width: 12px; height: 20px; flex: none; margin: 0 -9px 0 -6px; display: grid; place-items: center; color: var(--mute); pointer-events: none; }
+/* 1.4.96 (the owner's wish): an arrow with something under it is a button of its own (list/events.js chevOf): it only opens
+   or closes; a bigger target, the same room (18 - 9 - 12 = 12 - 6 - 9) */
+.sitem .schev.fold { width: 18px; margin: 0 -12px 0 -9px; border-radius: 5px; pointer-events: auto; cursor: pointer; }
+.sitem .schev.fold:hover { background: var(--soft2); color: var(--ink); }
+.sitem .schev.fold:focus-visible { outline: 2px solid color-mix(in oklab, var(--ink) 40%, transparent); outline-offset: -2px; }
 .sitem .schev svg { width: 11px; height: 11px; stroke-width: 2.6; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .sitem .schev.open svg { transform: rotate(90deg); }
 /* moving a row (list/events.js): it follows the mouse above the others, which slide aside */
@@ -657,12 +695,13 @@ body.sideset .sbackbtn {
 }
 .sbackbtn svg { width: 15px; height: 15px; stroke-width: 2.6; }
 .sbackbtn:active { transform: scale(.97); }
-.appside .setnav { flex: 1; min-height: 0; margin: 0 -8px; padding: 0 8px 8px; overflow: hidden auto; gap: 1px; }
+.appside .setnav { flex: 1; min-height: 0; margin: 0 -8px; padding: 0 2px 8px 8px; overflow: hidden auto; scrollbar-gutter: stable; gap: 1px; }
 .appside .setnav button { gap: 9px; min-height: 32px; padding: 0 8px 0 9px; border-radius: 9px; font: 700 13px var(--ui); }
 .appside .setnav button svg { width: 16px; height: 16px; flex: none; }
 .appside .setnav button:not(.on):hover { background: var(--soft); color: var(--ink); }
-.appside .setnav button.hasupd::after { top: 6px; left: 20px; }
-.appside .setnav .version { margin: auto 9px 0; padding-top: 10px; }
+body.hasupd .appside .setnav button[data-sec="about"]::after { top: 6px; left: 20px; }
+.appside .setnav .setfoot { margin: auto 9px 0; } /* Dev and the version line: at the very bottom */
+.appside .setnav .setfoot > button { margin: 0 -9px; }
 /* the edge to drag (1.4.45): a thin line shows on hover and while dragging */
 .sgrip { position: absolute; top: 0; bottom: 0; right: -4px; width: 8px; z-index: 5; cursor: col-resize; -webkit-app-region: no-drag; }
 .sgrip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; background: transparent; transition: background 120ms; }
@@ -678,8 +717,11 @@ body.sidebar .bulkbar { left: calc(50% + var(--sidew) / 2); max-width: calc(100v
   body.sideset .sback { display: none; } /* the rail: no room for the title */
   body.sideset .sbackbtn { width: 40px; height: 40px; margin: 8px auto 0; padding: 0; border-radius: 50%; }
   .appside .setnav button { justify-content: center; padding: 0; min-height: 38px; }
+  .appside .setnav .setfoot { margin: auto 0 0; padding-top: 0; border-top: 0; } /* the rail: no version line, Dev at the bottom */
+  .appside .setnav .setfoot > button { margin: 0; }
   .snew { width: 40px; height: 40px; margin: 2px auto 6px; padding: 0; border-radius: 50%; }
-  .snewrem { width: 32px; height: 32px; margin: 0 auto 12px; padding: 0; border-radius: 50%; }
+  .snewrem { width: 40px; height: 40px; margin: 0 auto 12px; padding: 0; border-radius: 50%; }
+  .sidelist, .appside .setnav { padding: 0 2px 8px; scrollbar-gutter: stable both-edges; } /* the rail: the icons stay in the middle */
   .sitem { justify-content: center; padding: 0; min-height: 38px; }
   .sidelist { gap: 8px; }
   .sgroup + .sgroup { padding-top: 8px; border-top: 1px solid var(--soft2); }

@@ -42,6 +42,10 @@ const assert = require('assert');
   assert.ok(/Locked note/.test(await cardText(ui.noteKey(C))) && !/diary|Secret/.test(await page.content()), 'its card shows “Locked note”, the title and text are nowhere in the window');
   assert.ok(await ui.count(`${ui.noteKey(C)} .lockb.on`), 'a locked note has the unlock button');
   assert.equal(await ui.count(`${ui.noteKey(C)} button[title^="Move to Bin"]`), 0, 'and no bin button (locked notes can’t be deleted)');
+  // 1.4.91: a closed note has no Open button (a click on the card opens it); a locked note's lock, its only button, sits at the far right
+  assert.equal(await ui.count(`${ui.noteKey(B)} button[title="Open on desktop"]`), 0, 'a closed note card has no Open button');
+  const lockGap = await page.$eval(`${ui.noteKey(C)}`, (c) => c.getBoundingClientRect().right - c.querySelector(':scope > .lockb').getBoundingClientRect().right);
+  assert.ok(lockGap >= 0 && lockGap < 8, `a locked note's lock is at the far right (${lockGap}px from the edge)`);
 
   // ---- the words on a card look as in the note (1.3.11): a line in another font, bold, a colour (store.js cardRuns)
   const runs = await page.$$eval(`${ui.noteKey(B)} .ln .run`, (rs) => rs.map((r) => [r.textContent, getComputedStyle(r).fontFamily.split(',')[0].replace(/"/g, ''), getComputedStyle(r).fontWeight, getComputedStyle(r).color]));

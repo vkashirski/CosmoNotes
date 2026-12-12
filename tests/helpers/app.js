@@ -26,6 +26,10 @@ const FAKE = path.join(__dirname, '..', 'fake-electron', 'index.js');
 const resolve0 = Module._resolveFilename;
 Module._resolveFilename = function (req, ...a) { return req === 'electron' ? FAKE : resolve0.call(this, req, ...a); };
 const E = require(FAKE);
+// ---- the system (main/os.js, 1.5.0): the tests play Windows, the home system, wherever they run. FAKE_OS=darwin or
+// linux plays a Mac or Linux (a test of those sets it before it requires this file, or calls app.setOs before start).
+const OSMOD = require(path.join(ROOT, 'main', 'os.js'));
+OSMOD.setOs(process.env.FAKE_OS || 'win32');
 global.Response = class { constructor(body, o) { this.body = body; this.status = (o && o.status) || 200; this.headers = o && o.headers; } };
 
 // ---- cheaper PIN hashing (see above)
@@ -57,6 +61,7 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 const app = {
   E, ROOT, waited, tick,
+  setOs: OSMOD.setOs,
   H: null, L: null,
   get DATA() { return DATA(); },
   get APPDATA() { return process.env.FAKE_APPDATA; },
@@ -118,14 +123,15 @@ const app = {
 
   // A test in parts, each in its own process, like quitting and starting the app again. The test file runs itself:
   //   if (app.phase === 'main') app.phases(__filename, ['first', 'second', { name: 'old', fresh: true }]);
-  // A part with fresh: true gets its own empty data folder; the others share the test's one. Exit code 77 in a part
+  // A part with fresh: true gets its own empty data folder; the others share the test's one. env: more of the part's
+  // environment (1.5.0: { FAKE_OS: 'darwin' } plays a Mac in that part). Exit code 77 in a part
   // means "can't run here" (no Playwright): it is skipped.
   phase: process.argv[2] || 'main',
   phases(file, list) {
     let ran = 0;
     for (const p of list) {
-      const { name, fresh } = typeof p === 'string' ? { name: p } : p;
-      const env = { ...process.env };
+      const { name, fresh, env: more } = typeof p === 'string' ? { name: p } : p;
+      const env = { ...process.env, ...(more || {}) };
       if (fresh) {
         env.FAKE_APPDATA = path.join(process.env.FAKE_APPDATA, '..', 'fresh-' + name);
         env.FAKE_DATA = path.join(env.FAKE_APPDATA, 'CosmoNotes');

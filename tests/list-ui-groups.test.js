@@ -69,6 +69,20 @@ const assert = require('assert');
   assert.ok(await ui.visible('#groupHead'), 'the group header shows');
   assert.equal(await page.inputValue('#groupName'), 'Home');
   assert.deepEqual((await shown()).sort(), [A, B, KITCHEN].sort(), 'inside: its notes and its sub-group');
+  // 1.4.90 (the owner's wish): the tip inside a group is a small button at the bottom, not a line under the cards. A click
+  // shows it; Don't show again turns it off for good (main keeps it)
+  assert.equal(await ui.text('#tip'), '', 'no tip line under the cards');
+  assert.ok(await ui.visible('#tipChip') && !(await ui.visible('#tipBubble')), 'a small Tip button, closed');
+  await ui.click('#tipChip');
+  assert.ok(await ui.visible('#tipBubble') && /up a level/.test(await ui.text('#tipText')), 'a click shows the tip');
+  await ui.click('#tipOk');
+  assert.ok(!(await ui.visible('#tipBubble')) && await ui.visible('#tipChip'), 'Got it closes it; the button stays');
+  await ui.click('#tipChip');
+  await ui.click('#tipNever');
+  assert.ok(!(await ui.visible('#tipDock')), 'Don’t show again: gone');
+  assert.deepEqual((await ui.get()).settings.tipsOff, ['groupUp'], 'main keeps it');
+  await ui.H['settings:set']({}, { tipsOff: ['groupUp', 'nope', 'groupUp'] });
+  assert.deepEqual((await ui.get()).settings.tipsOff, ['groupUp'], 'main keeps only known tips, once');
   // 1.4.12 (the owner's wish): the group's bar (Back, name, settings) stays in sight under the search row while the cards scroll
   {
     const vp = page.viewportSize();

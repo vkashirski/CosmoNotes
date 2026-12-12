@@ -1,14 +1,26 @@
-# 1.4.0: a release, built and published by GitHub. release.bat pushes a tag "v<version>"; this then
+# A release, built and published by GitHub (1.4.0; 1.5.0: Windows, Mac and Linux). release.bat pushes a tag "v<version>";
+# this then
 #   1. runs every test (npm test, the browser tests too) on Linux, where they are made to run;
-#   2. builds the installer on Windows, checks that CosmoNotes.exe is Electron's own untouched electron.exe (Smart App
-#      Control, ai-context/build-and-release.md), and only then publishes CosmoNotes-Setup-<version>.exe, its .blockmap
-#      and latest.yml as the release "v<version>" (gh, on the runner), with that version's CHANGELOG.md entry as its notes.
-# The app reads latest.yml from the newest release (main/updater.js). Nothing is published if a step fails.
+#   2. builds each system's files on that system, and starts each app once (it must still be running after 25 seconds):
+#      Windows: CosmoNotes-Setup-<version>.exe (+ .blockmap, latest.yml), after checking that CosmoNotes.exe is Electron's
+#      own untouched electron.exe (Smart App Control, ai-context/build-and-release.md);
+#      Mac: CosmoNotes-<version>-mac.dmg (Apple silicon and Intel in one, signed ad hoc: there is no Apple certificate),
+#      and its .zip + latest-mac.yml, what an installed Mac app updates itself from (build/update-feed.js);
+#      Linux: CosmoNotes-<version>-linux.deb and CosmoNotes-<version>-linux.AppImage (x64), + latest-linux.yml (the
+#      AppImage updates itself from it);
+#   3. only when all of that passed: publishes them as the release "v<version>" (gh), with that version's What's new lines
+#      as its notes, plus a copy of each with a fixed name (CosmoNotes-Setup.exe, CosmoNotes-mac.dmg, CosmoNotes-linux.deb,
+#      CosmoNotes-linux.AppImage) so README.md's links always get the newest one.
+# The app reads latest.yml from the newest release (main/updater.js): its version is every system's. Nothing is
+# published if a step fails.
+# "Run workflow" on the Actions page (workflow_dispatch) does 1 and 2 for the code on main and publishes nothing: a try
+# before a release. Its files are kept for a week under the run's Artifacts.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write # to create the release and upload its files
@@ -22,6 +34,7 @@ jobs:
         with:
           node-version: 22
       - name: The tag is the version in package.json
+        if: github.ref_type == 'tag'
         run: |
           v=$(node -p "require('./package.json').version")
           test "v$v" = "$GITHUB_REF_NAME" || { echo "The tag $GITHUB_REF_NAME is not v$v (package.json)"; exit 1; }
@@ -35,7 +48,7 @@ jobs:
           export NODE_PATH="$(npm root --global)"
           npm test -- -v
 
-  build:
+  windows:
     needs: test
     runs-on: windows-latest
     steps:
@@ -56,14 +69,143 @@ jobs:
           $b = (Get-FileHash 'node_modules\electron\dist\electron.exe').Hash
           if ($a -ne $b) { Write-Error 'CosmoNotes.exe is not Electron''s original file: Smart App Control would block it. Fix the build.'; exit 1 }
           'Check passed: CosmoNotes.exe is Electron''s original program file.'
-      - name: Publish the release
+      - name: It starts
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath 'dist\win-unpacked\CosmoNotes.exe' -PassThru
+          Start-Sleep -Seconds 25
+          if ($p.HasExited) { Write-Error "CosmoNotes stopped by itself (exit code $($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id -Force
+          'Check passed: CosmoNotes started and kept running.'
+      - name: The files
         shell: bash
+        run: |
+          v=$(node -p "require('./package.json').version")
+          test -f "dist/CosmoNotes-Setup-$v.exe" && test -f "dist/CosmoNotes-Setup-$v.exe.blockmap" && test -f dist/latest.yml
+          tr -d '\r' < dist/latest.yml | grep -q "^path: CosmoNotes-Setup-$v.exe$"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          retention-days: 7
+          path: |
+            dist/CosmoNotes-Setup-*.exe
+            dist/CosmoNotes-Setup-*.exe.blockmap
+            dist/latest.yml
+
+  mac:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The building kit (the same versions as package-lock.json)
+        run: npm ci --no-audit --no-fund
+      - name: Build (nothing is published yet)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --mac dmg zip --universal --publish never
+      - name: Signed ad hoc, for Apple silicon and Intel
+        run: |
+          app=dist/mac-universal/CosmoNotes.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          archs=$(lipo -archs "$app/Contents/MacOS/CosmoNotes"); echo "$archs"
+          [[ "$archs" == *x86_64* && "$archs" == *arm64* ]]
+          /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$app/Contents/Info.plist"
+      - name: It starts
+        run: |
+          dist/mac-universal/CosmoNotes.app/Contents/MacOS/CosmoNotes > app.log 2>&1 &
+          pid=$!
+          sleep 25
+          if ! kill -0 $pid 2>/dev/null; then cat app.log; echo 'CosmoNotes stopped by itself'; exit 1; fi
+          kill $pid
+          echo 'Check passed: CosmoNotes started and kept running.'
+      - name: The files
+        run: |
+          v=$(node -p "require('./package.json').version")
+          test -f "dist/CosmoNotes-$v-mac.dmg" && test -f "dist/CosmoNotes-$v-mac.zip"
+          node build/update-feed.js mac
+          # the zip holds the app the way an update unpacks it (main/updater.js unpackMac): CosmoNotes.app at its top
+          mkdir unzipped && ditto -x -k "dist/CosmoNotes-$v-mac.zip" unzipped && test -x unzipped/CosmoNotes.app/Contents/MacOS/CosmoNotes
+          codesign --verify --deep --strict unzipped/CosmoNotes.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          retention-days: 7
+          path: |
+            dist/CosmoNotes-*-mac.dmg
+            dist/CosmoNotes-*-mac.zip
+            dist/latest-mac.yml
+
+  linux:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The building kit (the same versions as package-lock.json)
+        run: npm ci --no-audit --no-fund
+      - name: Build (nothing is published yet)
+        run: npx electron-builder --linux AppImage deb --x64 --publish never
+      - name: The files
+        run: |
+          v=$(node -p "require('./package.json').version")
+          test -f "dist/CosmoNotes-$v-linux.deb" && test -f "dist/CosmoNotes-$v-linux.AppImage"
+          node build/update-feed.js linux
+      - name: It installs from the .deb and starts
+        run: |
+          v=$(node -p "require('./package.json').version")
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb "./dist/CosmoNotes-$v-linux.deb"
+          test -x /opt/CosmoNotes/cosmonotes
+          xvfb-run -a cosmonotes > app.log 2>&1 &
+          sleep 25
+          if ! pgrep -f /opt/CosmoNotes/cosmonotes > /dev/null; then cat app.log; echo 'CosmoNotes stopped by itself'; exit 1; fi
+          pkill -f /opt/CosmoNotes/cosmonotes || true
+          echo 'Check passed: CosmoNotes installed, started and kept running.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          retention-days: 7
+          path: |
+            dist/CosmoNotes-*-linux.deb
+            dist/CosmoNotes-*-linux.AppImage
+            dist/latest-linux.yml
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [windows, mac, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           v=$(node -p "require('./package.json').version")
           node build/release-notes.js
-          test -f "dist/CosmoNotes-Setup-$v.exe" && test -f dist/latest.yml
-          tr -d '\r' < dist/latest.yml | grep -q "^path: CosmoNotes-Setup-$v.exe$"
-          gh release create "v$v" "dist/CosmoNotes-Setup-$v.exe" "dist/CosmoNotes-Setup-$v.exe.blockmap" dist/latest.yml \
-            --title "CosmoNotes $v" --notes-file build/release-notes.md --verify-tag
+          cd dist
+          tr -d '\r' < latest.yml | grep -q "^path: CosmoNotes-Setup-$v.exe$"
+          grep -q "^path: CosmoNotes-$v-mac.zip$" latest-mac.yml
+          grep -q "^path: CosmoNotes-$v-linux.AppImage$" latest-linux.yml
+          # the same files with names that never change, for README.md's links (…/releases/latest/download/<name>)
+          cp "CosmoNotes-Setup-$v.exe" CosmoNotes-Setup.exe
+          cp "CosmoNotes-$v-mac.dmg" CosmoNotes-mac.dmg
+          cp "CosmoNotes-$v-linux.deb" CosmoNotes-linux.deb
+          cp "CosmoNotes-$v-linux.AppImage" CosmoNotes-linux.AppImage
+          gh release create "v$v" \
+            "CosmoNotes-Setup-$v.exe" "CosmoNotes-Setup-$v.exe.blockmap" latest.yml \
+            "CosmoNotes-$v-mac.dmg" "CosmoNotes-$v-mac.zip" latest-mac.yml \
+            "CosmoNotes-$v-linux.deb" "CosmoNotes-$v-linux.AppImage" latest-linux.yml \
+            CosmoNotes-Setup.exe CosmoNotes-mac.dmg CosmoNotes-linux.deb CosmoNotes-linux.AppImage \
+            --repo "$GITHUB_REPOSITORY" --title "CosmoNotes $v" --notes-file ../build/release-notes.md --verify-tag

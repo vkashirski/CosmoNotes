@@ -26,7 +26,7 @@ for (const gone of ['weak spot', '4 digits in seconds', 'Since this update', 'no
 assert.ok(!/wait here/.test(listHtml + src.list()), 'no "wait here" left in the Bin');
 assert.ok(listHtml.includes('<p class="bintip">You can restore these notes, or delete them for good.</p>'), 'the tip above the Bin');
 assert.ok(src.list().includes("emptyState('The bin is empty', 'Deleted notes show up here.')"), 'the empty Bin');
-assert.ok(listHtml.includes('<span><b>Start with Windows</b></span>'), 'Start with Windows: no text below');
+assert.ok(listHtml.includes('<span><b id="sStartupName">Start with Windows</b></span>'), 'Start with Windows: no text below (1.5.0: its name per system)');
 assert.ok(listHtml.includes('<span><b>Colour Theme</b></span>'), 'Colour Theme: renamed, no text below');
 assert.ok(!listHtml.includes('by the clock'), 'Pause all effects: no "by the clock"');
 assert.ok(listHtml.includes('Also with the sparkle button, or the CosmoNotes icon.</small>'));

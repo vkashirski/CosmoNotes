@@ -607,7 +607,7 @@
     const acts = shut ? null : h('div', { class: 'acts' },
       n.open
         ? h('button', { class: 'act', title: 'Close this note (keeps it here)', html: ICON.hide, onclick: (e) => { e.stopPropagation(); S.list.closeNote(n.id); } })
-        : h('button', { class: 'act', title: 'Open on desktop', html: ICON.open, onclick: (e) => { e.stopPropagation(); S.list.openNote(n.id); } }),
+        : null, // 1.4.91: a click on the card opens it, so a closed note has no Open button
       inGroup ? h('button', { class: 'act', title: 'Take out of the group (up one level)', html: ICON.out, onclick: (e) => { e.stopPropagation(); S.groups.moveUp(n.id); } }) : null,
       noteIsLocked(n) ? null : h('button', { class: 'act', title: 'Move to Bin (Shift+click: no question)', html: ICON.trash, onclick: (e) => { e.stopPropagation(); trashNote(n, e.shiftKey); } }));
     const key = `n:${n.id}`;
@@ -922,6 +922,7 @@
     const g = V.tab === 'notes' && V.openGroup ? groupById(V.openGroup) : null;
     $('#groupHead').hidden = !g;
     $('#tip').textContent = '';
+    paintTip(null); // (the top level and a group's inside show theirs below)
     if (g) renderGroupHeader(g);
     paintEditPop(); // 1.4.73: Edit (list/events.js) shows the group or tab as it is now, or closes when it is gone
 
@@ -1038,10 +1039,38 @@
     }
     shown.forEach((it, i) => els.push(it.kind === 'group' ? groupEl(it.group, it.notes, i, used) : noteEl(it.note, i, !!g, used)));
     done();
-    if (g) $('#tip').textContent = 'To move a note up a level, drag it onto the button left of the group’s name.';
-    else if (liveNotes.length >= 2 && !V.state.groups.length && !V.state.settings.madeGroup) $('#tip').textContent = 'Tip: drag a note onto another one to put them in a group.';
+    paintTip(g ? 'groupUp' : liveNotes.length >= 2 && !V.state.groups.length && !V.state.settings.madeGroup ? 'makeGroup' : null);
     if ($('#viewNotes').scrollTop !== scroll) $('#viewNotes').scrollTop = scroll;
   }
+  // ---------- 1.4.90 (the owner's wish): a tip no longer stays under the cards all the time. A small "Tip" button sits at the
+  // bottom right; a click shows the tip in a bubble, with Got it (closes it) and Don't show again (settings.tipsOff: that tip
+  // never shows again). The keys = store.js TIP_IDS. #tip under the cards is only for facts (favourites in a locked group)
+  const TIPS = {
+    groupUp: 'To move a note up a level, drag it onto the button left of the group’s name.',
+    makeGroup: 'Drag a note onto another one to put them in a group.',
+  };
+  let tipShown = null;
+  function paintTip(id) {
+    const off = V.state.settings.tipsOff || [];
+    const want = id && TIPS[id] && !off.includes(id) ? id : null;
+    if (want !== tipShown) $('#tipBubble').hidden = true;
+    tipShown = want;
+    $('#tipDock').hidden = !want;
+    $('#tipChip').setAttribute('aria-expanded', String(!$('#tipBubble').hidden));
+    if (want) $('#tipText').textContent = TIPS[want];
+  }
+  const tipOpen = (on) => { $('#tipBubble').hidden = !on; $('#tipChip').setAttribute('aria-expanded', String(on)); };
+  $('#tipChip').addEventListener('click', () => tipOpen($('#tipBubble').hidden));
+  $('#tipOk').addEventListener('click', () => tipOpen(false));
+  $('#tipNever').addEventListener('click', () => {
+    if (!tipShown) return;
+    const off = [...new Set([...(V.state.settings.tipsOff || []), tipShown])];
+    V.state.settings.tipsOff = off;
+    S.settings.set({ tipsOff: off });
+    paintTip(null);
+  });
+  document.addEventListener('pointerdown', (e) => { if (!$('#tipBubble').hidden && !e.target.closest('#tipDock')) tipOpen(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#tipBubble').hidden) { tipOpen(false); e.stopImmediatePropagation(); } }, true);
   // 1.4.55: a reminder of its own (no note). 1.4.56 (the owner's wish): a small tile, not a paper card: a round clock (red
   // while it rings), its time ("Done …" when past), its message on one line (a locked one: "Locked reminder", until Unlock
   // all) and its repeat. A click changes it (a past one: sets it again); right-click for more (soloMenu). Built anew each

@@ -2,6 +2,7 @@
 const { BAR_FRAMES, BAR_KINDS, FOCUSABLE, SHOWS_ROLLED, barKind, inkSpot } = require('./ink-geometry');
 const { hardenContents } = require('./web');
 const { S } = require('./state');
+const OS = require('./os');
 
 let lifts = 0; // 1.4.18: counts opens and touches of the windows outside the notes (liftBars)
 
@@ -14,7 +15,9 @@ function watchInkBar(win) {
     hardenContents(child.webContents);
     try { child.setParentWindow(win); } catch { /* fine */ }
     const n = S.store.get(win.noteId);
-    child.setAlwaysOnTop(!!(n && n.pinned) && !win.appBehind, 'screen-saver'); // (1.4.5: not while app pins put it behind)
+    const top = !!(n && n.pinned) && !win.appBehind; // (1.4.5: not while app pins put it behind)
+    child.setAlwaysOnTop(top, 'screen-saver');
+    OS.onEverySpace(child, top); // 1.5.1: a Mac: with its note, on every desktop
     child.on('closed', () => { if (win[`${k}Win`] === child) { win[`${k}Win`] = null; win[`${k}Out`] = false; } });
     if (win[`${k}Out`]) placeInk(win, k);
     // 1.1.23: making this window could take the focus (and with it the note's text selection) from the note: give it back

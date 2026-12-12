@@ -169,6 +169,9 @@ already redrawn (sending it caused a double refresh).
   don't exist dropped (at load only those: a group gone in this session stays in it, so an Undo that brings the group back
   brings its tab back; the list just doesn't show it meanwhile). A hidden group can't be pinned from the list.
 - `madeGroup`: true once any group was ever made; hides the "drag to make a group" tip for good.
+- `tipsOff` (1.4.90; store.js `cleanTipsOff`, ids of `TIP_IDS` = list/cards.js `TIPS`, each once): tips turned off with
+  "Don't show again" on the Tip button's bubble.
+- `sideFavs` (1.4.90, boolean): the sidebar shows the favourites under Favourites (a click on its row, as a group's, or its right-click).
 - Effects: `fxEffect` / `fxFollower` (for all notes, 'none' or an id), `fxEffectAmount` / `fxFollowerAmount` (low | mid |
   high), `fxEffectOpacity` / `fxFollowerOpacity` (0.1–1, default 1), `fxInteract` (the mouse plays with the background,
   default true), `fxForceAll` (use them on every note; each note's own choice is kept), `fxPaused` (pause all effects; also

@@ -10,7 +10,7 @@
     showKeyIfNeeded, clearSettingsSearch, showSection, closeRemindSheet, closeTagSheet, h, isShut, notesInTree, groupHere,
     chainOf, showCtx, tabsNow, pinnedTab, tabKey, openGroupView, live, childGroups, knownTags, setTagPick, toggleTag,
     tagStyle, groupMenu, openSoloSheet, spaceMenu, GCOLORS, GNAMES, THEMES, themeNow, groupIsLocked, lockGroup, unlockGroup,
-    dissolveGroup, trashGroup, noteMenu, noteById, noteShown, SWATCH, shortcutsNow, isShortcut } = K;
+    dissolveGroup, trashGroup, noteMenu, noteById, noteShown, SWATCH, shortcutsNow, isShortcut, favourites, sortItems } = K;
   // ================================================================ events
   // Settings is a toggle: clicking it while it's open goes back to the tab that was open before. v is a tabKey():
   // 'g:<id>' is a group's tab (it opens at the group itself; a locked one asks for the password first)
@@ -645,12 +645,26 @@
   }
   // one row: { key, icon, label, count, on, title, run, drop: { can, run, label }, depth, kids: 'open' | 'shut' | '' (a group
   // with sub-groups or none: the arrow), menu }; key: what it is ('notes', 'g:<id>', 't:<tag>'…)
+  // the arrow in a row's left edge. 1.4.96 (the owner's wish): with o.fold it is a button of its own that only opens or
+  // closes what is under the row (the view stays where it is); a click on the rest of the row still does both (opens the
+  // place and its tree). Without o.fold (a row with nothing under it) it only keeps its room
+  function chevOf(o) {
+    const open = o.kids === 'open';
+    if (!o.kids || !o.fold) return h('span', { class: 'schev' + (o.kids ? ` ${o.kids}` : ''), 'aria-hidden': 'true', html: o.kids ? SIDE_ICON.chev : '' });
+    const fold = (e) => { e.preventDefault(); e.stopPropagation(); o.fold(); };
+    const c = h('span', {
+      class: `schev fold ${o.kids}`, role: 'button', tabindex: '0', 'aria-expanded': String(open),
+      title: open ? 'Collapse' : 'Expand', html: SIDE_ICON.chev, onclick: fold,
+    });
+    c.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') fold(e); });
+    return c;
+  }
   function sideItem(o) {
     const b = h('button', {
       class: 'sitem' + (o.on ? ' on' : '') + (o.cls ? ` ${o.cls}` : ''), type: 'button', 'data-side': o.key, title: o.title || o.label, 'aria-current': o.on ? 'page' : null,
       style: o.depth ? `--d: ${o.depth}` : null, 'aria-expanded': o.kids ? String(o.kids === 'open') : null,
       onclick: o.run,
-    }, o.kids == null ? null : h('span', { class: 'schev' + (o.kids ? ` ${o.kids}` : ''), 'aria-hidden': 'true', html: o.kids ? SIDE_ICON.chev : '' }),
+    }, o.kids == null ? null : chevOf(o),
     h('span', { class: 'si', style: o.iconStyle || null, html: o.icon }), h('span', { class: 'sl' }, o.label),
     o.count == null ? null : typeof o.count === 'string' && o.count.startsWith('<') ? h('span', { class: 'sn', html: o.count }) : h('span', { class: 'sn' }, String(o.count)));
     if (o.drop) dropTarget(b, o.drop.can, o.drop.run, o.drop.label);
@@ -696,6 +710,13 @@
     const up = g.parentId ? groupById(g.parentId) : null;
     if (up) openGroupView(up); else sideGo('notes');
   }
+  // 1.4.96: the arrow's own click: the group's tree opens or closes, nothing else
+  function foldGroup(id) {
+    const set = openSet();
+    if (!set.delete(id)) set.add(id);
+    saveSide({ sideOpen: [...set] });
+    paintSide();
+  }
   // path: the open group and the groups around it (1.4.78: the other groups fade while a group is open), else null
   function groupNode(g, depth, mark, path) {
     const shut = isShut('group', g);
@@ -714,6 +735,7 @@
       },
       drop: { can: () => canMove(V.drag, g.id), run: (d) => moveInto(d, g.id), label: () => 'Move into this group' },
       menu: (e) => groupMenu(g, e, [...moveLines(row), '-']),
+      fold: () => foldGroup(g.id), // (1.4.96: only its tree)
     });
     return h('div', { class: 'snode', 'data-node': `g:${g.id}` }, row,
       open ? h('div', { class: 'skids', role: 'group' }, ...kids.map((k) => groupNode(k, depth + 1, mark, path))) : null);
@@ -744,17 +766,51 @@
     if (n.locked) return title || 'Locked note';
     return title || (n.text || '').split('\n').map((x) => x.trim()).find(Boolean) || 'Empty note';
   }
-  function noteRow(n) {
+  // fav: a row under Favourites (1.4.90): a step in, and no Move up / down (their order is the Favourites tab's)
+  function noteRow(n, fav = false) {
     const paper = SWATCH[n.color] || SWATCH.yellow;
     const row = sideItem({
-      key: `n:${n.id}`, label: noteLabel(n), cls: 'snote', title: n.locked ? 'Locked note' : noteLabel(n),
+      key: `${fav ? 'fn' : 'n'}:${n.id}`, label: noteLabel(n), cls: 'snote', title: n.locked ? 'Locked note' : noteLabel(n),
       icon: n.locked ? ICON.lock : `<i class="spaper" style="background: ${paper}"></i>`,
-      count: n.open ? '<i class="sopen" title="Open"></i>' : null,
+      count: n.open ? '<i class="sopen" title="Open"></i>' : null, depth: fav ? 1 : 0, kids: fav ? '' : null, // (under Favourites: in line with it)
       run: () => S.list.openNote(n.id),
       // the note as it is now (the row is rebuilt on every paint, but a menu stays open a while)
-      menu: (e) => { const m = noteById(n.id); if (m) noteMenu(m, e, [...moveLines(row), '-']); },
+      menu: (e) => { const m = noteById(n.id); if (m) noteMenu(m, e, fav ? [] : [...moveLines(row), '-']); },
     });
     return row;
+  }
+  // ---- 1.4.90 (the owner's wish): the favourites can show under Favourites, a step in, like a group's sub-groups
+  // (settings.sideFavs). 1.4.94 (the owner's wish): the row itself opens and closes them, as a group's row does (the arrow
+  // in its left edge, 1.4.96: a button of its own that only shows or hides them): a click on the row goes to the Favourites view with them open; a click while it is shown only
+  // opens or closes them (favsClick, 1.4.95). Its right-click shows or hides them too. The same ones the Favourites view
+  // shows (favourites(): none from inside a hidden group), in its order. A group opens as its card does (and takes a
+  // dropped card), a note opens as a shortcut does. They are not moved here
+  const favsOpen = () => !!V.state.settings.sideFavs;
+  const setFavsOpen = (on) => { saveSide({ sideFavs: on }); paintSide(); };
+  function favRows() {
+    const f = favourites();
+    const items = sortItems([...f.groups.map((g) => ({ kind: 'group', group: g, notes: notesInTree(g.id) })), ...f.notes.map((n) => ({ kind: 'note', note: n }))]);
+    return items.map((it) => (it.kind === 'note' ? noteRow(it.note, true) : favGroupRow(it.group)));
+  }
+  function favGroupRow(g) {
+    const icon = TI.clean(g.icon);
+    return sideItem({
+      key: `fg:${g.id}`, icon: icon ? TI.svg(icon) : ICON.folder, label: gname(g), count: isShut('group', g) ? ICON.lock : notesInTree(g.id).length,
+      title: groupLabel(g), depth: 1, kids: '', tint: tintOf(`g:${g.id}`),
+      run: () => { setRemOnly(false); clearSearch(); openGroupView(g); },
+      drop: { can: () => canMove(V.drag, g.id), run: (d) => moveInto(d, g.id), label: () => 'Move into this group' },
+      menu: (e) => groupMenu(g, e),
+    });
+  }
+  // a click on the Favourites row. 1.4.95 (the owner's wish): while the Favourites view is shown, a click only opens or
+  // closes the favourites under it (the view stays); from anywhere else it shows the view with them open
+  function favsClick(any) {
+    if (V.tab === 'favs') {
+      if (any) setFavsOpen(!favsOpen());
+      return;
+    }
+    if (any && !favsOpen()) saveSide({ sideFavs: true });
+    sideGo('favs');
   }
   const sideNoteRows = () => {
     const shown = shownShortcuts();
@@ -792,19 +848,28 @@
     const PLACE = {
       notes: { icon: SIDE_ICON.notes, label: 'All notes', count: $('#cNotes').textContent, on: inNotes && !V.openGroup, run: () => sideGo('notes'),
         drop: { can: () => canMove(V.drag, null), run: (d) => moveInto(d, null), label: () => 'Move to the top' } },
-      favs: { icon: ICON.star, label: 'Favourites', count: $('#cFavs').textContent, on: V.tab === 'favs', title: 'Your starred notes and groups', run: () => sideGo('favs') },
+      favs: { icon: ICON.star, label: 'Favourites', count: $('#cFavs').textContent, on: V.tab === 'favs', title: 'Your starred notes and groups' },
       rem: { icon: ICON.clock, label: 'Reminders', count: remCount, on: V.tab === 'notes' && V.remOnly, title: 'Your reminders', run: () => sideGo('notes', true) },
       locks: { icon: ICON.lock, label: 'Locked', count: $('#cLocks').textContent, on: V.tab === 'locks', title: 'Your locked notes and groups', run: () => sideGo('locks') },
     };
     // Favourites, Locked (and the Bin, below) are the tab bar's tabs: Edit… changes their colour (1.4.73), and Locked hides
     const tabLines = (k, row) => (TI.FIXED[k] ? [{ label: 'Edit…', icon: ICON.edit, run: () => openEditPop({ key: k }, row) }] : []);
+    const favs = favRows();
+    PLACE.favs.run = () => favsClick(!!favs.length);
+    PLACE.favs.fold = () => setFavsOpen(!favsOpen()); // (1.4.96: the arrow only shows or hides them)
+    // every place keeps the arrow's room (as a group without groups inside does), so the icons stay in line with the groups;
+    // Favourites shows its arrow while it has favourites to show
+    const kidsOf = (k) => (k === 'favs' && favs.length ? (favsOpen() ? 'open' : 'shut') : '');
+    const favLine = () => (favs.length ? { label: favsOpen() ? 'Hide favourites here' : 'Show favourites here', icon: ICON.star, run: () => setFavsOpen(!favsOpen()) } : null);
     const places = inOrder(PLACES, (k) => k, sideOrder().places).filter((k) => !(k === 'locks' && locksOff)).map((k) => {
       const row = sideItem({
-        key: k, ...PLACE[k], tint: TI.FIXED[k] ? tintOf(k) : null,
-        menu: (e) => showCtx(e, [...tabLines(k, row), k === 'locks' ? locksLine() : null, TI.FIXED[k] ? '-' : null, ...moveLines(row),
+        key: k, ...PLACE[k], kids: kidsOf(k), tint: TI.FIXED[k] ? tintOf(k) : null,
+        menu: (e) => showCtx(e, [...tabLines(k, row), k === 'favs' ? favLine() : null, k === 'locks' ? locksLine() : null, TI.FIXED[k] ? '-' : null, ...moveLines(row),
           locksOff ? '-' : null, locksOff ? locksLine() : null]),
       });
-      return row;
+      if (k !== 'favs' || !favs.length) return row;
+      // (the row and its list move as one, like a group and its open tree)
+      return favsOpen() ? h('div', { class: 'snode', 'data-node': 'favs' }, row, h('div', { class: 'skids sfavs', role: 'group' }, ...favs)) : row;
     });
     // the groups at the top level, then (opened) the ones inside them
     const mark = markOf();
@@ -930,7 +995,7 @@
     sdClick = false;
     if (e.button !== 0 || sd) return;
     const row = e.target.closest('.sitem');
-    if (!row) return;
+    if (!row || row.closest('.sfavs')) return; // (1.4.90: the favourites under Favourites keep the Favourites view's order)
     const unit = unitOf(row);
     const box = unit.parentElement;
     if (unitsOf(box).length < 2) return;

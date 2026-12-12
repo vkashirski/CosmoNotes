@@ -9,6 +9,10 @@
   // defined in a later part:
   const render = K.later('render'), editRefresh = K.later('editRefresh'), showKeyIfNeeded = K.later('showKeyIfNeeded');
   const S = window.sticky;
+  // 1.5.0: the system (preload.js `os`): 'win32', 'darwin' (a Mac) or 'linux'. html[data-os] lets the CSS hide what only
+  // Windows has (.winonly) and give a Mac's title strip the room its own title bar leaves (list-base.css)
+  const OS = typeof S.os === 'string' ? S.os : 'win32';
+  document.documentElement.dataset.os = OS;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -450,7 +454,7 @@
     return { items: ordered, cells, spots };
   }
 
-  Object.assign(K, { S, $, $$, COLORS, DARK_COLORS, COLOR_NAMES, SWATCH, GCOLORS, GNAMES, THEMES, SIZES, SIZE_NAMES,
+  Object.assign(K, { S, OS, $, $$, COLORS, DARK_COLORS, COLOR_NAMES, SWATCH, GCOLORS, GNAMES, THEMES, SIZES, SIZE_NAMES,
     sizeNow, themeNow, ICON, cardsTabNow, navBack, sel, h, when, full, plural, tilt, swatchStrip, load, live, noteById,
     groupById, childGroups, chainOf, subtreeIds, notesInTree, groupHere, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE,
     isShut, noteShown, groupShown, lockedOnes, favourites, tagsOfNote, tagsOfGroup, finding, noteFits, groupFits, knownTags,

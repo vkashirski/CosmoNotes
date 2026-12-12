@@ -113,7 +113,10 @@ module.exports = async function openList(seedFn) {
       return r === undefined ? { __undef: 1 } : r;
     } finally { inflight--; }
   });
-  await page.addInitScript(() => {
+  // 1.5.0: FAKE_OS (darwin, linux) plays that system in the page too (preload.js `os`); unset: Windows, as the page's own
+  // default for a sticky without it
+  const osName = process.env.FAKE_OS && process.env.FAKE_OS !== 'win32' ? process.env.FAKE_OS : null;
+  await page.addInitScript((osv) => {
     // the page's short timers (debounced saves, renames…) count as "still busy" until they have run
     const pend = new Set(); const st = window.setTimeout; const ct = window.clearTimeout;
     window.setTimeout = (fn, ms, ...a) => {
@@ -133,8 +136,9 @@ module.exports = async function openList(seedFn) {
         return window.__call(p, a).then((r) => { done(); return r && r.__undef === 1 ? undefined : r; }, (e) => { done(); throw e; });
       },
     });
-    window.sticky = mk('');
-  });
+    const top = mk('');
+    window.sticky = osv ? new Proxy(top, { get: (t, k) => (k === 'os' ? osv : t[k]) }) : top;
+  }, osName);
   await page.goto('file://' + path.join(ROOT, 'src', 'list.html'));
 
   const el = (sel) => page.locator(sel).first();

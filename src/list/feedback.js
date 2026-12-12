@@ -6,15 +6,16 @@
 // went out, the choices show again. 1.4.36: under the choices, "Your reports": what this PC sent and where each one is
 // (main asks the relay while Feedback shows, at most every 10 minutes); a click opens one as it was sent (Back returns). main/feedback.js makes pictures smaller, keeps the drafts on disk, solves the relay's puzzle and sends it; this part is
 // the form. What is sent is what the form shows. After a report went out, Submit counts down before it works again.
-// Dev mode (main/feedback-dev.js; only with a dev-secret.json on this PC): "All reports" under "Your reports", every issue
-// in the feedback repo from GitHub (Open / All, Refresh); a click opens one in the same view, with "Open in GitHub".
-// 1.4.53: the "Dev" button right of the title (shown only while dev mode works) switches Feedback between what everyone
-// sees (the choices, Your reports) and All reports alone; a press switches back. It is off each time the app starts.
+// Dev mode (main/feedback-dev.js; only with a dev-secret.json on this PC): Settings → Dev, a section of its own (1.4.89,
+// the owner's wish). Its button sits at the very bottom of the sidebar, above the version line, in both layouts, and
+// shows only while dev mode works (main is asked when Settings opens: devOn). It holds All reports: every issue in the
+// feedback repo from GitHub (Open / All, Refresh); a click opens one in the report view (moved into Dev's panel), with
+// "Open in GitHub"; Back (or Dev in the sidebar again) returns to the list.
 // 1.4.61: in dev mode a report's status (in All reports and in the one open) is a button: its menu sets the status in
 // GitHub (main setStatus). Already reported asks which report it repeats.
 (() => {
   const K = window.COSMO_LIST_KIT;
-  const { S, $, $$, h, toast, modal, showCtx, hideCtx, ICON } = K;
+  const { S, $, $$, h, toast, modal, showCtx, hideCtx, ICON, showSection } = K;
 
   const LINE = {
     sending: 'Sending…',
@@ -39,8 +40,8 @@
     bug: '<rect x="8" y="7" width="8" height="13" rx="4"/><path d="M9.5 7.5 8 5M14.5 7.5 16 5M8 11H4M20 11h-4M8 16H5M19 16h-3M12 11v9"/>' };
   let reports = [];
   let kind = null; // null = the two choices show
-  let viewing = null; // a report open to look at: { n, dev } (dev: one of All reports)
-  const dev = { on: false, issues: [], show: 'open', error: '', view: false }; // All reports, as main last said; view: the Dev button is on
+  let viewing = null; // a report open to look at: { n, dev } (dev: one of All reports, shown in Settings → Dev)
+  const dev = { on: false, issues: [], show: 'open', error: '' }; // All reports, as main last said
   const DEV_LINE = {
     token: 'GitHub refused the token. Check dev-secret.json.',
     repo: 'The repo wasn’t found. Check dev-secret.json.',
@@ -128,20 +129,25 @@
       h('span', { class: 'fbrepmain' }, h('b', {}, r.title), h('small', {}, [...more, r.kind === 'bug' ? 'Bug' : 'Feature', when].filter(Boolean).join(' · '))),
       h('span', { class: 'fbrepstat' }, statChip(r, settable), note ? h('small', {}, note) : null));
   }
-  // which parts show: the choices and Your reports, or (the Dev button on) All reports alone; a form or a report alone
-  const devView = () => dev.on && dev.view;
+  // which parts show. Feedback: the choices and Your reports, or a form or one of Your reports alone. Dev: All reports,
+  // or one of them alone. The one report view sits in the section of the list it was opened from.
+  const mine = () => !!viewing && !viewing.dev; // one of Your reports shows (in Feedback)
+  const devOne = () => !!viewing && viewing.dev; // one of All reports shows (in Dev)
   function paintParts() {
-    const list = !kind && !viewing; // not in a form, not looking at one report
-    $('#fbPick').hidden = !list || devView();
-    $('#fbReports').hidden = !list || devView() || !reports.length;
-    $('#fbDev').hidden = !list || !devView();
-    if (devView()) $('#fbDone').hidden = true;
-    $('#fbPanel').classList.toggle('devview', devView());
-    const b = $('#fbDevBtn');
-    b.hidden = !dev.on || !list;
-    b.classList.toggle('on', devView());
-    b.setAttribute('aria-pressed', String(devView()));
-    b.title = devView() ? 'Back to Feedback' : 'All reports';
+    const list = !kind && !mine();
+    $('#fbPick').hidden = !list;
+    $('#fbReports').hidden = !list || !reports.length;
+    $('#fbDev').hidden = devOne();
+    $('#devBack').hidden = !devOne();
+    const view = $('#fbView');
+    if (devOne() && view.parentElement !== $('#devPanel')) $('#devPanel').append(view);
+    if (mine() && view.parentElement !== $('#fbPanel')) $('#fbPanel').insertBefore(view, $('#fbForm'));
+  }
+  // Dev's button and section show only while dev mode works; it going away leaves Dev for General
+  function paintDevNav() {
+    $('#setNav [data-sec="dev"]').hidden = !dev.on;
+    $('.setsec[data-sec="dev"]').hidden = !dev.on;
+    if (!dev.on && $('.setsec[data-sec="dev"]').classList.contains('on')) showSection('general');
   }
   function paintReports() {
     const list = $('#fbReportList');
@@ -174,7 +180,15 @@
       dev.error = r.error || '';
     } catch { /* keep what shows */ }
     b.disabled = false;
+    if (!dev.on && devOne()) viewing = null;
     paintDev();
+    paintKind();
+    paintDevNav();
+  }
+  async function checkDev() { // is dev mode on? (a file read in main; nothing goes online)
+    try { dev.on = !!(await S.feedback.devOn()); } catch { return; }
+    if (!dev.on && devOne()) { viewing = null; paintKind(); }
+    paintDevNav();
   }
   const chip = (r, settable) => [statChip(r, settable), statusNote(r) ? h('small', {}, statusNote(r)) : null];
   const longDate = (t) => (t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '');
@@ -266,6 +280,7 @@
     paintKind();
     top();
   }
+  function closeDevView() { if (devOne()) { viewing = null; paintKind(); top(); } }
   async function loadReports(ask) {
     try { reports = (await (ask ? S.feedback.check() : S.feedback.reports())) || []; } catch { /* keep what shows */ }
     paintReports();
@@ -275,7 +290,7 @@
     paintParts();
     $('#fbView').hidden = !viewing;
     $('#fbForm').hidden = !kind;
-    $('#fbBack').hidden = !kind && !viewing;
+    $('#fbBack').hidden = !kind && !mine();
     $$('#fbPick .fbchoice').forEach((b) => { b.querySelector('.fbdraft').hidden = !hasWords(drafts[b.dataset.kind]); });
     if (!kind) return;
     $('#fbDone').hidden = true;
@@ -307,7 +322,7 @@
   }
   // back to the choices; what was typed stays as its kind's draft
   function back() {
-    if (viewing) { viewing = null; paintKind(); top(); return; } // from a sent report
+    if (mine()) { viewing = null; paintKind(); top(); return; } // from a sent report
     if (!kind || busy) return;
     keep();
     kind = null;
@@ -431,23 +446,32 @@
   $$('#fbPick .fbchoice').forEach((b) => b.addEventListener('click', () => open(b.dataset.kind)));
   $('#fbCancel').addEventListener('click', cancel);
   $('#fbBack').addEventListener('click', back);
-  // Feedback in the sidebar while it already shows: back to the choices too (a capture listener runs before showSection)
-  // the section shows: ask about the reports (main keeps it to once every 10 minutes)
-  const sec = $('.setsec[data-sec="feedback"]');
-  let wasOn = false;
-  new MutationObserver(() => {
-    const on = sec.classList.contains('on');
-    if (on && !wasOn) { loadReports(true); loadDev(false); }
-    wasOn = on;
-  }).observe(sec, { attributes: true, attributeFilter: ['class'] });
+  // Feedback shows: ask about the reports (main keeps it to once every 10 minutes). Dev shows: ask GitHub (main keeps it
+  // to once every 2 minutes). Feedback or Dev in the sidebar while it already shows: back to the choices / the list (a
+  // capture listener runs before showSection)
+  const whenShown = (id, run) => {
+    const sec = $(`.setsec[data-sec="${id}"]`);
+    let wasOn = false;
+    new MutationObserver(() => {
+      const on = sec.classList.contains('on');
+      if (on && !wasOn) run();
+      wasOn = on;
+    }).observe(sec, { attributes: true, attributeFilter: ['class'] });
+  };
+  whenShown('feedback', () => loadReports(true));
+  whenShown('dev', () => loadDev(false));
   const nav = $('#setNav [data-sec="feedback"]');
   nav.addEventListener('click', () => { if (nav.classList.contains('on')) back(); }, true);
+  const devNav = $('#setNav [data-sec="dev"]');
+  devNav.addEventListener('click', () => { if (devNav.classList.contains('on')) closeDevView(); }, true);
+  $('#devBack').addEventListener('click', closeDevView);
+  // Settings opens: is dev mode on? (adding or removing dev-secret.json needs no restart)
+  new MutationObserver(() => { if (!$('#viewSettings').hidden) checkDev(); }).observe($('#viewSettings'), { attributes: true, attributeFilter: ['hidden'] });
   for (const id of ['#fbTitle', '#fbText', '#fbExpect', '#fbEmail']) $(id).addEventListener('input', () => { paintLeft(); say(''); saveSoon(); });
   $('#fbWithDetails').addEventListener('change', saveSoon);
   $('#fbAddPic').addEventListener('click', async () => addFiles(((await S.feedback.pick()) || []).map((x) => new Blob([x.bytes], { type: x.type }))));
   $('#fbSend').addEventListener('click', send);
   $('#fbDevRefresh').addEventListener('click', () => loadDev(true));
-  $('#fbDevBtn').addEventListener('click', () => { dev.view = !dev.view; paintParts(); top(); if (dev.view) loadDev(false); });
   $$('#fbDevShow button').forEach((b) => b.addEventListener('click', () => { dev.show = b.dataset.v; paintDev(); }));
   $('#viewSettings').addEventListener('scroll', () => { if (!$('#ctx').hidden) hideCtx(); }, { passive: true }); // a status menu stays by its chip
   // pictures pasted anywhere while Feedback shows, or dropped on its panel
@@ -610,5 +634,6 @@
     loadReports(false);
     rest(info.wait);
   })();
+  checkDev();
   paintKind();
 })();

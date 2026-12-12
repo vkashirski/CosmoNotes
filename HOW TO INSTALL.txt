@@ -1,6 +1,9 @@
 COSMONOTES - how to install and update
 ======================================
 
+   On a Mac or on Linux (since 1.5.0): see README.md. Everything below is
+   about Windows, except where your notes are saved.
+
 1. Get the installer
    - Download "CosmoNotes-Setup-X.Y.Z.exe" (X.Y.Z is the version number)
      from https://github.com/vkashirski/CosmoNotes/releases/latest
@@ -41,6 +44,8 @@ RELEASING AN UPDATE (for the developer)
 WHERE ARE MY NOTES SAVED?
    Only on this device, in:  %APPDATA%\CosmoNotes
    (paste that into the File Explorer address bar to open it)
+   On a Mac: ~/Library/Application Support/CosmoNotes
+   On Linux: ~/.config/CosmoNotes
    - notes        one small file per note, saved the moment you type
    - attachments  your photos, drawings and voice recordings
    - backups      a full copy of your notes from each of the last 30 days

@@ -10,8 +10,9 @@ echo   ==========================================
 echo.
 
 rem 1.4.0: sends the version in package.json to everyone who has CosmoNotes. It pushes main and a tag "v<version>";
-rem GitHub Actions (.github/workflows/release.yml) then runs the tests, builds the installer and publishes it, and the
-rem apps find it by themselves (Settings > About, the tray). Nothing is built or uploaded from this PC.
+rem GitHub Actions (.github/workflows/release.yml) then runs the tests, builds the Windows, Mac and Linux files and
+rem publishes them (1.5.0), and the apps find it by themselves (Settings > About, the tray). Nothing is built or uploaded
+rem from this PC.
 
 where git >nul 2>nul
 if errorlevel 1 goto :nogit
@@ -52,7 +53,7 @@ echo   ==========================================
 echo      Sent! GitHub is building %VER% now.
 echo   ==========================================
 echo.
-echo   It takes about 10 minutes. The page that opens shows how it goes.
+echo   It takes about 20 minutes. The page that opens shows how it goes.
 echo   - A green tick: done. The apps find the update by themselves
 echo     (or press Check for updates in Settings ^> About).
 echo   - A red cross: a test or the build failed, and nothing was released.

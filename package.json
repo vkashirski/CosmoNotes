@@ -1,15 +1,18 @@
 {
   "name": "cosmonotes",
   "productName": "CosmoNotes",
-  "version": "1.4.88",
+  "version": "1.5.1",
   "description": "Cute sticky notes that stay on your computer.",
   "author": "Vasil",
   "license": "MIT",
+  "homepage": "https://github.com/vkashirski/CosmoNotes",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis --x64",
+    "dist:mac": "electron-builder --mac dmg zip --universal",
+    "dist:linux": "electron-builder --linux AppImage deb --x64",
     "test": "node tests/run.js"
   },
   "dependencies": {
@@ -62,6 +65,59 @@
       "uninstallerIcon": "build/icon.ico",
       "artifactName": "CosmoNotes-Setup-${version}.${ext}",
       "include": "build/installer.nsh"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "artifactName": "CosmoNotes-${version}-mac.${ext}",
+      "icon": "build/icon.png",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "CosmoNotes records voice notes and turns speech into text on this Mac."
+      }
+    },
+    "dmg": {
+      "artifactName": "CosmoNotes-${version}-mac.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "executableName": "cosmonotes",
+      "executableArgs": [
+        "--ozone-platform=x11"
+      ],
+      "synopsis": "Sticky notes that stay on your computer",
+      "maintainer": "vkashirski <vkashirski@users.noreply.github.com>",
+      "artifactName": "CosmoNotes-${version}-linux.${ext}"
     },
     "publish": [
       {

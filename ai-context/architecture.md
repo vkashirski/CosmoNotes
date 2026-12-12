@@ -215,14 +215,24 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
 - **`main/updater.js`** (the feed, the download, starting the installer) and **`main/ipc-update.js`** (IPC, when to
   check, Install, `showUpdate`). The tray (`updateLine`) and the list (`paintUpdate`) only show `updater.status()`:
   `state` = idle | checking | none | checkfailed | available | downloading | installing | failed (`failure`: 'download'
-  or 'start'), `latest`, `pct`, `size` (the installer's bytes, for "Downloading… 40% of 95 MB"), `page` (the release's page).
+  or 'start'), `latest`, `pct`, `size` (the installer's bytes, for "Downloading… 40% of 95 MB"), `page` (the release's page),
+  `checkedAt` (the last check that got an answer) and `fail` (1.4.93: `{ reason, status, detail, at }` of the last
+  failed check, until one gets an answer; `whyFailed` sorts the error into offline | timeout | blocked | server | bad |
+  other; About shows it).
 - **The feed**: `https://github.com/vkashirski/CosmoNotes/releases/latest/download/latest.yml` (electron-builder's,
   published by `.github/workflows/release.yml`; drafts and pre-releases are never "latest"). `parseLatest` reads it
   without a YAML library and refuses anything but `CosmoNotes-Setup-<version>.exe` with a size and a sha512. The
   installer comes from `…/releases/download/v<version>/<file>`. A test points both at a local server (`setPlace`).
 - **When**: the installed app only (`app.isPackaged`) and while `settings.updateCheck` is on: 30 s after start, then an
-  hourly tick that checks once a day. These checks are quiet: a failure keeps what was shown. The button's check says
-  "Couldn't check". `npm start` can check, but Install says it is for the installed app.
+  hourly tick that checks when `due`: a day after `checkedAt`. A failed check is not a done one (1.4.93: it used to
+  count, so a PC offline at start waited a day): it tries again in 10 minutes (`RETRY`), and waking from sleep runs the
+  tick a minute later. These checks are quiet: a failure shows only in About ("Couldn't check" and why), and a newer
+  version already known (`available`, `failed`) stays as it was. `npm start` can check, but Install says it is for the
+  installed app.
+- **Showing a newer version** (list/settings-menus.js `paintUpdate`): one class, `body.hasupd`, and CSS puts the dot on
+  every Settings button (tab bar, sidebar, rail), About's heading and About in Settings' list. Never a class on one
+  button: the sidebar is drawn again by `paintSide`. `available` also shows `#updPop` at the bottom right of the cards
+  (`paintUpdPop`; Later hides it for that version until the next start).
 - **Install** (asked first in the list): refused while a recording or voice to text runs (`busy`: `isRecording`,
   `sttBusy`). Download to `%TEMP%\CosmoNotes-update\<file>.part`, size + sha512, rename; a file already there that
   matches is used again. Then `quitWhenFree` (waits for a recording that started meanwhile) → `S.quitting`, `app.quit()`:
@@ -250,6 +260,22 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   (`build/release-notes.js`). How to write them: CLAUDE.md → "What's new".
 - **Network**: like the model download, only main goes online, only to github.com (and the download host it redirects
   to). Nothing about notes or the PC is sent: two plain GETs.
+- **A Mac and Linux (1.5.0)**: `status().how` says the way. `'swap'` (a Mac's .app, a Linux AppImage, when CosmoNotes
+  can write its place: `swapTarget`): Install, from its own feed (`feed()`: latest-mac.yml naming
+  `CosmoNotes-<v>-mac.zip`, latest-linux.yml naming `CosmoNotes-<v>-linux.AppImage`; build/update-feed.js writes them in
+  the workflow) with the same size + sha512 check. A Mac's zip is unpacked right after the download (`unpackMac`: `ditto
+  -x -k` into `.CosmoNotes-update` beside the app, the same disk; no .app inside = a failed download, nothing closes).
+  On quit, after the flush, `finish` calls `swapNow`: a Mac renames the old app to `.CosmoNotes-old.app` and the new one
+  into its place; the AppImage is copied to `<file>.update`, chmod 755, renamed over the old file (the running one keeps
+  its open copy). Then `app.relaunch({ execPath })` (the new program; it starts once this one has left, so the single
+  instance lock is free) and `app.exit(0)`. A step that fails puts the old app back and relaunches it with
+  `--update-failed=<v>` ("Couldn't start the update"). `cleanup` at the next start removes `.CosmoNotes-old.app` and
+  `.CosmoNotes-update`. No installer window: Install's texts say so (list/settings-menus.js). A download from the app
+  gets no quarantine flag, so Gatekeeper doesn't ask again. `'page'` (a .deb in /opt: it needs root; an app run from the
+  .dmg's disk `/Volumes/…` or moved aside by App Translocation; a folder that isn't the person's): the check reads
+  latest.yml for the version, About and the pop-up show Download (`getUpdate`: `update:open-file` →
+  `shell.openExternal(file)` = this system's file, `fileName`: `-mac.dmg`, `-linux.AppImage`, `-linux.deb`, and a
+  toast); `download()` and `update:install` do nothing (`error: 'page'`).
 
 ## Reminders
 
@@ -390,6 +416,50 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
 - **Locks:** `pinApps` is in `WHILE_HIDDEN` (a kind of pin): a hidden locked note's window may change it and ask `pin:apps`
   (only window titles). `list:get` sends `appPinned` for every note but the names (`pinApps`) not for one `hiddenInList`.
 
+## Mac and Linux
+
+1.5.0 (the owner's wish): the app installs and runs on a Mac and on Linux. Windows is the home system: every feature is
+built and confirmed there. `main/os.js` says which system runs (`isWin`, `isMac`, `isLinux`); read it at the point of use
+(the tests play the other systems with `setOs`). In the windows: preload.js `os` (a value), list/base.js puts it on
+`html[data-os]` and in `K.OS`; `.winonly` hides an element off Windows.
+- **Electron calls that exist only on some systems stop the app if called elsewhere** ("is not a function"). Guard each:
+  `app.setAppUserModelId`, `app.setUserTasks` (Windows), `app.setLoginItemSettings` / `getLoginItemSettings` (Windows,
+  Mac), `win.setTitleBarOverlay` (Windows, Linux), `hookWindowMessage`, `setThumbarButtons`, `setAppDetails`
+  (Windows), `setVisibleOnAllWorkspaces` (Mac, Linux). Check Electron's docs for the platform tag of any new call.
+  platforms.test.js deletes what a system lacks from the fake Electron, so a missing guard fails there.
+- **What only Windows has:** app pins (app-pin.js: `appPinned` and `openApps` are off elsewhere, since reading other
+  apps' windows asks for Screen Recording on a Mac and a screen share on Linux; saved `pinApps` stay); the taskbar's New
+  note / New reminder (`setJumpList`). Updates install themselves on a Mac and from an AppImage too ('swap'), not from a
+  .deb (Updates). About leaves out about.js
+  `WINDOWS_ONLY`; a new Windows-only feature line goes there too.
+- **The start switch** (`settings.startWithWindows`, its old name): Windows' login item with `--startup`; a Mac's login
+  item (no arguments: `openedAtLogin` asks `wasOpenedAtLogin`); Linux has no login-item call, so tray.js
+  `linuxAutostart` writes `<appData>/autostart/cosmonotes.desktop` (`~/.config/autostart`) with the AppImage's own path
+  when it runs as one (`APPIMAGE`; its inside moves every run), and removes it when off. Named Start with Windows / Open
+  at login / Start at login (tray `startupLabel`, Settings `#sStartupName`).
+- **A Mac:** `setAppMenu` gives it the app and Edit menus. Without the Edit menu Cmd+C, Cmd+V, Cmd+X and Cmd+A do nothing
+  in text (a Mac sends them to the menu); Cmd+Z still reaches the pages first, so their own Undo works. The Dock icon's
+  click (`activate`, with no window showing) opens the list. The list window keeps a Mac title bar (no
+  `titleBarStyle: 'hidden'` / `titleBarOverlay`: the buttons would sit over the logo on the left), and its strip keeps no
+  room on the right (`html[data-os="darwin"] .titlebar`). The tray's 32 px picture is used at double size (16 points).
+  Cmd works in the pages' shortcuts already (`ctrlKey || metaKey`); the tooltips still say Ctrl. The microphone's reason
+  is in Info.plist (package.json `mac.extendInfo`): without it a Mac stops the app when a recording starts.
+- **Pinned on top (1.5.1):** a Mac keeps a window on the desktop (Space) it opened on, and a full-screen app is a Space of
+  its own: whatever goes on top (note-state.js `setOnTop`, the drawing layer, a ringing reminder) also goes on every Space
+  and over full-screen apps (os.js `onEverySpace`, `skipTransformProcessType` so the Dock icon doesn't blink), and back
+  when it comes down. Linux: a Wayland desktop ignores a window's own "stay on top", so CosmoNotes runs through XWayland
+  (`--ozone-platform=x11`). Electron chooses before main.js runs, so it comes from the command line: the .deb's menu
+  entry (`linux.executableArgs`), the autostart file, else main.js starts again with it before anything opens
+  (`needsX11`; needs DISPLAY). Keep it on any new way of starting CosmoNotes on Linux.
+- **Linux:** the tray needs a desktop that shows tray icons (GNOME: the AppIndicator extension), and a click on it may do
+  nothing there (only its menu): All notes is in the menu.
+- **Notes** live in `app.getPath('userData')`: `%APPDATA%\CosmoNotes`, `~/Library/Application Support/CosmoNotes`,
+  `~/.config/CosmoNotes`. The data is the same on every system: a folder copied from one works on another.
+- **Not confirmed yet** (no Mac or Linux PC here; the release workflow only starts each app once): a pinned note over a
+  Mac's full-screen apps (macOS may allow that only for apps with no Dock icon: then the next step is `app.dock.hide()`),
+  XWayland's look on a HiDPI screen with fractional scaling, see-through windows on Linux without a compositor, the spellchecker (a Mac uses its
+  own and ignores the language list), voice to text's speed, the panic shortcut on Wayland.
+
 ## Spellcheck
 
 - `app.commandLine.appendSwitch('disable-features','WinUseBrowserSpellChecker')` forces Chromium's Hunspell
@@ -397,8 +467,8 @@ Settings), `main/stt-models.js` (the list), `main/stt-download.js` (the download
   on, Electron downloads the dictionary once from Google's CDN. That, the voice-to-text model's download (only
   when you press Download) and the update check (GitHub; Settings → About can turn the daily one off) and Settings →
   Feedback (its Submit, and its "Your reports" status while it shows, at most every 10 minutes; only to `RELAY`) are
-  the only network uses. Dev mode adds one, on the owner's PC only: "All reports" reads `api.github.com` (Feedback →
-  "Dev mode" below).
+  the only network uses. Dev mode adds one, on the owner's PC only: "All reports" (Settings → Dev) reads `api.github.com`
+  (Feedback → "Dev mode" below).
 
 ## Feedback
 
@@ -447,8 +517,10 @@ Setup and the relay's settings: `feedback-worker/README.md`.
   pre-1.4.48 words (kept on disk, or from an older relay) through `OLD` / `stateOf`. The list
   never gets a ticket (`reportsView`). A click opens one as it was sent (`feedback:report`: its words and small pictures, kept by
   `remember` / `thumbOf`).
-- **Dev mode, "All reports"** (`main/feedback-dev.js`, `feedback:dev-list` / `feedback:dev-issue`; in the list, the "Dev"
-  button right of the Feedback title switches to All reports alone and back, shown only while dev mode is on): on only while a
+- **Dev mode, "All reports"** (`main/feedback-dev.js`, `feedback:dev-list` / `feedback:dev-issue`; in the list, Settings →
+  Dev, 1.4.89: its button at the very bottom of the settings sidebar, right above the version line, and its section show
+  only while dev mode is on: `feedback:dev-on` is asked at start and each time Settings opens, and only reads the file;
+  a hidden section can't be shown, reached with Up / Down or found by the search): on only while a
   `dev-secret.json` with a GitHub token is found: `{ "githubToken": "…", "repo": "owner/name" }` (repo optional, default
   `vkashirski/CosmoNotesFeedback`), in the data folder (the installed app and `npm start` both use it), or in the app's
   folder when not packaged. It is in `.gitignore` and not in `build.files`: it never ships, never reaches GitHub. Read
@@ -459,8 +531,9 @@ Setup and the relay's settings: `feedback-worker/README.md`.
   from the repo's contents (only links into the same repo; once per run). Status = the relay's `statusOf`, copied
   (`feedback.test.js` checks they agree): change one, change both. Tests point it at their own files
   (`setSecretFiles`; `tests/helpers/app.js` gives it none, so the owner's real file is never read in a test) and server
-  (`setApi`). The list shows it under "Your reports" (Open / All, Refresh); a click opens the same `#fbView`, with
-  `#fbViewParts`, `#fbViewFoot` and "Open in GitHub".
+  (`setApi`). Settings → Dev shows it (Open / All, Refresh); a click opens the same `#fbView` as Your reports (moved
+  into Dev's panel while it shows one of these; `#devBack` returns), with `#fbViewParts`, `#fbViewFoot` and "Open in
+  GitHub".
 - **Dev mode sets statuses** (1.4.61, `setStatus`, `feedback:dev-status(n, state, of)`): the one thing it writes. The
   status chip in All reports and in an open dev report is a button; its menu sends one of `CATEGORY_OF`'s states. Main
   turns it into GitHub's status name (`statusNames`: `GET planning-statuses` once per run, by category, In review vs In

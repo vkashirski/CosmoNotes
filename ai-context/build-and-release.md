@@ -2,18 +2,32 @@
 
 Open this when changing `build.bat`, `release.bat`, `.github/workflows/release.yml` or the `build` section of `package.json`,
 the Electron or Node version, when a build error appears, or when files are saved into the owner's folder. The per-update
-checklist is in `CLAUDE.md`.
+checklist is in `CLAUDE.md`. What the app does differently on a Mac and on Linux: `architecture.md` → "Mac and Linux".
 
 ## Releasing (1.4.0)
 
 - **The owner releases with `release.bat`**: it checks git is there, the branch is main, nothing is uncommitted and the tag
   `v<version>` doesn't exist (here or on GitHub); asks; pushes main, then the tag; opens the Actions page.
 - **`.github/workflows/release.yml`** runs on that tag: job `test` (Linux: the tag must be `v` + package.json's version;
-  `npm test -- -v` with Playwright installed globally and `NODE_PATH`, so the browser tests run too), then job `build`
-  (Windows: `npm ci`, `electron-builder --win nsis --x64 --publish never`, the Smart App Control check (CosmoNotes.exe
-  = node_modules' electron.exe, by hash), then `gh release create v<version>` with the installer, its `.blockmap` and
-  `latest.yml`, notes = that version's CHANGELOG.md entry (`build/release-notes.js` → `build/release-notes.md`,
-  git-ignored)). A failed step publishes nothing; the tag stays, so the next try needs a new version.
+  `npm test -- -v` with Playwright installed globally and `NODE_PATH`, so the browser tests run too), then (1.5.0) one
+  job per system, side by side, each on its own system with `npm ci` and `--publish never`:
+  - `windows`: `electron-builder --win nsis --x64`, the Smart App Control check (CosmoNotes.exe = node_modules'
+    electron.exe, by hash), CosmoNotes.exe started for 25 s;
+  - `mac`: `electron-builder --mac dmg zip --universal`, `codesign --verify` (ad hoc), both CPUs (`lipo`), the
+    microphone text in Info.plist, the app started for 25 s, the zip unpacked with `ditto` as an update unpacks it
+    (CosmoNotes.app at its top, still signed), `node build/update-feed.js mac` → latest-mac.yml;
+  - `linux`: `electron-builder --linux AppImage deb --x64`, `node build/update-feed.js linux` → latest-linux.yml, the
+    .deb installed with apt and started under `xvfb-run` for 25 s.
+  Then `publish` (only for a tag, only after all three): `gh release create v<version>` with the installer, its
+  `.blockmap`, `latest.yml`, the .dmg, the Mac's .zip and `latest-mac.yml`, the .deb, the .AppImage and
+  `latest-linux.yml` (the feeds a Mac and an AppImage update themselves from), and a copy of each download with a fixed name
+  (`CosmoNotes-Setup.exe`, `CosmoNotes-mac.dmg`, `CosmoNotes-linux.deb`, `CosmoNotes-linux.AppImage`: README.md links
+  `…/releases/latest/download/<name>`, which always gets the newest). Notes = that version's What's new lines and a
+  download line (`build/release-notes.js` → `build/release-notes.md`, git-ignored). A failed step publishes nothing;
+  the tag stays, so the next try needs a new version.
+- **"Run workflow"** on GitHub's Actions page (`workflow_dispatch`) runs the tests and the three builds with their
+  checks for the code on main, and publishes nothing: a try before `release.bat`. Its files are under the run's
+  Artifacts for a week (to try the .dmg or the .deb by hand).
 - **The installer's name is `CosmoNotes-Setup-<version>.exe`** (`nsis.artifactName`, 1.4.0). No spaces: GitHub turns
   spaces in uploaded file names into dots, and `latest.yml` (which the app reads) must name the file as uploaded.
   `main/updater.js` refuses any other name.
@@ -26,6 +40,27 @@ checklist is in `CLAUDE.md`.
 - **Smart App Control and a downloaded installer**: so far SAC has allowed the installers built on the owner's PC. One
   built by GitHub is a different (unsigned) file; if SAC refuses it, the app says "Couldn't start the update" and opens
   again, and the release page offers the file. Known only after the first real update (1.4.0 → 1.4.1).
+
+## Mac and Linux packages (1.5.0)
+
+- **A Mac:** one .dmg for Apple silicon and Intel (`arch: universal`; Electron 39 needs macOS 12+). No Apple Developer
+  certificate, so it is signed ad hoc (`mac.identity: "-"`; an Apple silicon Mac refuses an app with no signature at
+  all) and not notarized: the first open needs System Settings → Privacy & Security → Open Anyway (README.md).
+  `hardenedRuntime: false`: with an ad hoc signature the hardened runtime's library check stops Electron's framework
+  from loading. `extendInfo.NSMicrophoneUsageDescription`: a Mac stops an app that uses the microphone without a reason.
+  electron-builder 27 moves these keys under `mac.sign` (`migrate-schema`): change them when electron-builder is.
+  A Developer ID certificate (Apple's yearly fee) would remove the Open Anyway step: CSC_LINK / CSC_KEY_PASSWORD
+  secrets, `identity` removed, `hardenedRuntime: true`, notarization. Updates don't need it: the app swaps itself
+  (architecture.md → "Updates").
+- **Linux:** a .deb (Ubuntu, Debian: a menu entry, `/opt/CosmoNotes/cosmonotes`, `cosmonotes` on the PATH; its
+  maintainer line is required: `linux.maintainer`) and an AppImage for the rest. x64 only. Ubuntu 24.04+ restricts the
+  sandbox an AppImage needs (README.md says to take the .deb there).
+- **File names** (`mac.artifactName`, `dmg.artifactName`, `linux.artifactName`): `CosmoNotes-<version>-mac.dmg`,
+  `-mac.zip` (updates only), `-linux.deb`, `-linux.AppImage`. The feeds `latest-mac.yml` / `latest-linux.yml` are written
+  by build/update-feed.js (not taken from electron-builder, which may write its own with another form). main/updater.js `fileName`, the workflow, `build/release-notes.js` and README.md use the same
+  names (release.test.js checks all of them). The Windows rules below (Smart App Control) are about Windows only.
+- **Building by hand:** each system's files are built on that system (`npm run dist:mac`, `npm run dist:linux`).
+  `build.bat` stays the owner's Windows button.
 
 ## Packaging identity
 

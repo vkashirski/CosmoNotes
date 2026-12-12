@@ -242,7 +242,8 @@
   // sidebar go to the section above or below it.
   let secNow = 'general';
   function showSection(id) {
-    if (!$(`#setNav [data-sec="${id}"]`)) return;
+    const b = $(`#setNav [data-sec="${id}"]`);
+    if (!b || b.hidden) return; // a hidden section (Dev without dev mode) can't be shown
     if ($('#sq').value) clearSettingsSearch();
     secNow = id;
     $$('#setNav [data-sec]').forEach((b) => {
@@ -257,7 +258,7 @@
   $('#setNav').addEventListener('keydown', (e) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    const all = $$('#setNav [data-sec]');
+    const all = $$('#setNav [data-sec]').filter((b) => !b.hidden);
     const at = all.findIndex((b) => b.dataset.sec === secNow);
     const next = all[Math.max(0, Math.min(all.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))];
     showSection(next.dataset.sec);
@@ -285,7 +286,7 @@
     let found = 0;
     panels.forEach((p) => {
       const text = plain(shownText(p) + ' ' + (p.dataset.find || ''));
-      const hit = words.every((re) => re.test(text));
+      const hit = !p.closest('.setsec').hidden && words.every((re) => re.test(text)); // a hidden section is never found
       p.classList.toggle('unfound', !hit);
       if (hit) found++;
     });

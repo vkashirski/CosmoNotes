@@ -4,6 +4,7 @@
 // The big features as a list, then two folds (GitHub's <details>, closed): "Other updates" ("Small updates" when there
 // is no big feature), and "Bug fixes" numbered
 // ("Fixed a bug" and the one line for one).
+// 1.5.0: then one line with each system's file of this version (the names .github/workflows/release.yml uploads).
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -22,5 +23,9 @@ if (!out.length && !other.length && !fixes.length) out.push('- Small changes beh
 if (other.length) out.push(...fold(entry.items.length ? 'Other updates' : 'Small updates', other.map((it) => `- ${it}`)));
 if (fixes.length === 1) out.push(...fold('Fixed a bug', [fixes[0]]));
 else if (fixes.length) out.push(...fold('Bug fixes', fixes.map((f, i) => `${i + 1}. ${f}`)));
+const dl = (f) => `https://github.com/vkashirski/CosmoNotes/releases/download/v${v}/${f}`;
+out.push('', `**Download:** [Windows](${dl(`CosmoNotes-Setup-${v}.exe`)}) · [Mac](${dl(`CosmoNotes-${v}-mac.dmg`)}) · ` +
+  `[Linux .deb](${dl(`CosmoNotes-${v}-linux.deb`)}) (Ubuntu, Debian) · [Linux .AppImage](${dl(`CosmoNotes-${v}-linux.AppImage`)}). ` +
+  'How to install: [README](https://github.com/vkashirski/CosmoNotes#install).');
 fs.writeFileSync(path.join(ROOT, 'build', 'release-notes.md'), `${out.join('\n').trim()}\n`);
 console.log(`Release notes for ${v}: ${entry.items.length} features, ${other.length} other, ${fixes.length} fixes`);

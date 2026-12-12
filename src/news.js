@@ -17,6 +17,78 @@
 (() => {
   const NEWS = [
     {
+      v: '1.5.1',
+      items: [],
+    },
+    {
+      v: '1.5.0',
+      items: [
+        'CosmoNotes runs on Mac and Linux. The download page has a file for each.',
+      ],
+    },
+    {
+      v: '1.4.96',
+      items: [],
+      other: [
+        'In the sidebar, click the arrow by a group or Favourites to open or close it without going there.',
+      ],
+    },
+    {
+      v: '1.4.95',
+      items: [],
+    },
+    {
+      v: '1.4.94',
+      items: [],
+      other: [
+        'In the sidebar, click Favourites to show your favourites under it. Click it again to close them.',
+      ],
+    },
+    {
+      v: '1.4.93',
+      items: [],
+      other: [
+        'A new version shows a small pop-up in your notes, with Install and Later.',
+        'When CosmoNotes can’t check for a new version, Settings → About says why.',
+      ],
+      fixes: [
+        'The dot for a new version shows on Settings in the sidebar.',
+        'CosmoNotes looks for a new version again soon when the first try fails.',
+      ],
+    },
+    {
+      v: '1.4.92',
+      items: [],
+      fixes: [
+        'The Tags box has room around its edges and fits its tags.',
+        'Reports sent from a Windows 11 PC say Windows 11 instead of Windows 10.',
+      ],
+    },
+    {
+      v: '1.4.91',
+      items: [],
+      other: [
+        'A closed note card has no Open button. Click the card to open it.',
+        'On a locked note, the lock button moves to the far right.',
+      ],
+    },
+    {
+      v: '1.4.90',
+      items: [],
+      other: [
+        'Tips no longer stay under your notes. Click the small Tip button at the bottom to read one or turn it off.',
+        'In the sidebar, the arrow by Favourites shows your favourites right under it.',
+        'In the sidebar, New reminder is as big as New note.',
+      ],
+      fixes: [
+        'Opening a group in the sidebar no longer makes the rows shift when it starts to scroll.',
+      ],
+    },
+    {
+      v: '1.4.89',
+      items: [],
+    },
+    {
       v: '1.4.88',
       items: [],
       fixes: [

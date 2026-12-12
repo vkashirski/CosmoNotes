@@ -264,7 +264,7 @@ const local = (y, m, d, h, mi = 0) => new Date(y, m - 1, d, h, mi).getTime();
   assert.ok(back.reminders[0].firing, 'restored: it rings at once');
   assert.ok(app.winOf(id2), 'and its note pops up');
   await H['remind:act'](evOf(app.winOf(id2)), 'bin02', 'done');
-  assert.ok(typeof E.powerMonitor.listenerCount === 'function' && E.powerMonitor.listenerCount('resume') === 1, 'it listens for the PC waking up');
+  assert.ok(typeof E.powerMonitor.listenerCount === 'function' && E.powerMonitor.listenerCount('resume') >= 1, 'it listens for the PC waking up (updates do too, 1.4.93)');
   assert.ok(fs.existsSync(path.join(app.DATA, 'notes', `${id2}.json`)));
 
   // ---- 1.4.55: reminders of their own (no note): saved from the list's panel, they go off in a small pop-up of their own

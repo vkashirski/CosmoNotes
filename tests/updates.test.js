@@ -73,6 +73,17 @@ const server = http.createServer((req, res) => {
   assert.throws(() => U.parseLatest('<html>Not Found</html>'), /version/);
   assert.ok(U.newer('1.4.0', '1.3.38') && U.newer('1.10.0', '1.9.9') && U.newer('2.0.0', '1.99.99'));
   assert.ok(!U.newer('1.3.38', '1.4.0') && !U.newer('1.4.0', '1.4.0'));
+  // 1.4.93: why a check failed (Settings → About says it), from what Electron's or Node's fetch throws
+  const why = (e) => U.whyFailed(e).reason;
+  assert.equal(why(Object.assign(new Error('latest.yml: 404'), { status: 404 })), 'server');
+  assert.equal(why(new Error('net::ERR_INTERNET_DISCONNECTED')), 'offline');
+  assert.equal(why(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } })), 'offline', 'Node: the code is in the cause');
+  assert.equal(why(new Error('net::ERR_PROXY_CONNECTION_FAILED')), 'blocked', 'a proxy');
+  assert.equal(why(new Error('net::ERR_CERT_AUTHORITY_INVALID')), 'blocked', 'a firewall that looks into HTTPS');
+  assert.equal(why(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' })), 'timeout');
+  assert.equal(why(new Error('latest.yml: no version')), 'bad');
+  assert.equal(why(new Error('something new')), 'other');
+  assert.equal(U.whyFailed(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } })).detail, 'ENOTFOUND fetch failed', 'what the network said');
 
   // ---- the installed app checks by itself at start (a little after the notes open), once
   app.E.app.isPackaged = true;
@@ -116,6 +127,29 @@ const server = http.createServer((req, res) => {
   assert.ok(trayLabels().includes(`Update to ${NEXT}…`), 'the tray says so');
   await app.tick(30);
   assert.equal(hits.length, 2, 'once, not again and again');
+  assert.equal(st.how, 'install', 'Windows: Install (the installer, on quit)');
+
+  // ---- 1.5.0: a Mac and Linux check the same latest.yml, and get Download: the browser opens their own file. Nothing is
+  // downloaded or started by the app.
+  app.setOs('darwin');
+  st = await H['update:status']();
+  assert.deepEqual([st.state, st.how, st.file], ['available', 'page', `${BASE}/download/v${NEXT}/CosmoNotes-${NEXT}-mac.dmg`], 'a Mac: Download, its .dmg');
+  const hits0 = hits.length;
+  st = await H['update:install']();
+  assert.equal(st.error, 'page', 'Install is not for a Mac');
+  assert.equal(st.state, 'available', 'nothing changed');
+  await app.tick(20);
+  assert.equal(hits.length, hits0, 'nothing was downloaded');
+  await H['update:open-file']();
+  assert.equal(E.__opened, `${BASE}/download/v${NEXT}/CosmoNotes-${NEXT}-mac.dmg`, 'Download: the browser gets the file');
+  app.setOs('linux');
+  assert.equal((await H['update:status']()).file, `${BASE}/download/v${NEXT}/CosmoNotes-${NEXT}-linux.deb`, 'Linux: the .deb (installed from it)');
+  process.env.APPIMAGE = '/home/ann/Apps/CosmoNotes.AppImage';
+  assert.equal((await H['update:status']()).file, `${BASE}/download/v${NEXT}/CosmoNotes-${NEXT}-linux.AppImage`, '... or the .AppImage, when it runs as one');
+  delete process.env.APPIMAGE;
+  assert.deepEqual(app.E.__tray.menu.t.filter((m) => m.label === `Update to ${NEXT}…`).length, 1, 'the tray says so there too');
+  app.setOs('win32');
+  assert.equal((await H['update:status']()).how, 'install', 'back on Windows');
 
   // ---- the tray's line opens the list at Settings → About
   const item = E.__tray.menu.t.find((m) => m.label === `Update to ${NEXT}…`);
@@ -135,6 +169,17 @@ const server = http.createServer((req, res) => {
   st = await H['update:check']();
   assert.deepEqual([st.state, st.latest], ['none', null], 'the same version: you have the newest');
   assert.ok(!trayLabels().some((l) => /Update/.test(l)), 'the tray line goes');
+  // ---- 1.4.93: the timing counts only a check that got an answer; a quiet failure shows in About, with why
+  assert.ok(st.checkedAt > 0 && st.fail === null, 'an answer: checked, nothing failed');
+  assert.ok(!IU.due(st), 'just checked: not due');
+  assert.ok(IU.due(st, st.checkedAt + 24 * 3600e3), 'a day later: due');
+  assert.ok(IU.due({ checkedAt: 0, fail: { reason: 'offline' } }), 'never got an answer (offline at start): due, not a day later');
+  const okAt = st.checkedAt;
+  latest = 500;
+  st = await U.check({ quiet: true });
+  assert.deepEqual([st.state, st.fail.reason, st.fail.status], ['checkfailed', 'server', 500], 'quiet, nothing newer known: About says it failed, and why');
+  assert.equal(st.checkedAt, okAt, 'a failure is not a check: still due as before');
+  assert.ok(!trayLabels().some((l) => /Update/.test(l)), 'nothing in the tray for it');
   latest = yml();
   assert.equal((await H['update:check']()).state, 'available');
   assert.ok((lw.webContents.sentArgs || []).some((x) => x[0] === 'update:changed' && x[1].state === 'available'), 'the list hears every change');

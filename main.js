@@ -1,5 +1,5 @@
 'use strict';
-const { app, screen, Menu, protocol, net, session } = require('electron');
+const { app, screen, protocol, net, session } = require('electron');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { Store } = require('./store');
@@ -8,7 +8,7 @@ const { migrateOldData } = require('./main/migrate');
 const { spellLanguages } = require('./main/settings');
 const { bringToFront, createNote, enforcePinned, openNoteWindow, refitAll } = require('./main/note-window');
 const { newReminder, showList } = require('./main/list-window');
-const { NEW_NOTE, NEW_REMINDER, buildTray, comeBack, setJumpList, syncLoginItem } = require('./main/tray');
+const { NEW_NOTE, NEW_REMINDER, buildTray, comeBack, openedAtLogin, setAppMenu, setJumpList, syncLoginItem } = require('./main/tray');
 const { reopenPanicked, stopShortcut, syncShortcut } = require('./main/panic');
 const { startEveningClock } = require('./main/evening');
 const { registerIpc } = require('./main/ipc');
@@ -19,6 +19,7 @@ const REMIND = require('./src/reminders');
 const { S } = require('./main/state');
 const { attachmentBytes, clearOpenCopies, install: installCrypt, mimeOf } = require('./main/crypt');
 const recordings = require('./main/recordings');
+const OS = require('./main/os');
 
 protocol.registerSchemesAsPrivileged([
   { scheme: 'stickyfile', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
@@ -26,14 +27,15 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'cosmomodel', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
 // Kept from the "Sticky Pins" days so Windows treats CosmoNotes as the same app
-// (the installer replaces the old one and "Start with Windows" keeps working).
-app.setAppUserModelId('com.stickypins.app');
+// (the installer replaces the old one and "Start with Windows" keeps working). 1.5.0: Windows only: Electron has no
+// such call on a Mac or Linux, and calling it there stops the app at start (main/os.js).
+if (OS.isWin()) app.setAppUserModelId('com.stickypins.app');
 // Use the built-in spell checker so Cyrillic words can be left alone.
 app.commandLine.appendSwitch('disable-features', 'WinUseBrowserSpellChecker');
 
 // ------------------------------------------------------------------ app lifecycle
 function start() {
-  Menu.setApplicationMenu(null);
+  setAppMenu(); // none on Windows and Linux; 1.5.0: a Mac's menu bar has the app and Edit menus (main/tray.js)
   migrateOldData();
   S.store = new Store(app.getPath('userData'));
   installCrypt(); // 1.1.30: locked notes are encrypted on disk (main/crypt.js)
@@ -76,7 +78,7 @@ function start() {
   startEveningClock(); // 1.3.27: evening colours (main/evening.js)
   startUpdates(); // 1.4.0: the update check (main/ipc-update.js)
 
-  const atLogin = process.argv.includes('--startup');
+  const atLogin = openedAtLogin(); // --startup (Windows, Linux) or a Mac's login item (main/tray.js)
   const newNote = process.argv.includes(NEW_NOTE); // 1.4.54: started by the taskbar's New note
   const newRem = process.argv.includes(NEW_REMINDER); // 1.4.67: ... or its New reminder
   // 1.4.1: not a note one of its reminders hides until it goes off (main/reminders.js)
@@ -96,7 +98,12 @@ function start() {
   screen.on('display-metrics-changed', () => setTimeout(refitAll, 800));
 }
 
-if (!app.requestSingleInstanceLock()) {
+// 1.5.1: Linux on Wayland: start again through XWayland, where pinned notes can stay on top (main/os.js needsX11). An
+// AppImage starts its own file again (its inside is gone once this one leaves).
+if (OS.needsX11()) {
+  app.relaunch({ execPath: process.env.APPIMAGE || process.execPath, args: [...process.argv.slice(1), OS.X11] });
+  app.exit(0);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', (e, argv = []) => {
@@ -109,6 +116,9 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(start);
   // Keep running in the tray when every window is closed.
   app.on('window-all-closed', () => {});
+  // 1.5.0: a click on the Mac's Dock icon with no window showing: the list (a Mac sends this at start too, when the notes
+  // may already be open: hasVisible)
+  app.on('activate', (e, hasVisible) => { if (S.store && !hasVisible) comeBack(); });
   app.on('before-quit', () => {
     S.quitting = true;
     if (S.listWin && !S.listWin.isDestroyed()) {

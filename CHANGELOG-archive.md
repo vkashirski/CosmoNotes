@@ -6,6 +6,190 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.4.96 – 12 December 2026
+
+The owner's wish: the sidebar's arrows work again as buttons of their own, for groups and Favourites, so a tree can be
+opened or closed without going to that place.
+
+- **list/events.js `chevOf`:** a row given `fold` (a group with groups inside, Favourites with favourites) draws its
+  `.schev` as a `role="button"` span (`.schev.fold`, Enter / Space too, its own `aria-expanded`); its click stops there
+  and calls `fold`: `foldGroup` (adds or removes the group in `settings.sideOpen`) or Favourites' `setFavsOpen`. The view
+  never changes. A click on the rest of the row is as before (1.4.81 groups, 1.4.95 Favourites). An arrow on the group
+  shown stays closed: `openWayTo` only opens the way once per group shown (`sideSeen`).
+- **CSS (list-base.css `.schev.fold`):** 18 px wide with margins that keep the same room, so nothing moves; hover and focus
+  like the other small buttons.
+- **Tests:** list-ui-tabs (Favourites' arrow and a group's arrow open and close without changing the view, also on the
+  group shown; a group with nothing inside has nothing to click).
+
+## 1.4.95 – 12 December 2026
+
+The owner's wish: a click on the sidebar's Favourites row while the Favourites view is shown only closes (or opens) the
+favourites under it; it no longer goes to All notes.
+
+- **list/events.js `favsClick`:** on the Favourites view a click toggles `settings.sideFavs` (`setFavsOpen`) and stays;
+  from anywhere else it still shows the view with them open. Nothing for people to see beyond 1.4.94's line (`items: []`).
+- **Tests:** list-ui-tabs (closed and opened again while Favourites stays shown).
+
+## 1.4.94 – 12 December 2026
+
+The owner's wish: the sidebar's Favourites row opens and closes the favourites under it itself, like a group's row,
+instead of a separate arrow button.
+
+- **The row is the toggle (list/events.js `favsClick`):** a click on Favourites goes to the Favourites view and opens
+  the favourites under it (`settings.sideFavs`); a click while the Favourites view is shown closes them and goes to All
+  notes, as a group closed from its row goes up (`closeGroupHere`). The right-click's Show / Hide favourites here stays.
+- **The arrow:** `favFold` and its `.sfold` button (right end of the row) are gone; Favourites gets a group's `.schev`
+  in its left edge (`kids`), which only shows the state. Every place row now keeps the arrow's room (`kids: ''`), and so
+  do the rows under Favourites, so the places' icons line up with the groups' (they sat 6 px further left).
+- **Tests:** list-ui-tabs (no button in the row, a click opens and shows the view, a click while shown closes and goes to
+  All notes, the icons in line).
+
+## 1.4.93 – 11 December 2026
+
+Three of the owner's wishes for updates: say why a check failed, a dot on every Settings button, and a pop-up in the
+notes. And the reason his work laptop heard of new versions late.
+
+- **A failed check waited a day (main/ipc-update.js `tick`):** `lastCheck` was set before the check, so a check that
+  failed (no network 30 s after start, a VPN not up yet) counted as done and the next one came a day later. Now "due"
+  is a day after the last check that got an answer (`updater` `checkedAt`; the button counts too, `lastCheck` is
+  gone), a failed check tries again in 10 minutes (`RETRY`), and waking from sleep checks a minute later if due
+  (`powerMonitor` `resume`). `due` and `tick` are exported.
+- **Why it failed (main/updater.js `whyFailed`):** the status has `fail` `{ reason, status, detail, at }` until a check
+  gets an answer. `reason`: offline | timeout | blocked (proxy, firewall, certificate) | server (`status`, e.g. 503) |
+  bad (latest.yml unreadable) | other, from Electron's `net::ERR_…` message or Node's `cause.code`. A quiet check that
+  fails now shows "Couldn't check" in About too (it used to say nothing), unless a newer version is already known
+  (`available` / `failed` stay, with their Install). About: `#updLine` adds the reason (list/settings-menus.js
+  `UPD_WHY`), `#updWhy` the time and the raw detail.
+- **The dot (design fix):** `paintUpdate` put `.hasupd` on each button, and the Sidebar view's Settings item (drawn
+  again by `paintSide`) never got it. Now one class on `<body>` (`body.hasupd`); CSS draws the dot on the Settings tab,
+  the sidebar's and the rail's Settings (`.sitem[data-side="settings"] .si`), About's heading and About in Settings'
+  list.
+- **The pop-up (list.html `#updPop`, settings-menus.js `paintUpdPop`):** a `.tipbub` at the bottom right of the cards,
+  above the tip, while a newer version is `available`: "A new version of CosmoNotes is ready." Later hides it for that
+  version until CosmoNotes starts again (kept in memory only); Install is About's Install. Both sit in a new
+  `.cornerdock` (fixed); `.tipdock` is now a plain column inside it.
+- **Tests:** updates (`whyFailed`, `due`, a quiet failure's state), list-ui-settings (the reason, the dot in the
+  Sidebar view, the pop-up and Later). Unconfirmed on a real PC: what the work network's failure reads as, and the
+  retry after a start with no network.
+
+## 1.4.92 – 11 December 2026
+
+Two of the owner's reports: the Tags pop-up in the list had no padding, and feedback reports said Windows 10 on Windows 11.
+
+- **Tags pop-up (list.html `#tagSheet`, list-cards.css `.tbox`):** its box carried the reminders' `.rbox` class, which is
+  their fixed size (`--rm-h`, 490 px) with `padding: 0`. It is now a plain `.mbox.tbox` (the usual padding, as tall as
+  what is in it, text left). `.rbox` is the reminders' only.
+- **Windows version (main/feedback.js `windowsName`):** `os.release()` is `10.0.<build>` on Windows 10 and 11 alike; the
+  details line now names it from the build (22000 and up = 11): "Windows 11 (build 22631)". Anything else stays
+  `Windows <release>`. Exported for feedback.test.js.
+- **Tests:** feedback (`windowsName`). Unconfirmed on a real PC: the version line on the owner's work laptop.
+
+## 1.4.91 – 11 December 2026
+
+Two of the owner's wishes for the notes list cards: a closed note has no Open button, and a locked note's lock sits at the far right.
+
+- **list/cards.js `noteCard`:** the hover button "Open on desktop" is gone (a click on the card opens it). An open note keeps
+  its Close button; the acts row is the Close button, Take out of group and Bin, as before.
+- **list-settings-fx.css:** a shut note's star is disabled and hidden (`.fav:disabled:not(.on)`), so its lock is the only
+  button: `.card:not(.group):has(> .fav:disabled:not(.on)) > .lockb { right: 4px }` puts it where the star sits. A shut
+  note that is a favourite keeps its star, so the lock stays left of it. Groups are unchanged.
+- **Not run:** `npm test` (no shell on the owner's PC from this session), the lock position on screen.
+
+## 1.4.90 – 11 December 2026
+
+Four of the owner's wishes for the notes list: tips are a small button instead of a line, the sidebar keeps its scrollbar's
+room, New reminder is as big as New note, and the favourites can show under Favourites in the sidebar.
+
+- **Tips (list/cards.js `TIPS`, `paintTip`; list.html `#tipDock`):** the in-group tip ("drag it onto the button left of the
+  group's name") and the "drag a note onto another" tip no longer sit under the cards. A small Tip button shows at the
+  bottom right (`position: fixed`, hidden while cards are picked); a click opens a bubble with the tip, Got it and Don't
+  show again. Don't show again adds its id to `settings.tipsOff` (store.js `TIP_IDS` / `cleanTipsOff`; main keeps only
+  known ids, once). Esc or a click outside closes the bubble. `#tip` under the cards stays for facts only (favourites or
+  locked ones inside a locked group).
+- **Sidebar scrollbar (list-base.css):** `.sidelist` and the sidebar's `.setnav` have `scrollbar-gutter: stable` in place of
+  most of their right padding (padding 2 px + a 6 px scrollbar = the 8 px it was), so the rows keep their width when an
+  opened group makes the list scroll. The rail keeps the icons centred with `both-edges`.
+- **New reminder (`.snewrem`):** 34 px tall like New note, same margins and font; still the softer colour. The rail: a 40 px
+  circle like New note.
+- **Favourites in the sidebar (list/events.js `favRows`, `favFold`):** while there are favourites, the Favourites row has an
+  arrow at its right end (its own button; a click on the row still opens the Favourites view). It shows or hides
+  `settings.sideFavs` (main keeps a boolean), and so does the row's right-click (Show / Hide favourites here). Open, the row
+  and a `.skids.sfavs` list move as one `.snode` (`data-node="favs"`) among the places. The rows: what the Favourites view
+  shows (`favourites()`, `sortItems`), a step in: a group (`fg:<id>`) opens as its card does and takes a dropped card, a
+  note (`fn:<id>`, `noteRow(n, true)`) opens its window. They are not dragged (pointerdown skips `.sfavs`) and have no Move
+  up / down.
+- **Tests:** list-ui-tabs (New reminder's size, the gutter, the favourites' arrow, rows, clicks, menu, main's cleaning),
+  list-ui-groups (the Tip button, bubble, Don't show again, main's cleaning).
+
+## 1.4.89 – 11 December 2026
+
+Settings → Dev: dev mode's All reports moved out of Feedback into a section of its own (the owner's wish). Its button
+sits at the very bottom of the settings sidebar, right above the version line, in both layouts, and shows only while
+dev mode works. Nothing changes for anyone without a `dev-secret.json`.
+
+- **list.html:** `#setNav` ends in `.setfoot` = the Dev button (`data-sec="dev"`, `hidden` until dev mode) + `#version`,
+  under one line. In the sidebar layout `.setfoot` has `margin-top: auto` (the very bottom); in the tabs layout it is
+  where the version line was. The narrow rails show Dev as an icon. `.setsec[data-sec="dev"]` (after About):
+  `#devBack` by the title, `#devPanel` with `#fbDev` ("Reports and requests": Open / All, Refresh). The Feedback
+  title's "Dev" toggle (`#fbDevBtn`, `dev.view`, `.fb.devview`) is gone.
+- **list/feedback.js:** `paintParts` shows Feedback's parts and Dev's apart; the one report view (`#fbView`) is moved
+  into the panel of the list it was opened from (`mine()` / `devOne()`), so Feedback's Back and Dev's Back each close
+  only their own. `paintDevNav` shows or hides Dev's button and section; dev mode going away while Dev shows goes to
+  General. `checkDev` asks main (`feedback:dev-on`, preload `feedback.devOn`: reads the file, nothing online) at start
+  and each time Settings opens; Dev showing loads the list (`loadDev`), Feedback no longer does.
+- **list/actions-locks.js:** `showSection` refuses a hidden section; Up / Down skip it; the settings search never finds
+  a panel in a hidden section.
+- Tests: `list-ui-settings.test.js` (Dev hidden without the file, its place above the version line, the reports in
+  Dev, both Backs, the file gone → General); `feedback.test.js` (`feedback:dev-on`, list window only, offline).
+
+## 1.4.88 – 11 December 2026
+
+App pins: the pin's list showed one VS Code window when three were open (the owner's report, from his work laptop). The
+other two showed as apps of their own, named after their folders.
+
+- **Cause:** PowerShell's `Get-Process` names one window per program (`MainWindowHandle`). A program's other windows were
+  known only by a title ending like its main window's (`tails`). VS Code windows whose title is just the folder (a
+  custom `window.title`) have no common ending, so each one was read by its title alone and became its own app.
+- **Fix:** `readMainWindows(hwnds)` also asks UI Automation for the process of every window in desktopCapturer's list
+  (`AutomationElement.FromHandle(h).Current.ProcessId`, then `Get-Process` by id), so every window has its own program.
+  `Add-Type -AssemblyName UIAutomationClient` loads a signed framework assembly (nothing compiled). In Constrained
+  Language Mode it is blocked and caught: the main windows and `tails` work as before. ApplicationFrameHost is left
+  out (UWP apps' frames, not the app): those windows go by their titles.
+- Tests: `app-pins.test.js` checks that every new window's handle is asked about and that three VS Code windows titled
+  only by their folders make one VS Code with three workspaces. tests/helpers/app.js: `E.__programs` may be a
+  function of the asked handles.
+- Not confirmed on a real PC: UI Automation's answer and its cost (it runs only when a new window shows up), and the
+  fallback under Constrained Language Mode.
+
+## 1.4.87 – 11 December 2026
+
+Right-click the list's empty space → New group: an empty group, made where the view is, with Edit open to name it. Empty
+groups stay (the owner's choice): the rule "a group goes once nothing is in it" is gone, and Delete group puts the group
+itself in the Bin.
+
+- **The cause it needed fixing:** `store.cleanupGroups` removed every group with no note in it after each move, delete or
+  Ungroup, and the list hid a group with no live note. An empty group could not last, and Undo leaned on the cleanup to
+  take away the groups a step made. Removed, with every call (ipc-groups.js, ipc-list-actions.js, move-history.js,
+  `destroy`, `dissolveGroup`, `restoreBackup`).
+- **Groups in the Bin (`group.deletedAt`):** `groups:trash` bins the notes and then the group (`store.trashGroup`; an
+  empty one is gone at once; a locked empty one is refused like a locked full one). `inBin` = it or a group around it.
+  `restore` and a live note or group moved in bring the chain back (`reviveGroups`, from `setGroup` / `setParent`);
+  `purgeGroups` (from `destroy`) removes a binned group once none of its notes is left, Bin included. `list:get` and
+  `seenTags` leave binned groups out. groups.json is now `{ v: 2, groups }`; loading an older one bins, once, every group
+  whose notes are all in the Bin (it hid before, so it doesn't turn up empty).
+- **The list:** base.js `groupHere(id)` replaces the "has live notes" checks (cards, sidebar tree, Locked, Favourites,
+  tags, the open group, Back / forward): a group shows empty or not, except one whose notes all hide behind a reminder.
+  An empty card's label says "Empty"; the stack look draws a blank sheet (the lock mark was for a hidden group).
+- **New group:** `groups:new(parentId)` (one Undo step, never inside a group a lock hides; preload `groups.add`);
+  settings-menus.js `spaceMenu` (Notes tab, not the Reminders view) → events.js `newGroup`: loads the list, then
+  `openEditPop` by the new card at Title with the name box focused.
+- **Undo / Redo (move-history.js):** a step keeps the groups it made (`made`) and took away (`gone`, Ungroup) with
+  copies; Undo brings back `gone` and drops `made`, Redo the other way, only while nothing is in them
+  (`store.dropEmptyGroups`). Undo of a paste sends the copied groups to the Bin with their copies (`recordCopy`).
+- Delete group's toast says "Group deleted" for an empty one. Tests: groups.test.js (empty groups stay, the Bin, New group
+  with Undo / Redo / Ungroup / a lock), store.test.js (the one-time load of old groups, purge), list-ui-groups.test.js
+  (the menu, the "Empty" card, Edit opens to name it, inside a group, Ctrl+Z; Move out leaves the group).
+
 ## 1.4.86 – 11 December 2026
 
 The sidebar's shortcuts are the note tabs of the Tabs layout: a note added in either layout shows in both (the owner's wish).

@@ -51,8 +51,14 @@ const fetcher = () => (process.versions.electron && net && net.fetch ? net.fetch
 const fromList = (e) => !!(S.listWin && !S.listWin.isDestroyed() && e && e.sender === S.listWin.webContents);
 const waitNow = () => Math.max(0, Math.ceil((restUntil - Date.now()) / 1000));
 
+// Windows 11 still says 10.0 in os.release() ("10.0.22631"): only its build, 22000 and up, tells it from Windows 10
+function windowsName(release) {
+  const m = /^10\.0\.(\d+)/.exec(String(release || ''));
+  if (!m) return `Windows ${release}`;
+  return `Windows ${Number(m[1]) >= 22000 ? 11 : 10} (build ${m[1]})`;
+}
 function details() {
-  const bits = [`CosmoNotes ${app.getVersion()}`, `Windows ${os.release()}`];
+  const bits = [`CosmoNotes ${app.getVersion()}`, windowsName(os.release())];
   if (process.versions.electron) bits.push(`Electron ${process.versions.electron}`);
   bits.push(process.arch);
   return bits.join(' · ');
@@ -327,4 +333,4 @@ function registerFeedbackIpc() {
   });
 }
 
-module.exports = { registerFeedbackIpc, fromList, setRelay: (u) => { relay = String(u).replace(/\/+$/, ''); restUntil = 0; checkedAt = 0; }, shrink, wordsOf, LIMITS, RELAY, WAIT };
+module.exports = { registerFeedbackIpc, fromList, setRelay: (u) => { relay = String(u).replace(/\/+$/, ''); restUntil = 0; checkedAt = 0; }, shrink, wordsOf, windowsName, LIMITS, RELAY, WAIT };

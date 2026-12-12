@@ -9,7 +9,15 @@
  * Keep each item short: one or two plain sentences.
  */
 window.COSMO_ABOUT = {
-  LAST_UPDATED: '2026-12-11',
+  LAST_UPDATED: '2026-12-12',
+
+  // 1.5.0: items only Windows has: Settings → About leaves them out on a Mac and on Linux (list/settings-menus.js)
+  WINDOWS_ONLY: [
+    'Right-click the pin to pin a note to some apps. It follows them: on top in front, behind other apps, minimised while they’re closed.',
+    'Tick a whole app, or just one folder or file in it. No note can show over a game in exclusive full screen.',
+    'Teams is one app: tick all of it, or just one chat.',
+    'Right-click CosmoNotes on the taskbar → New note.',
+  ],
 
   FEATURES: [
     {
@@ -21,6 +29,7 @@ window.COSMO_ABOUT = {
         'Deleted notes go to the Bin first, so you can bring them back.',
         'Locked notes and groups can’t be deleted until you remove the lock.',
         'Uninstalling the app keeps your notes.',
+        'Runs on Windows, Mac and Linux.',
       ],
     },
     {
@@ -38,7 +47,7 @@ window.COSMO_ABOUT = {
         'A small note keeps its title. The buttons that don’t fit go into the » button.',
         'Right-click menus have the app’s colours, and you can use them with the arrow keys.',
         'Notes reopen where you left them, also after a restart.',
-        'Starts with Windows (you can turn this off).',
+        'Starts with your computer (you can turn this off).',
         'Right-click CosmoNotes on the taskbar → New note.',
         '17 paper colours, light and dark. The colour row in the ⋯ menu scrolls sideways.',
         'Evening colours: light notes turn a softer shade in the evening, so they don’t glare. Pick the times in Settings.',
@@ -171,6 +180,7 @@ window.COSMO_ABOUT = {
         'Two layouts: tabs at the top, or a sidebar with your places, groups and tags. Pick one in Settings → General.',
         'In the sidebar, drop a card on a group to move it there. Click a tag to find its notes everywhere.',
         'The sidebar shows groups inside groups. Click a group to open it with them. Click it again to close.',
+        'Click the arrow by a group or Favourites to show or hide what is under it. You stay where you are.',
         'Drag the sidebar’s edge to make it wider or narrower. Double-click the edge to reset it.',
         'Drag places, groups and tags in the sidebar to put them in order. Or right-click: Move up, Move down.',
         'Right-click a group in the sidebar to change its name, icon and colour.',
@@ -181,6 +191,7 @@ window.COSMO_ABOUT = {
         'Right-click → Note design… changes a note’s title, title font, colour and effects right in the list.',
         'The Locked tab shows every locked note. “Unlock all” lets you read and search them.',
         'Favourites: click the star on a card. The Favourites tab shows them all.',
+        'In the sidebar, click Favourites to show your favourites under it.',
         'Pin a group as a tab: right-click it → Pin as tab, or drag it onto the tabs.',
         'The pencil by the tabs edits them. Drag a tab to move it, add groups, hide Locked.',
         'Right-click the empty space by the tabs or in the sidebar to show or hide Locked.',
@@ -220,7 +231,8 @@ window.COSMO_ABOUT = {
       title: 'Updates',
       items: [
         'CosmoNotes looks for a new version on GitHub when it starts and once a day. Turn it off in Settings → About.',
-        'A new version shows a dot on Settings and a line in the tray menu.',
+        'A new version shows a dot on Settings, a small pop-up in your notes and a line in the tray menu.',
+        'If CosmoNotes can’t check, Settings → About says why. It tries again soon.',
         'Install saves your notes and closes. A small window shows the install, then CosmoNotes opens again.',
         'After an update, CosmoNotes shows what’s new, with every version you skipped. Settings → About shows it again.',
         'The download is checked before it runs. A wrong or broken file is never started.',
