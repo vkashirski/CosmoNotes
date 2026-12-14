@@ -48,9 +48,11 @@
       if (!key) return;
       try { if (v) localStorage.setItem(key, JSON.stringify(v)); else localStorage.removeItem(key); } catch { /* fine */ }
     };
-    // show it at a place ({ mode: 'dock', side, off } or { mode: 'free', dx, dy }), once its styles have loaded (its real size)
-    const showOut = (at) => ready.then(() => requestAnimationFrame(() => {
+    // show it at a place ({ mode: 'dock', side, off } or { mode: 'free', dx, dy }), once its styles have loaded (its real size).
+    // before(): runs first, with them in (1.5.10: the ⋯ menu's tags measure what fits)
+    const showOut = (at, before = null) => ready.then(() => requestAnimationFrame(() => {
       if (!isOut) return;
+      if (before) before();
       api.ink.show({ ...(typeof at === 'function' ? at(el.offsetWidth, el.offsetHeight) : at), ...size() });
       api.touch(kind);
     }));
@@ -78,7 +80,8 @@
         loads.push(new Promise((res) => { c.onload = res; c.onerror = res; setTimeout(res, 1500); }));
         d.head.append(c);
       }
-      ready = Promise.all(loads);
+      // 1.5.10: and its fonts (a size measured before them is wrong)
+      ready = Promise.all(loads).then(() => (d.fonts && d.fonts.ready ? Promise.race([d.fonts.ready, new Promise((res) => setTimeout(res, 1500))]) : null));
       for (const s of document.querySelectorAll('head style')) d.head.append(d.importNode(s, true));
       if (onEsc) d.addEventListener('keydown', (e) => { if (e.key === 'Escape') onEsc(); });
       d.addEventListener('pointerdown', () => api.touch(kind), true);
@@ -136,10 +139,10 @@
       },
       // 1.4.18: outside at once, its visible box's top-left at place(w, h) → { x, y } (px from the note's top-left);
       // false: its window can't open
-      showAt(place) {
+      showAt(place, before = null) {
         if (!moveOut()) return false;
         el.style.width = ''; // a menu takes the width its words need, not the one it had in the note
-        showOut((bw, bh) => { const p = place(bw, bh); return { mode: 'free', dx: Math.round(p.x - INSET.l), dy: Math.round(p.y - INSET.t) }; });
+        showOut((bw, bh) => { const p = place(bw, bh); return { mode: 'free', dx: Math.round(p.x - INSET.l), dy: Math.round(p.y - INSET.t) }; }, before);
         return true;
       },
       // 1.4.71: already outside: its window moves by dx, dy (px) and takes its new size, in one step (the note's menu, when

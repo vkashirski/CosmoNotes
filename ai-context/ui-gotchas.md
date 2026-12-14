@@ -41,6 +41,12 @@ Open this when working in `src/note.*` or `src/list.*`. Effects have their own f
 
 ## Toolbars, menus and pop-ups
 
+- **Measure a menu where it shows (1.5.10):** a window outside the note (barOut) loads its styles and fonts after it opens
+  (`ready`), so anything sized by measuring (the ⋯ menu's tags: tags.js picker `fit`, two rows) runs in showAt's
+  `before`, in that window once they are in, never in the note before the move. Measured early, a tag that fits was
+  left out now and then (it failed the CI tests on a slower machine). Tests read a menu's order with every chip, hidden
+  ones too: how many fit depends on the machine's fonts and is checked on its own.
+
 - **A sub-menu acts on a rest only if the mouse is still there (1.5.9):** both menus (note: menus-voice-ink.js `restOn`,
   `under`; list: settings-menus.js `under`) open a sub-menu after `OPEN_REST` (110 ms) and close it after `CLOSE_REST`
   (300 ms), and when the time is up they check that the mouse is still on that line (the line under it, from the menu's

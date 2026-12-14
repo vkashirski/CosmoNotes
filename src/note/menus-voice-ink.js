@@ -265,14 +265,18 @@
     panes = [{ el: makePane(items, 0), from: null }];
     ctx.appendChild(panes[0].el);
     ctx.hidden = false;
-    for (const it of items) if (it && it.block && it.fit) it.fit();
+    // a block's fit() (the ⋯ menu's tags: two rows at most) measures: where the menu shows (1.5.10). In its own window that
+    // is once the window's styles and fonts are in (showAt's `before`); measured in the note, or before them, a tag that
+    // fits was sometimes left out
+    const fitAll = () => { for (const it of items) if (it && it.block && it.fit) it.fit(); };
     ctx.style.left = '';
     ctx.style.top = '';
     ctx.style.width = ''; // one list alone is in the flow (CSS .cpane:only-child): #ctx takes its size by itself
     ctx.style.height = '';
     ctxOwner = owner;
     if (owner) owner.setAttribute('aria-expanded', 'true');
-    if (menuOut() && ctxOut.showAt(at)) return;
+    if (menuOut() && ctxOut.showAt(at, fitAll)) return;
+    fitAll(); // (inside the note: its own styles are in)
     const p = at(ctx.offsetWidth, ctx.offsetHeight);
     ctx.style.left = Math.max(4, Math.min(p.x, innerWidth - ctx.offsetWidth - 4)) + 'px';
     ctx.style.top = Math.max(4, Math.min(p.y, innerHeight - ctx.offsetHeight - 4)) + 'px';

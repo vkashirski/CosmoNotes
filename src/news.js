@@ -17,6 +17,13 @@
 (() => {
   const NEWS = [
     {
+      v: '1.5.10',
+      items: [],
+      fixes: [
+        'The ⋯ menu shows every tag that fits, also the first time it opens.',
+      ],
+    },
+    {
       v: '1.5.9',
       items: [],
       other: [

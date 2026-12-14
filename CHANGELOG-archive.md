@@ -6,6 +6,23 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.5.8 – 14 December 2026
+
+The owner's wish: the Quick open line (a note's Add to ▸ and a card's) says what Quick open is when the mouse rests on it.
+
+- **A menu line's `hint`** (src/note/menus-voice-ink.js `makePane`, list/settings-menus.js `fillMenu`): its words on
+  hover (the button's `title`, and `aria-description` for screen readers). Only Quick open has one.
+- **`QUICK_HINT`**, one table in each window (the same words: texts.test.js checks), per system: "Keep this note one
+  click away." then where it is (Windows: the tray icon's menu or the taskbar's right-click; a Mac: the menu bar icon or
+  the Dock; Linux: the tray icon). When Quick open is full: "Quick open holds up to 10 notes. Take one out to make room
+  for this one."
+- **Quick open's menus are built only when their lines change** (main/quick-open.js `menuLines`): tray.js builds every
+  menu from it, so `check` compares with what the menus show. Before, the first change of any note after start built the
+  tray menu and the taskbar list again (`shown` started empty), which the platforms test saw now and then on a busy run.
+- **Unconfirmed:** the hover text is Windows' (or the Mac's) own tooltip in the menu's window; only a real PC shows it.
+- **Tests:** texts (the two tables alike, short sentences), note-ui-bar and list-ui-cards (the line's hover words),
+  quick-open (another note's change builds no menus).
+
 ## 1.5.7 – 14 December 2026
 
 The owner's wish: on a coloured sidebar row (a tab's colour, 1.4.73) the open / close arrow's hover button is that row's

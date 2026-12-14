@@ -52,7 +52,9 @@ const assert = require('assert');
   };
   const openDots = async () => { await nu.press(page, '#btnMenu'); return menuDoc(); };
   let m = await openDots();
-  const chips = (d = m) => d.$$eval('#ctx .mtags .tq', (x) => x.filter((b) => !b.hidden).map((b) => `${b.classList.contains('on') ? '+' : '-'}${b.textContent}`));
+  // every tag chip, the ones two rows leave out too: these checks are about the order and what is lit, which no screen's
+  // fonts change (how many fit is checked on its own, below: many tags)
+  const chips = (d = m) => d.$$eval('#ctx .mtags .tq', (x) => x.map((b) => `${b.classList.contains('on') ? '+' : '-'}${b.textContent}`));
   const open = (d) => d.evaluate(() => { const c = document.querySelector('#ctx'); return !!c && !c.hidden; }).catch(() => false);
   const shown = async () => (await open(page)) || (m !== page && await open(m)); // (it goes back into the note when it shuts)
   assert.ok(await m.isVisible('#ctx .mtags .tagpick'), 'the ⋯ menu has the Tags');
@@ -170,6 +172,8 @@ const assert = require('assert');
     if (!m2) await new Promise((r) => setTimeout(r, 25));
   }
   assert.ok(m2, 'the menu opened');
+  // (in its own window the tags measure once its styles and fonts are in: wait for that, at most 3 s)
+  await m2.waitForFunction(() => { const seen = [...document.querySelectorAll('#ctx .tagpick > *')].filter((c) => !c.hidden); return new Set(seen.map((c) => c.offsetTop)).size <= 2; }, null, { timeout: 3000 }).catch(() => {});
   const fit = await m2.evaluate(() => {
     const box = document.querySelector('#ctx .tagpick');
     const seen = [...box.children].filter((c) => !c.hidden);
