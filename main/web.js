@@ -44,8 +44,11 @@ function hardenContents(wc, { inkBarFor = null, addItems = null } = {}) {
       );
     }
     if (tpl[tpl.length - 1] && tpl[tpl.length - 1].type === 'separator') tpl.pop(); // (Add ▸ alone: no line after it)
-    if (!tpl.length) return;
-    if (!addItems) { Menu.buildFromTemplate(tpl).popup({ window: BrowserWindow.fromWebContents(wc) }); return; }
+    if (!addItems) { if (tpl.length) Menu.buildFromTemplate(tpl).popup({ window: BrowserWindow.fromWebContents(wc) }); return; }
+    // 1.5.4: a note adds Add to ▸ itself when the click was on its paper (src/note/menus-voice-ink.js), so it hears of a
+    // right-click with no lines of main's too; never in a box (the title's)
+    const addTo = p.formControlType === 'none';
+    if (!tpl.length && !addTo) return;
     // a note: the same lines, by id, to its own menu
     const acts = {};
     let n = 0;
@@ -58,7 +61,7 @@ function hardenContents(wc, { inkBarFor = null, addItems = null } = {}) {
     });
     const items = lines(tpl);
     ctxActs.set(wc, acts);
-    wc.send('note:ctx', { x: p.x, y: p.y, items });
+    wc.send('note:ctx', { x: p.x, y: p.y, items, addTo });
   });
 }
 // 1.4.18: a line picked in a note's own right-click menu (only one of the menu it was sent last)

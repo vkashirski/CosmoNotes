@@ -28,6 +28,23 @@
 /* 1.4.21: Add ▸'s lines have the Add panel's pictures (in their colours; as wide as the other lines' pictures) */
 .ctx .mi > .ic { width: 18px; height: 18px; margin: -1px; flex: none; border-radius: 5px; display: grid; place-items: center; background: var(--tc); }
 .ctx .mi > .ic svg { width: 12px; height: 12px; color: #4A3D2A; }
+/* 1.5.5: the ⋯ menu (menus-voice-ink.js noteMenu): its tags (two rows at most: tags.js picker fit) and its dates are
+   blocks, not lines. The tags take the menu's width (its lines decide it), at least 224 px */
+.ctx .cpane:has(> .mtags) { min-width: 224px; }
+.ctx .mtags { width: 0; min-width: 100%; padding: 4px 6px 5px; }
+.ctx .mhead { margin: 0 2px 5px; font: 800 10.5px var(--ui); letter-spacing: .07em; text-transform: uppercase; color: var(--pop-mute); }
+.ctx .mtags .tagpick { gap: 4px; }
+.ctx .mdates { padding: 3px 9px 4px; font: 700 11px/1.55 var(--ui); color: var(--pop-mute); white-space: nowrap; }
+.ctx .mdates b { color: var(--pop-ink); font-weight: 800; }
+/* 1.5.9: a line's hint (Quick open's: menus-voice-ink.js hintOn), the menu's own, under its list (lay places it) */
+.ctx .mhint {
+  position: absolute; left: 0; top: 0; box-sizing: border-box; max-width: 280px;
+  padding: 7px 10px; border-radius: 9px;
+  background: var(--pop-ink); color: var(--pop-bg);
+  font: 600 11.5px/1.4 var(--ui); white-space: normal;
+  box-shadow: 0 4px 12px rgba(60,40,10,.22);
+  animation: popin .12s ease-out; pointer-events: none;
+}
 body.inkbar-out #ctx { position: absolute; left: 12px !important; top: 8px !important; right: auto !important; bottom: auto !important; }
 body.inkbar-out #ctx .cpane { box-shadow: 0 4px 12px rgba(60,40,10,.26), 0 1px 3px rgba(0,0,0,.12); }
 

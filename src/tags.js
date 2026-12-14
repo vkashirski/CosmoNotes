@@ -211,12 +211,16 @@
 
   // ---- 1.4.30: the note's ⋯ menu (the owner's pick): every tag to press, this note's lit and the rest greyed; a press adds
   // or removes it. all: [{ tag }] (main tags:all). add(tag) / remove(tag) save it; + Add calls manage() (Manage tags).
-  function picker({ tags = [], all = [], colors = {}, add, remove, manage, doc }) {
+  // 1.5.5 (the owner's wish): rows = at most that many rows of chips. fit() (once it is on the page) leaves out the tags
+  // that don't fit, from the end, this note's own last; they are in Manage tags (+ Add). The ones left out stay out until
+  // the next fit(), so pressing a chip never makes others jump.
+  function picker({ tags = [], all = [], colors = {}, add, remove, manage, doc, rows = 0 }) {
     const D = doc || root.document;
     const mk = mkIn(D);
     let have = cleanAll(tags);
     let list = [];
     let cols = colors || {};
+    let out = new Set(); // left out by fit()
     const el = mk('div', 'tagpick');
     const setAll = (next) => { list = [...new Set((next || []).map((x) => clean(x && x.tag)).filter(Boolean))]; };
     setAll(all);
@@ -230,8 +234,24 @@
         b.dataset.tag = t;
         b.setAttribute('aria-pressed', String(on));
         b.disabled = !on && full;
+        b.hidden = out.has(t);
         return paintChip(b, t, cols);
-      }), button(mk, 'tqadd', '+ Add', 'Make, rename, colour or delete tags', () => manage && manage()));
+      }), button(mk, 'tqadd', '+ Add', out.size ? 'More tags. Make, rename, colour or delete tags.' : 'Make, rename, colour or delete tags', () => manage && manage()));
+    }
+    function fit() {
+      if (!rows || !el.isConnected) return;
+      out = new Set();
+      paint();
+      const chips = [...el.querySelectorAll('.tq')];
+      const plus = el.querySelector('.tqadd');
+      const lines = () => new Set([...chips.filter((c) => !c.hidden), plus].map((c) => c.offsetTop)).size;
+      const order = [...chips.filter((c) => !c.classList.contains('on')).reverse(), ...chips.filter((c) => c.classList.contains('on')).reverse()];
+      for (const c of order) {
+        if (lines() <= rows) break;
+        c.hidden = true;
+        out.add(c.dataset.tag);
+      }
+      if (out.size) paint(); // (+ Add's tooltip says there are more)
     }
     async function put(t) {
       t = clean(t);
@@ -255,18 +275,23 @@
         if (nextColors) cols = nextColors;
         paint();
       },
+      fit,
+      left: () => [...out], // the tags fit() left out
       busy: () => false,
     };
   }
 
   // ---- 1.4.30: Manage tags: every tag, rename / colour / delete it in every note and group, or make a new one.
+  // 1.5.5: with toggle(tag, on), each row's chip is a button: lit while this note has the tag (have), a press puts it on the
+  // note or takes it off (the ⋯ menu shows two rows of tags at most; the rest are here).
   // all: [{ tag, count, locked }] (locked = a note or group whose lock hides it may have it: renaming or deleting it then
   // needs the PIN). act.color(tag, colour), act.rename(from, to, pw), act.remove(tag, pw) return main's answer
   // ({ ok } or { error: 'pin' | 'wrong' | … }); act.create(tag, colour) makes one (else act.color). After each, the caller
   // calls set() with the new list.
-  function manager({ all = [], colors = {}, pinWord = 'PIN', act = {}, doc }) {
+  function manager({ all = [], colors = {}, pinWord = 'PIN', act = {}, doc, have: had = null, toggle = null }) {
     const D = doc || root.document;
     const mk = mkIn(D);
+    let have = cleanAll(had || []);
     let list = [];
     let cols = colors || {};
     let open = null; // { kind: 'edit' | 'new' | 'delete', tag }
@@ -398,6 +423,20 @@
       if (item.locked) setTimeout(() => pin.focus(), 0);
       return box;
     }
+    function chipOf(t) {
+      if (!toggle) return paintChip(mk('span', 'tchip', `#${t}`), t, cols);
+      const on = have.includes(t);
+      const full = !on && have.length >= MAX;
+      const b = button(mk, 'tchip tmpick' + (on ? ' on' : ''), `#${t}`, on ? 'Click to take it off this note' : full ? `At most ${MAX} tags` : 'Click to add it to this note', async () => {
+        const now = !have.includes(t);
+        have = now ? [...have, t] : have.filter((x) => x !== t);
+        paint();
+        await toggle(t, now);
+      });
+      b.setAttribute('aria-pressed', String(on));
+      b.disabled = full;
+      return paintChip(b, t, cols);
+    }
     function paint() {
       const typed = clean(find.value) || '';
       const shown = list.filter((x) => !typed || x.tag.includes(typed)).sort((a, b) => a.tag.localeCompare(b.tag));
@@ -407,7 +446,7 @@
         if (open && open.tag === it.tag && open.kind === 'edit') { out.push(editBox(it)); continue; }
         const r = mk('div', 'tmrow');
         r.dataset.tag = it.tag;
-        r.append(paintChip(mk('span', 'tchip', `#${it.tag}`), it.tag, cols), mk('small', 'tcount', notes(it.count)),
+        r.append(chipOf(it.tag), mk('small', 'tcount', notes(it.count)),
           button(mk, 'tmedit-b', '✎', `Rename or colour #${it.tag}`, () => { open = { kind: 'edit', tag: it.tag }; paint(); }),
           button(mk, 'tmdel-b', '×', `Delete #${it.tag}`, () => { open = { kind: 'delete', tag: it.tag }; paint(); }));
         out.push(r);
@@ -426,6 +465,12 @@
         if (nextColors) cols = nextColors;
         if (open && open.kind !== 'new' && !list.some((x) => x.tag === open.tag)) open = null;
         if (D.activeElement && el.contains(D.activeElement) && D.activeElement !== find && open) return; // typing in an open row
+        paint();
+      },
+      // this note's tags changed (here, the ⋯ menu or elsewhere)
+      setHave(next) {
+        have = cleanAll(next);
+        if (D.activeElement && el.contains(D.activeElement) && D.activeElement !== find && open) return;
         paint();
       },
       busy: () => !!open || (D.activeElement === find && !!find.value),

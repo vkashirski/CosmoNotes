@@ -1,6 +1,6 @@
 # CosmoNotes – context for AI assistants and developers
 
-**Last updated: 12 December 2026 · App version 1.5.2**
+**Last updated: 14 December 2026 · App version 1.5.9**
 
 `CLAUDE.md` comes first (rules, commands, the areas' rules, which topic file to open, the release checklist). This file
 is the map: what the app is and where each piece of code lives. Keep the "Last updated" line above current on every
@@ -48,7 +48,9 @@ main/              (grep a function name here; files only require() files below 
   note-window      openNoteWindow, createNote, duplicateNote, bringToFront, enforcePinned, touchNote
   list-window      showList, themes
   tray             buildTray, start with Windows, pause effects, the taskbar button's New note / New reminder (setJumpList, 1.4.54/1.4.67);
-                   1.5.0: the start switch on each system (a Mac's login item, Linux's autostart file), a Mac's menu bar
+                   1.5.0: the start switch on each system (a Mac's login item, Linux's autostart file), a Mac's menu bar;
+                   1.5.4: the Quick open notes in the tray's menu, the taskbar's list (setJumpList) and a Mac's Dock menu
+  quick-open       1.5.4: Quick open (settings.quickNotes): its menu lines, adding / removing, --open-note=<id>, opening
   recordings       voice recordings on disk while made, finished on close / lock / quit, recovered after a crash
   move-history     Undo / Redo of moves and pastes in the list
   evening · panic · closed-notes   evening colours' one clock · the panic button and its shortcut · "Reopen closed note"
@@ -68,7 +70,7 @@ main/              (grep a function name here; files only require() files below 
   ipc + ipc-*      registerIpc calls ipc-common (senderNote, applyPatch) · ipc-notes · ipc-ink · ipc-files (+ rec:*) ·
                    ipc-groups (list:get, groups:*) · ipc-list-actions (list locks, open/close/trash/edit/apply, Bin) ·
                    ipc-settings (settings:set, backups) · ipc-crypt · ipc-stt · ipc-update · ipc-tags (tags:*: every
-                   tag from any note, 1.4.30), feedback's registerFeedbackIpc (+ feedback-dev's), and reminders' registerRemindIpc
+                   tag from any note, 1.4.30), ipc-add-to (a note's Add to ▸, list:quick, 1.5.4), feedback's registerFeedbackIpc (+ feedback-dev's), and reminders' registerRemindIpc
 store.js           All disk storage (notes, groups, settings, attachments, backups). No Electron imports.
 preload.js         Safe bridge: exposes window.sticky.* to both windows (contextIsolation + sandbox)
 
@@ -76,18 +78,18 @@ src/note.html      One sticky-note window (the editor). Its code is src/note/*.j
                    names through window.COSMO_NOTE_KIT (K) and its V (see CLAUDE.md, "Rules for every code change"):
   base             api, $, colour row, saving (collect / changed / saveNow), dates, applyLook, effects on the note
   fx-format        the Effects pop-up, spelling, selection helpers (saveSel / restoreSel / insertNodes), runCmd, list lines
-  panels           pop-overs (openPop / closePops), header buttons, ⋯ menu, Add panel (doInsert), text panel A, Undo / Redo
+  panels           pop-overs (openPop / closePops), header buttons, Note design (#menu), Add panel (doInsert), text panel A, Undo / Redo
   content          links, picture descriptions, tables, paste / drop and cleanTree, clicks in the note
   editing          line joins, checklist boxes' size and place (alignChecks, decorate), Ctrl+F, keyboard
   checklists       checklist options (checkOn / applyChecks), ticking, dragging, ticked lines to the bottom, their Undo
-  menus-voice-ink  right-click menus (showMenu), voice notes, drawing sketch, photo resizing
+  menus-voice-ink  right-click menus (showMenu), the ⋯ menu (1.5.5: noteMenu), Add to ▸ (1.5.4), voice notes, drawing sketch, photo resizing
   speech           Speak to text, Transcribe
   lock-zoom        locking, password / PIN, ask(), word wrap, zoom (zoomNow / setZoom), sideways scroll
   draw-over        inkState, renderInk, saveInk; floating toolbars (movable)
   ink-out          windows outside the note (barOut, inkOut / textOut); whole-stroke eraser
   remind           Add → Reminder's panel, the ringing strip (Snooze / Done), the glow, the sound, the chip (#remChip)
   pin-apps         the pin's right-click list, "Pin over"
-  tags             the ⋯ menu's Tags row
+  tags             the ⋯ menu's Tags (tagsBlock, two rows), Manage tags
   top-bar          a small note's top bar: buttons the title needs the room of go into »
   eraser-start     the Partial eraser, toast(), start-up (init). Always the last part (splitting-code.md).
                    Before its own code the page loads src/reminders.js, src/remind-ui.js and src/tags.js.

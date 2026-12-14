@@ -452,7 +452,7 @@
   $('#gLock').addEventListener('click', () => { const g = cardGroup(); if (!g) return; closeEditPop(); (g.locked ? unlockGroup(g) : lockGroup(g)); });
   $('#gUngroup').addEventListener('click', () => { const g = cardGroup(); if (!g) return; closeEditPop(); dissolveGroup(g); });
   $('#gTrash').addEventListener('click', () => { const g = cardGroup(); if (!g) return; closeEditPop(); trashGroup(g); });
-  document.addEventListener('mousedown', (e) => { if (editFor && !e.target.closest('#tePop, #ctx, #btnGroupSettings')) closeEditPop(); });
+  document.addEventListener('mousedown', (e) => { if (editFor && !e.target.closest('#tePop, #ctx, #ctxSub, #btnGroupSettings')) closeEditPop(); });
   const tabEl = (key) => bar.querySelector(`.tab[data-key="${CSS.escape(key)}"]`);
   function tabMenu(e, key) {
     if (isNoteKey(key)) { // a note's tab: Move left / right among the note tabs, then its card's menu (Remove from tabs…)

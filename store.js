@@ -106,6 +106,7 @@ const DEFAULT_SETTINGS = {
   sideOpen: [], // 1.4.45: the groups opened like folders in the sidebar (their sub-groups show under them)
   sideWidth: null, // 1.4.45: the sidebar's width in px, dragged at its edge (SIDE_WIDTH: 20% narrower to 20% wider); null = 212
   sideNotes: [], // 1.4.80: notes added to the sidebar (right-click a card → Add to sidebar), in their order there (SIDE_NOTES_MAX); 1.4.86: also the note tabs of the Tabs layout
+  quickNotes: [], // 1.5.4: notes in Quick open (the tray's menu, the taskbar's right-click, a Mac's Dock), in the order added (QUICK_MAX)
   madeGroup: false, // true once a group was ever made: the "drag to make a group" tip stops for good
   // 1.4.90: the tips at the bottom of the notes list (src/list/cards.js TIPS) turned off with "Don't show again" (TIP_IDS)
   tipsOff: [],
@@ -193,6 +194,10 @@ const cleanSideOpen = (a, hasGroup = () => true) => uniqueStrings(a, hasGroup, 5
 // 1.4.80: the notes added to the sidebar (settings.sideNotes), in their order there: notes that exist (hasNote), each once
 const SIDE_NOTES_MAX = 100;
 const cleanSideNotes = (a, hasNote = () => true) => uniqueStrings(a, hasNote, SIDE_NOTES_MAX);
+// 1.5.4: the notes in Quick open (settings.quickNotes), in the order added: notes that exist (hasNote), each once. Few,
+// since a menu of them has to stay short (and Windows shows about 10 lines of a taskbar button's list)
+const QUICK_MAX = 10;
+const cleanQuickNotes = (a, hasNote = () => true) => uniqueStrings(a, hasNote, QUICK_MAX);
 // 1.4.90: the tips that can be turned off for good (settings.tipsOff) = the keys of src/list/cards.js TIPS
 const TIP_IDS = ['groupUp', 'makeGroup'];
 const cleanTipsOff = (a) => uniqueStrings(a, (id) => TIP_IDS.includes(id), TIP_IDS.length);
@@ -799,6 +804,7 @@ class Store {
       this.saveGroups();
     }
     this.settings.sideNotes = cleanSideNotes(this.settings.sideNotes, (id) => this.notes.has(id)); // 1.4.80: notes gone are dropped
+    this.settings.quickNotes = cleanQuickNotes(this.settings.quickNotes, (id) => this.notes.has(id)); // 1.5.4
     this.settings.tipsOff = cleanTipsOff(this.settings.tipsOff); // 1.4.90
     this.settings.sideFavs = this.settings.sideFavs === true;
     // 1.4.82: the spots of notes and groups gone are dropped, and those of places (groups) gone
@@ -974,6 +980,9 @@ class Store {
     // 1.4.80: gone for good, so off the sidebar too (in the Bin it only hides there, and comes back with Restore)
     const side = this.settings.sideNotes;
     if (Array.isArray(side) && side.includes(id)) { this.settings.sideNotes = side.filter((x) => x !== id); this.saveSettings(); }
+    // 1.5.4: and out of Quick open (in the Bin it only leaves the menus, and comes back with Restore)
+    const quick = this.settings.quickNotes;
+    if (Array.isArray(quick) && quick.includes(id)) { this.settings.quickNotes = quick.filter((x) => x !== id); this.saveSettings(); }
     // 1.4.82: and its spot in Free / My order
     const spots = this.settings.listSpots;
     if (spots && Object.values(spots).some((p) => p && p['n:' + id])) {
@@ -1399,4 +1408,4 @@ function backupDayName(name) {
   return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-module.exports = { cleanListTabs, cleanListSpots, SPOT_LIMITS, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, SIDE_NOTES_MAX, TIP_IDS, cleanTipsOff, SIDE_PLACES, SIDE_WIDTH, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };
+module.exports = { cleanListTabs, cleanListSpots, SPOT_LIMITS, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, SIDE_NOTES_MAX, cleanQuickNotes, QUICK_MAX, TIP_IDS, cleanTipsOff, SIDE_PLACES, SIDE_WIDTH, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };

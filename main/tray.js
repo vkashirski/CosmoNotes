@@ -2,7 +2,7 @@
 const { app, Tray, Menu, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { APP_NAME, ASSETS, WIN_ICON } = require('./constants');
+const { APP_NAME, ASSETS, PAPER, WIN_ICON } = require('./constants');
 const { broadcastSettings } = require('./settings');
 const { notifyList } = require('./list-notify');
 const { bringToFront, createNote, reopenClosed } = require('./note-window');
@@ -11,6 +11,7 @@ const { newReminder, showList } = require('./list-window');
 const { onPanicChange, panicNow, reopenPanicked } = require('./panic');
 const updater = require('./updater');
 const { showUpdate } = require('./ipc-update');
+const quick = require('./quick-open');
 const { S } = require('./state');
 const OS = require('./os');
 
@@ -81,16 +82,44 @@ function setAppMenu() {
 // running CosmoNotes gets that as a second start (main.js 'second-instance'), a closed one makes the note as it starts.
 // Its icon is a file outside app.asar (resources\icon.ico, as the shortcuts': the exe has Electron's own icon).
 // 1.4.67: New reminder too (--new-reminder): the list with a new reminder of its own.
+// 1.5.4: above them, the notes in Quick open (main/quick-open.js), each one starting CosmoNotes with --open-note=<id>.
+// One setJumpList call sets the whole list (setUserTasks would only set the tasks). Windows lets the person take a note
+// off ("Remove from this list"); a list that adds it back is refused whole until it is set without it, so a note taken
+// off there leaves Quick open too (dropQuick).
 const NEW_NOTE = '--new-note';
 const NEW_REMINDER = '--new-reminder';
 function setJumpList() {
-  if (!OS.isWin() || typeof app.setUserTasks !== 'function') return;
+  if (!OS.isWin() || typeof app.setJumpList !== 'function') return;
   const args = (flag) => (app.isPackaged ? flag : `"${app.getAppPath()}" ${flag}`); // (npm start: electron.exe runs this folder)
   const icon = app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : WIN_ICON;
-  const task = (flag, title, description) => ({ program: process.execPath, arguments: args(flag), iconPath: icon, iconIndex: 0, title, description });
+  const task = (flag, title, description) => ({ type: 'task', program: process.execPath, args: args(flag), iconPath: icon, iconIndex: 0, title, description });
+  let removed = [];
+  try { removed = (app.getJumpListSettings().removedItems || []).map((it) => it && it.args); } catch { /* none */ }
+  const lines = quick.menuLines();
+  const gone = lines.filter((l) => removed.includes(args(quick.OPEN_ARG + l.id))).map((l) => l.id);
+  if (gone.length) quick.dropQuick(gone);
+  const notes = lines.filter((l) => !gone.includes(l.id)).map((l) => task(quick.OPEN_ARG + l.id, l.label, 'Open this note'));
+  const tasks = { type: 'tasks', items: [task(NEW_NOTE, 'New note', 'Write a new note'), task(NEW_REMINDER, 'New reminder', 'Set a new reminder')] };
   try {
-    app.setUserTasks([task(NEW_NOTE, 'New note', 'Write a new note'), task(NEW_REMINDER, 'New reminder', 'Set a new reminder')]);
+    const done = app.setJumpList(notes.length ? [{ type: 'custom', name: 'Quick open', items: notes }, tasks] : [tasks]);
+    if (done !== 'ok' && notes.length) app.setJumpList([tasks]); // (the notes refused: New note and New reminder still)
   } catch { /* the taskbar menu just lacks it */ }
+}
+// 1.5.4: a Mac's Dock icon menu (right-click, or a long press): the notes in Quick open, New note and New reminder (as on
+// Windows' taskbar). The Dock adds its own lines under them
+function setDockMenu() {
+  if (!OS.isMac() || !app.dock || typeof app.dock.setMenu !== 'function') return;
+  const notes = quick.menuLines().map((l) => ({ label: l.label, click: () => quick.openQuick(l.id) }));
+  try {
+    app.dock.setMenu(Menu.buildFromTemplate([...notes, ...(notes.length ? [{ type: 'separator' }] : []),
+      { label: 'New note', click: () => createNote() }, { label: 'New reminder', click: newReminder }]));
+  } catch { /* the Dock keeps its own lines */ }
+}
+// 1.5.4: Quick open's lines changed: every menu that shows them
+function quickChanged() {
+  buildTray();
+  setJumpList();
+  setDockMenu();
 }
 
 // clicking the tray icon, or starting CosmoNotes again: the list, and the notes the panic button closed (1.3.27)
@@ -107,10 +136,15 @@ function buildTray() {
     onPanicChange(buildTray); // 1.3.27: "Reopen notes" comes and goes
     onClosedChange(buildTray); // 1.3.30: "Reopen closed note" is grey with nothing to reopen
     updater.onChange(() => { if (updateLine() !== updateShown) buildTray(); }); // 1.4.0
+    quick.onQuickChange(quickChanged); // 1.5.4
   }
   const s = S.store.settings;
   updateShown = updateLine();
+  // 1.5.4: the notes in Quick open first, each with a dot of its paper colour (Windows reads & in a menu as a shortcut key)
+  const notes = quick.menuLines().map((l) => ({ label: OS.isWin() ? l.label.replace(/&/g, '&&') : l.label, icon: dotOf(l.color) || undefined, click: () => quick.openQuick(l.id) }));
   tray.setContextMenu(Menu.buildFromTemplate([
+    ...notes,
+    ...(notes.length ? [{ type: 'separator' }] : []),
     { label: 'New note', click: () => createNote() },
     { label: 'New reminder', click: newReminder }, // 1.4.67: a reminder of its own, in the list
     { label: 'All notes', click: showList },
@@ -136,6 +170,49 @@ function trayImage() {
   if (!OS.isMac()) return nativeImage.createFromPath(file);
   try { return nativeImage.createFromBuffer(fs.readFileSync(file), { scaleFactor: 2 }); } catch { return nativeImage.createFromPath(file); }
 }
+// 1.5.4: a Quick open line's picture: a rounded square of the note's paper colour with a darker edge (a pale paper still
+// shows on a white menu), drawn here: 32 px at double size, 16 px in the menu. null where it can't be made (no picture)
+const dots = new Map();
+function dotOf(color) {
+  if (dots.has(color)) return dots.get(color);
+  let img = null;
+  const hex = /^#([0-9a-f]{6})$/i.exec(PAPER[color] || PAPER.yellow);
+  if (hex && typeof nativeImage.createFromBitmap === 'function') {
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16));
+    const W = 32;
+    const px = Buffer.alloc(W * W * 4); // BGRA
+    const inside = (x, y, m, rad) => { // in a rounded square from m to W - m
+      if (x < m || y < m || x > W - m || y > W - m) return false;
+      const cx = Math.min(Math.max(x, m + rad), W - m - rad);
+      const cy = Math.min(Math.max(y, m + rad), W - m - rad);
+      return (x - cx) ** 2 + (y - cy) ** 2 <= rad * rad;
+    };
+    for (let y = 0; y < W; y++) {
+      for (let x = 0; x < W; x++) {
+        let fill = 0;
+        let edge = 0;
+        for (let sy = 0; sy < 4; sy++) {
+          for (let sx = 0; sx < 4; sx++) { // 16 samples a pixel: smooth corners
+            const X = x + (sx + 0.5) / 4;
+            const Y = y + (sy + 0.5) / 4;
+            if (inside(X, Y, 6, 7)) fill++;
+            else if (inside(X, Y, 4, 9)) edge++;
+          }
+        }
+        if (!fill && !edge) continue;
+        const dark = 1 - (0.45 * edge) / (fill + edge);
+        const at = (y * W + x) * 4;
+        px[at] = Math.round(b * dark);
+        px[at + 1] = Math.round(g * dark);
+        px[at + 2] = Math.round(r * dark);
+        px[at + 3] = Math.round((255 * (fill + edge)) / 16);
+      }
+    }
+    try { img = nativeImage.createFromBitmap(px, { width: W, height: W, scaleFactor: 2 }); } catch { img = null; }
+  }
+  dots.set(color, img);
+  return img;
+}
 // 1.4.0: the tray's update line ('' = none)
 function updateLine() {
   const u = updater.status();
@@ -144,4 +221,4 @@ function updateLine() {
   if (u.state === 'installing') return 'Installing the update…';
   return '';
 }
-module.exports = { NEW_NOTE, NEW_REMINDER, buildTray, comeBack, openedAtLogin, setAppMenu, setJumpList, setStartup, startupLabel, syncLoginItem };
+module.exports = { NEW_NOTE, NEW_REMINDER, buildTray, comeBack, openedAtLogin, setAppMenu, setDockMenu, setJumpList, setStartup, startupLabel, syncLoginItem };

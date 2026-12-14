@@ -6,8 +6,7 @@ const { checkPassword, isLocked, viewOf, wait } = require('./locks');
 const { notifyList } = require('./list-notify');
 const { applyState, setWinTitle } = require('./note-state');
 const { coverAll, groupShut, hiddenInList, hideNewlyLocked, listOpenGroups, openForNow, pushLook, unlockedForNow } = require('./list-visibility');
-const { bringToFront, closeNoteWindow, createNote, openNoteWindow, reopenClosed } = require('./note-window');
-const appPin = require('./app-pin');
+const { bringToFront, closeNoteWindow, createNote, openNote, reopenClosed } = require('./note-window');
 const TAGS = require('../src/tags');
 const { recorded } = require('./move-history');
 const { S, wins } = require('./state');
@@ -116,20 +115,7 @@ function registerListActionIpc() {
     notifyList();
     return true;
   });
-  ipcMain.handle('list:open-note', (e, id) => {
-    const n = S.store.get(id);
-    if (!n || n.deletedAt) return;
-    n.open = true;
-    S.store.save(n.id);
-    const fresh = !wins.has(n.id);
-    const win = openNoteWindow(n, { focus: true });
-    // 1.4.5: pinned over apps: it shows over whatever is in front now, until another app comes in front (main/app-pin.js)
-    if (appPin.appPinned(n)) appPin.peek(win);
-    // Its locked group was just opened with the password in the list (or everything was, with "Unlock all"),
-    // so don't ask again. 1.1.47: also a note unlocked for now (openNoteWindow already shows it; this is for "Unlock all").
-    if (fresh && isLocked(n) && (S.listUnlockedAll || openForNow(n))) { win.revealed = true; setWinTitle(win, n); }
-    notifyList();
-  });
+  ipcMain.handle('list:open-note', (e, id) => { openNote(id); }); // (note-window.js: Quick open opens notes the same way)
   // 1.3.28: everything below that changes a note or group refuses one its lock hides in the list (`hiddenInList`, `groupShut`):
   // unlock it first (the owner's wish). Opening it is how it is unlocked, so that stays.
   ipcMain.handle('list:close-note', (e, id) => {

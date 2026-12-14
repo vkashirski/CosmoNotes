@@ -5,7 +5,7 @@
   const K = window.COSMO_NOTE_KIT;
   const { V, api, $, $$, editor, body, changed, gotDates, applyLook, applyEvening, applyPanic, applyClickThrough, FX, fxName, applyFx } = K;
   // defined in a later part:
-  const closePop = K.later('closePop'), domStep = K.later('domStep'), openPop = K.later('openPop'), paintTextPanel = K.later('paintTextPanel'),
+  const closePop = K.later('closePop'), domStep = K.later('domStep'), paintTextPanel = K.later('paintTextPanel'),
     placeHandle = K.later('placeHandle'), paintUnlock = K.later('paintUnlock'), toast = K.later('toast'),
     applyChecks = K.later('applyChecks');
   // ---- the Effects pop-up (⋯ menu → Effects…): a list of icons and names
@@ -86,7 +86,6 @@
     $$('#fxPop .fxsec').forEach((s) => { s.hidden = s.dataset.t !== t; });
   }
   $$('#fxTabs button').forEach((b) => b.addEventListener('click', () => fxTab(b.dataset.t)));
-  $('#miFx').addEventListener('click', () => { openPop('#fxPop'); requestAnimationFrame(paintFxPop); });
   $('#fxX').addEventListener('click', () => closePop('#fxPop'));
   $('#fxPause').addEventListener('change', (e) => setFxPlaying(!e.target.checked));
   $('#fxInteract').addEventListener('change', (e) => setProp({ fx: { ...(V.note.fx || { e: null, f: null }), mi: e.target.checked } }));

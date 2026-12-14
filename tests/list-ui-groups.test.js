@@ -329,7 +329,7 @@ const assert = require('assert');
   assert.equal(d.notes.find((n) => n.id === A).groupId, null); assert.equal(d.groups.find((x) => x.id === pair).parentId, null, 'one Ctrl+Z: both back');
   await ui.click('#crumbs button.crumb');
   // from the right-click menus: Cut on a card, Paste into a group card
-  await ui.menu(ui.noteKey(A), 'Cut (Ctrl+X)');
+  await ui.menu(ui.noteKey(A), 'Cut');
   await ui.menu(ui.groupKey(KITCHEN), 'Paste into this group (1)');
   assert.equal((await ui.get()).notes.find((n) => n.id === A).groupId, KITCHEN, 'Paste into this group');
   await ui.key('Control+z');

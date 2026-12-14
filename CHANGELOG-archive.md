@@ -6,6 +6,145 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.5.7 – 14 December 2026
+
+The owner's wish: on a coloured sidebar row (a tab's colour, 1.4.73) the open / close arrow's hover button is that row's
+colour instead of grey: `--tc` at `--ta` + 35% (a step past the row's own hover, + 13%), its arrow in `--tfo` / `--tf`.
+Rows with no colour (Favourites, the places) keep the grey button. list-base.css `.sitem.tint .schev.fold:hover`.
+
+  list-ui-tabs (the rule is there).
+
+Not checked on a real PC yet; nothing here differs on a Mac or Linux.
+
+## 1.5.6 – 14 December 2026
+
+The owner's wish: no thin line over the sidebar's open / close arrow (it "looks like hair on the screen"). It was not a
+shadow: the arrow is `.schev.fold`, and the About / What's new folds' rule `.fold { border-top: 1px solid var(--soft) }`
+(list-groups-menus.css) hit it too, so the arrow's rounded corners bent that border into a small arc. The rule is
+`details.fold` now; the arrow keeps its small grey button on hover. He picked "Clean" of five mocks
+("CosmoNotes sidebar arrow options").
+
+  list-ui-tabs (the arrow has no top border).
+
+Not checked on a real PC yet; nothing here differs on a Mac or Linux.
+
+## 1.5.5 – 13 December 2026
+
+The owner's wish: the note's ⋯ menu is reworked. It is now the same kind of menu as a right-click: tags at the top, then
+Add to ▸, Note design…, Effects…, Other settings…, then Duplicate / Lock / Delete, then when the note was made and last
+edited. The looks moved into **Note design**, a pop-up of its own that can be dragged like Effects and Other settings.
+He picked the order from four mocks ("CosmoNotes – menus mock", round 8, mock 2: tags first).
+
+- **The ⋯ menu** (src/note/menus-voice-ink.js "the ⋯ menu", `noteMenu`): built each time with `showMenu`, so it opens in
+  the right-click menu's window (kind `'more'`): clipped to the note's top-right corner (its right edge 4 px in), under
+  the top bar; it shows whole on a small or rolled-up note (`SHOWS_ROLLED` has `'more'`); it has no grip and can't be
+  dragged; a click anywhere else, Esc or ⋯ again closes it (⋯ is its `owner`, `aria-expanded`). The lines Effects… and
+  Other settings… lost their value text ("Snow · Stardust", "1 changed"): a right-click menu's lines have none. A note's
+  lock still hides ⋯ (note-text.css), so the menu is never built for a hidden note.
+- **showMenu blocks** (menus-voice-ink.js `makePane`): an item can be `{ block, fit }`, an element shown as it is (the
+  tags, the dates): the arrow keys skip it, a click in it leaves the menu open, and `fit()` runs once it is on the page,
+  before the menu's window is sized and placed.
+- **Tags, two rows at most** (the owner's wish; src/tags.js `picker({ rows })`, `fit`): the chips that don't fit are left
+  out from the end, this note's own last, and stay out until the menu opens again (pressing a chip never makes others
+  jump). + Add opens Manage tags, which now has them all: with `toggle`, each row's chip puts the tag on this note or
+  takes it off (`manager({ have, toggle })`, `setHave`; greyed when not on it). note/tags.js: `tagsBlock` replaces
+  `paintTags`; the tags width is the menu's (`.mtags { width: 0; min-width: 100% }`, the menu at least 224 px).
+- **Note design** (`#menu`, the old ⋯ pop-up): Title, Title while locked, Title font, Colour, See-through and solid on
+  hover. It keeps the id `#menu` and the window kind `'menu'` (main/ink-geometry.js, the tests); its window is called
+  "Note design". `#tagHere`, `#miFx`, `#miChecks`, `#miAddTo`, the action lines and `#dates` are gone from note.html;
+  base.js `datesLines`, panels.js `duplicateNote` / `trashNote` serve the new menu.
+- **»'s line** for ⋯ is "Tags, design and more"; ⋯'s tooltip says the same.
+- Tests: note-ui-bar (the menu's lines, place, Add to ▸, Esc / ⋯ again, the pop-ups it opens, a rolled-up note),
+  note-ui-tags (the menu's tags, two rows, Manage tags puts a tag on the note), note-ui (Note design and Other settings
+  opened through the kit), code-structure (toggleLock / tagsBlock through `K.later`).
+
+Not checked on a real PC yet: the menu's window at the note's corner over other apps, and on a Mac and on Linux.
+
+## 1.5.4 – 13 December 2026
+
+The owner's wish: a note's right-click menu and its ⋯ menu get **Add to ▸** (Favourites, the sidebar, and a new
+**Quick open**), and a note in Quick open opens straight from the tray icon's menu, the taskbar button's right-click
+(Windows' jump list) and a Mac's Dock icon menu. The owner's name was "Taskbar Quickaccess"; it is called Quick open,
+since it is in the tray's menu on every system as well as the taskbar's.
+
+- **Add to ▸ in a note** (src/note/menus-voice-ink.js "Add to"): three lines, ticked while the note is in each one, a
+  click puts it in or takes it out and says so (a toast): Favourites (the list's star; not an edit), Sidebar (Tabs in the
+  Tabs layout: the list's shortcuts, `settings.sideNotes`), Quick open ("Quick open (full)" and off at 10). In the
+  right-click menu it is the last line, on the note's paper only (`#scroller`; main/web.js now sends a right-click with
+  no lines of its own too, with `addTo` when it wasn't in a box); in the ⋯ menu it is `#miAddTo` "Add to…", whose lines
+  open beside it like a sub-menu: to the right, or to the left when the screen has no room there. Main answers
+  (main/ipc-add-to.js `note:add-to`, `note:add-to-set`): nothing for a window that hides its note, or a note its lock
+  hides in the list.
+- **Quick open** (main/quick-open.js, `settings.quickNotes`, store.js `QUICK_MAX` 10 / `cleanQuickNotes`): in the order
+  added. The tray's menu starts with them, each with a dot of its paper colour (tray.js `dotOf`, drawn as a 32 px bitmap
+  at double size; Windows doubles `&`); Windows' taskbar list has a "Quick open" group above New note / New reminder
+  (`setJumpList` replaces `setUserTasks`: one call sets the whole list), each line starting CosmoNotes with
+  `--open-note=<id>` (main.js: at start and as a second start, just that note); a Mac's Dock menu has them with New note
+  and New reminder (`setDockMenu`, new there). Linux: the tray's menu. The menus are built again when their lines change
+  (list-notify.js `onNotesChanged` → `check`): a title typed, a note locked, binned, restored. A locked note shows its
+  title while locked, or "Locked note". A note its lock hides isn't added, but stays; in the Bin it leaves the menus;
+  deleted for good, it leaves the list (store.js `destroy`). A note taken off Windows' list ("Remove from this list")
+  leaves Quick open too, since Windows refuses a list that adds it back.
+- **The list's card menu has the same Add to ▸** (list/settings-menus.js `addToLine`): its old lines Add to / Remove from
+  favourites and Add to / Remove from sidebar (tabs) are in it now, ticked the same way, with Quick open (list:quick). A
+  card its lock hides has only the lines it is in, to take it off (its star can't change). The list's menu has sub-menus
+  for it (`showCtx` / `fillMenu` / `openSub`): a second list `#ctxSub` beside `#ctx`, to the right, or to the left when the
+  window has no room there; it opens on a click or when the mouse rests on its line, and resting on another line closes it.
+- **Opening a note by hand** is one function now (note-window.js `openNote`): the list's card and Quick open.
+- **Unconfirmed** (only a real PC can tell): the taskbar's Quick open group and its lines starting the note, Windows'
+  "Remove from this list", the tray's colour dots, a Mac's Dock menu, the tray menu on Linux.
+- **Tests:** quick-open (new area), platforms (setJumpList on Windows, the Dock's menu on a Mac, the tray's line
+  everywhere), note-ui-bar (Add to ▸ in the right-click and ⋯ menus, right / left), list-ui-cards (the card's Add to ▸, right and left), list-ui-tabs (the sidebar's line in it; the test helper's
+  `menu(sel, 'Add to › Tabs')`, `subMenu`, `subLabels`).
+
+## 1.5.3 – 12 December 2026
+
+The owner's wish: Cut, Copy and Paste no longer show their keys (Ctrl+X / Ctrl+C / Ctrl+V) in the app; people know them.
+
+- **Labels and hints without the keys:** a card's right-click Cut / Copy (list/settings-menus.js `noteMenu`), the picked
+  cards' right-click, their bar's Cut / Copy / Paste hints and the "Cut N items" toast (list/picking.js), the picture viewer's Copy button title
+  (list.html `#pvCopy`) and the feature list's line (about.js). The keys work as before.
+- **Test:** list-ui-groups picks the card menu's "Cut".
+
+## 1.5.2 – 12 December 2026
+
+The release workflow's tests failed on GitHub's runner (list-ui-cards: "over a card's middle: Make a group"); behind it,
+a small drag bug.
+
+- **A drag over within one frame left its look behind** (list/cards.js `startDrag`): the card's faded look and the
+  glowing back button (`.dragging`, `body.is-dragging`) come from the next frame, which came after `endDrag` had already
+  taken them off. A quick flick, and every drag in the tests. The frame now adds them only while that drag still goes on
+  (`V.drag === item`).
+- **The test aimed at gliding cards:** after a move the cards glide 0.3 s to their new places (1.4.83 `glide`). On a busy
+  PC the test's next drag came during that, at the card's drawn middle, while the list measures where the card rests
+  (1.4.85 `spotRect`): 59 to 84 px apart, the edge zone, so a bar instead of a group. The test's `dragTo` waits for the
+  cards' animations (`settled`) as a person would see them rest; reproduced 3 failures in 8 runs side by side before,
+  0 in 8 after. testing.md says so.
+- **Tests:** list-ui-cards (no card left faded, no back button glowing, after drags within one frame).
+
+## 1.5.1 – 12 December 2026
+
+Pinned notes stay on top on a Mac and on Linux the way they do on Windows (the owner asked whether a plain pin works
+there: on most of today's desktops it would not have).
+
+- **A Mac:** a full-screen app is a desktop (Space) of its own, and a window stays on the Space it opened on, so a pinned
+  note was neither over full-screen apps nor on the other desktops. main/os.js `onEverySpace`: an on-top window goes on
+  every Space and over full-screen apps (`setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true,
+  skipTransformProcessType: true })`), and back on one when it comes down: note-state.js `setOnTop`, the drawing layer
+  (ink-window.js), a ringing reminder (ring-window.js). `skipTransformProcessType`: without it every call hides the Dock
+  icon and the windows for a moment.
+- **Linux on Wayland** (most desktops now; Electron draws with Wayland there by itself): Wayland desktops ignore a window
+  that asks to stay on top, so a pinned note was a normal window. Through XWayland it works: `--ozone-platform=x11`.
+  Electron picks how it draws before main.js runs, so the switch is on the command line: package.json
+  `linux.executableArgs` (the .deb's menu entry), tray.js `linuxAutostart` (at login), and else main.js starts CosmoNotes
+  again with it before anything opens (os.js `needsX11`: Linux, a Wayland session, an X server to use, the switch not
+  there yet; an AppImage starts its own file). Updates keep it (their restart keeps the arguments).
+- **Tests:** platforms (a Mac: pinned on every desktop and back; `linux-wayland`: the restart, and when not; the autostart
+  line), release (`executableArgs`).
+- **Unconfirmed until tried on a real Mac / Linux PC:** a pinned note over a full-screen app (a Mac may show it only for
+  apps that have no Dock icon; then the next step is CosmoNotes without one), how CosmoNotes looks through XWayland on a
+  sharp (HiDPI) screen with fractional scaling (it can be a little soft there).
+
 ## 1.5.0 – 12 December 2026
 
 The owner's wish: CosmoNotes installs and runs on a Mac and on Linux, and people who find it on GitHub download a ready

@@ -603,26 +603,115 @@
 
   // ---------- right-click menu
   // the card that was right-clicked gets a faint outline while its menu is open (1.1.16)
+  // items: [{ label, icon, run, danger, disabled, checked (true / false: a line that can be ticked), hint (1.5.8: words on
+  // hover), sub: [items] } | '-' | null]
+  // 1.5.4 (the owner's wish): a line with `sub` (Add to ▸) opens its lines in a second list (#ctxSub) beside it: to the
+  // right, or to the left when the window has no room on the right; a click on the line or the mouse resting on it opens
+  // it, resting on another line closes it
   V.ctxCard = null;
   // away(e): run when a click outside the menu closes it (1.4.54: the picked cards' menu forgets the picks)
   let ctxAway = null;
-  function hideCtx() { ctxAway = null; $('#ctx').hidden = true; document.querySelectorAll('.card.ctxon').forEach((c) => c.classList.remove('ctxon')); }
+  let subRest = 0; // the timer of the line the mouse rests on
+  // 1.5.9 (the owner's wish): a sub-menu opens sooner, and closes only when the mouse really rests on another line (still on
+  // it when the time is up): a line crossed on the way into the sub-menu closes nothing, and the sub-menu itself stops it
+  const OPEN_REST = 110;
+  const CLOSE_REST = 300;
+  // 1.5.9: a line's hint (Quick open's): the menu's own (#ctxHint), under the list of its line, after HINT_REST ms
+  const HINT_REST = 350;
+  let hintTimer = 0;
+  // the menu line the mouse is on now (null between lines and outside the menus): a rest acts only if it is still there
+  let under = null;
+  document.addEventListener('mousemove', (e) => { under = e.target && e.target.closest ? e.target.closest('#ctx .mi, #ctxSub .mi') : null; }, true);
+  document.documentElement.addEventListener('mouseleave', () => { under = null; });
+  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) under = null; }, true); // (out of the window)
+  function hideHint() { clearTimeout(hintTimer); hintTimer = 0; $('#ctxHint').hidden = true; $('#ctxHint').textContent = ''; }
+  function hintOn(b, it) {
+    const box = $('#ctxHint');
+    if (!box.hidden && box.dataset.for === it.label) return;
+    hideHint();
+    if (!it.hint) return;
+    hintTimer = setTimeout(() => {
+      if (!b.isConnected || under !== b) return;
+      const list = b.parentElement.getBoundingClientRect();
+      box.textContent = it.hint;
+      box.dataset.for = it.label;
+      box.style.width = `${Math.max(list.width, 220)}px`;
+      box.hidden = false;
+      const hgt = box.offsetHeight;
+      const below = list.bottom + 4;
+      box.style.left = `${Math.max(6, Math.min(list.left, innerWidth - box.offsetWidth - 6))}px`;
+      box.style.top = `${below + hgt <= innerHeight - 6 ? below : Math.max(6, list.top - hgt - 4)}px`;
+    }, HINT_REST);
+  }
+  const GAP = 2; // px between the menu and its sub-menu
+  const TICK = '<svg class="mtick" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const MORE = '<svg class="msub" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+  function hideSub() {
+    clearTimeout(subRest);
+    hideHint();
+    $('#ctxSub').hidden = true;
+    $('#ctxSub').innerHTML = '';
+    for (const b of $('#ctx').querySelectorAll('.mi.open')) { b.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); }
+  }
+  function hideCtx() { ctxAway = null; hideSub(); $('#ctx').hidden = true; document.querySelectorAll('.card.ctxon').forEach((c) => c.classList.remove('ctxon')); }
+  // one list's lines into box (#ctx or #ctxSub)
+  function fillMenu(box, items, top) {
+    box.innerHTML = '';
+    for (const it of items) {
+      if (!it) continue;
+      if (it === '-') { box.append(h('div', { class: 'sep' })); continue; }
+      const box2 = typeof it.checked === 'boolean';
+      const b = h('button', {
+        class: 'mi' + (it.danger ? ' danger' : ''),
+        disabled: it.disabled || null,
+        role: box2 ? 'menuitemcheckbox' : 'menuitem',
+        onclick: () => { if (it.sub) { openSub(b, it.sub); return; } hideCtx(); it.run(); },
+      }, h('span', { class: 'mic', html: it.icon || '' }), h('span', {}, it.label));
+      if (box2) b.setAttribute('aria-checked', String(it.checked));
+      if (it.hint) b.setAttribute('aria-description', it.hint); // (1.5.9: shown by the menu's own hint, hintOn)
+      if (it.checked) b.insertAdjacentHTML('beforeend', TICK);
+      if (it.sub) { b.insertAdjacentHTML('beforeend', MORE); b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); }
+      b.addEventListener('mousemove', () => hintOn(b, it));
+      if (it.hint) b.addEventListener('mouseleave', hideHint);
+      if (top) {
+        b.addEventListener('mousemove', () => {
+          clearTimeout(subRest);
+          if (b.classList.contains('open')) return;
+          subRest = setTimeout(() => {
+            if (!b.isConnected || under !== b) return; // the mouse went on: into the sub-menu, or away
+            if (it.sub) openSub(b, it.sub); else if (!$('#ctxSub').hidden) hideSub();
+          }, it.sub ? OPEN_REST : CLOSE_REST);
+        });
+      }
+      box.append(b);
+    }
+  }
+  function openSub(b, items) {
+    clearTimeout(subRest);
+    if (b.classList.contains('open')) return;
+    hideSub();
+    const sub = $('#ctxSub');
+    fillMenu(sub, items, false);
+    sub.hidden = false;
+    b.classList.add('open');
+    b.setAttribute('aria-expanded', 'true');
+    const r = b.getBoundingClientRect();
+    const menu = $('#ctx').getBoundingClientRect();
+    const w = sub.offsetWidth;
+    const hgt = sub.offsetHeight;
+    const pad = parseFloat(getComputedStyle(sub).paddingTop) || 0; // its first line level with the one that opened it
+    const x = menu.right + GAP + w <= innerWidth - 6 ? menu.right + GAP : menu.left - GAP - w;
+    sub.style.left = `${Math.max(6, x)}px`;
+    sub.style.top = `${Math.max(6, Math.min(r.top - pad, innerHeight - hgt - 6))}px`;
+  }
   function showCtx(e, items, away = null) {
     const ctx = $('#ctx');
+    hideSub();
     document.querySelectorAll('.card.ctxon').forEach((c) => c.classList.remove('ctxon'));
     const card = e.target && e.target.closest ? e.target.closest('.card') : null;
     if (card) card.classList.add('ctxon');
     V.ctxCard = card; // 1.1.22: Edit design opens next to it (the menu item runs after hideCtx)
-    ctx.innerHTML = '';
-    for (const it of items) {
-      if (!it) continue;
-      if (it === '-') { ctx.append(h('div', { class: 'sep' })); continue; }
-      ctx.append(h('button', {
-        class: 'mi' + (it.danger ? ' danger' : ''),
-        disabled: it.disabled || null,
-        onclick: () => { hideCtx(); it.run(); },
-      }, h('span', { class: 'mic', html: it.icon || '' }), h('span', {}, it.label)));
-    }
+    fillMenu(ctx, items, true);
     ctx.hidden = false;
     ctxAway = away;
     const w = ctx.offsetWidth;
@@ -631,24 +720,47 @@
     ctx.style.top = `${Math.max(6, Math.min(e.clientY, innerHeight - hgt - 6))}px`;
   }
   document.addEventListener('mousedown', (e) => {
-    if (e.target.closest('#ctx')) return;
+    if (e.target.closest('#ctx, #ctxSub')) return;
     const away = $('#ctx').hidden ? null : ctxAway;
     hideCtx();
     if (away) away(e);
   });
   window.addEventListener('blur', hideCtx);
   $('#viewNotes').addEventListener('scroll', hideCtx, { passive: true });
+  // 1.5.9: the mouse in the sub-menu: a line it crossed on the way there closes nothing
+  $('#ctxSub').addEventListener('mouseenter', () => clearTimeout(subRest));
 
   // "Select" in a note's menu (and nothing else but the lock options on a shut note: isShut, 1.3.28); a group's has none (1.4.73)
   const pickItem = (key) => ({ label: 'Select (Ctrl+click)', icon: ICON.check, run: () => { sel.add(key); V.selAnchor = key; paintCards(); } });
-  // 1.4.80: a note can be added to the sidebar as a shortcut (list/events.js setShortcut); 1.4.86: in the Tabs layout the
-  // same shortcut is a tab, so the line names where it shows. Only the shortcuts change, never the note. A note its lock
-  // hides isn't added, but one already there can be taken off
-  function sideLine(n) {
-    const where = V.state.settings.listView === 'sidebar' ? 'sidebar' : 'tabs';
-    const icon = where === 'sidebar' ? ICON.side : ICON.pin;
-    if (isShortcut(n.id)) return { label: `Remove from ${where}`, icon, run: () => setShortcut(n.id, false) };
-    return isShut('note', n) ? null : { label: `Add to ${where}`, icon, run: () => setShortcut(n.id, true) };
+  // 1.5.4 (the owner's wish): Add to ▸, as in a note (src/note/menus-voice-ink.js): Favourites, the sidebar and Quick open,
+  // each ticked while the note is in it; a click puts it in or takes it out. 1.4.80: the sidebar's shortcuts
+  // (list/events.js setShortcut; 1.4.86: in the Tabs layout the same shortcut is a tab, so the line says Tabs). Quick open
+  // (main/quick-open.js): the tray's and taskbar's menus. Only those lists change, never the note, except the star. A note
+  // its lock hides isn't added to anything: its Add to has only what it is in, to take it off (no star: that changes it)
+  const QUICK_MAX = 10; // = store.js QUICK_MAX (quick-open.test.js checks)
+  // 1.5.8 (the owner's wish): what Quick open is, on hover of its line (src/note/menus-voice-ink.js QUICK_HINT has the
+  // same; texts.test.js checks)
+  const QUICK_HINT = {
+    win32: 'Open this note from the app icon: right-click it on the taskbar, or click it in the tray.',
+    darwin: 'Open this note from the app icon: click it in the menu bar, or right-click it in the Dock.',
+    linux: 'Open this note from the app icon in the tray.',
+    full: 'Quick open is full at 10 notes. Take one out to add this one.',
+  };
+  function addToLine(n) {
+    const tabs = V.state.settings.listView !== 'sidebar';
+    const quick = Array.isArray(V.state.settings.quickNotes) ? V.state.settings.quickNotes : [];
+    const inSide = isShortcut(n.id);
+    const inQuick = quick.includes(n.id);
+    const full = !inQuick && quick.length >= QUICK_MAX;
+    const shut = isShut('note', n);
+    const lines = [
+      shut ? null : { label: 'Favourites', icon: ICON.star, checked: !!n.favorite, run: () => setFav([`n:${n.id}`], !n.favorite) },
+      shut && !inSide ? null : { label: tabs ? 'Tabs' : 'Sidebar', icon: tabs ? ICON.pin : ICON.side, checked: inSide, run: () => setShortcut(n.id, !inSide) },
+      shut && !inQuick ? null : { label: full ? 'Quick open (full)' : 'Quick open', icon: ICON.quick, checked: inQuick, disabled: full,
+        hint: full ? QUICK_HINT.full : QUICK_HINT[OS] || QUICK_HINT.win32,
+        run: async () => { if (await S.list.quick(n.id, !inQuick) !== inQuick) toast(inQuick ? 'Removed from Quick open.' : 'Added to Quick open.'); } },
+    ].filter(Boolean);
+    return lines.length ? { label: 'Add to', icon: ICON.addTo, sub: lines } : null;
   }
   // extra: lines above the rest (1.4.80: the sidebar's Move up / Move down)
   function noteMenu(n, e, extra = []) {
@@ -659,15 +771,12 @@
           : { label: 'Unlock…', icon: ICON.unlock, run: () => unlockNoteNow(n) },
       n.ownLock ? { label: 'Remove lock…', icon: ICON.unlock, run: () => unlockNote(n) } : null,
     ];
-    if (isShut('note', n)) { showCtx(e, [...extra, pickItem(`n:${n.id}`), sideLine(n), '-', ...locks]); return; }
+    if (isShut('note', n)) { showCtx(e, [...extra, pickItem(`n:${n.id}`), addToLine(n), '-', ...locks]); return; }
     showCtx(e, [
       ...extra,
-      // 1.1.22 (sixth round, the owner's order): favourites first, then Edit design; "Open on desktop" / "Bring to front"
+      // 1.1.22 (sixth round, the owner's order): favourites first (1.5.4: in Add to ▸), then Edit design; "Open on desktop" / "Bring to front"
       // is gone (clicking the card opens it)
-      n.favorite
-        ? { label: 'Remove from favourites', icon: ICON.star, run: () => setFav([`n:${n.id}`], false) }
-        : { label: 'Add to favourites', icon: ICON.star, run: () => setFav([`n:${n.id}`], true) },
-      sideLine(n),
+      addToLine(n), // 1.5.4: Favourites, Sidebar / Tabs, Quick open (was three lines)
       { label: 'Note design…', icon: ICON.edit, run: () => openEdit(n) }, // 1.4.15: was Edit design
       { label: 'Reminders…', icon: ICON.clock, run: () => openRemindSheet(n) }, // 1.4.1
       { label: 'Tags…', icon: ICON.tag, run: () => openTagSheet([{ kind: 'note', note: n }]) }, // 1.4.10
@@ -679,8 +788,8 @@
       '-',
       ...locks,
       n.groupId ? { label: 'Take out of group', icon: ICON.out, run: () => S.groups.moveUp(n.id) } : null,
-      { label: 'Cut (Ctrl+X)', icon: ICON.cut, run: () => bulkCut([`n:${n.id}`]) }, // 1.4.9
-      { label: 'Copy (Ctrl+C)', icon: ICON.copy, run: () => bulkCopy([`n:${n.id}`]) },
+      { label: 'Cut', icon: ICON.cut, run: () => bulkCut([`n:${n.id}`]) }, // 1.4.9
+      { label: 'Copy', icon: ICON.copy, run: () => bulkCopy([`n:${n.id}`]) },
       '-',
       noteIsLocked(n)
         ? { label: 'Locked: can’t be deleted', icon: ICON.trash, disabled: true, run: () => {} }

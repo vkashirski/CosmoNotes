@@ -8,7 +8,7 @@ const { fitBounds, visibleOnSomeDisplay } = require('./display');
 const { hardenContents } = require('./web');
 const { familyFocused, liftBar, liftBars, watchInkBar } = require('./ink-window');
 const { notifyList } = require('./list-notify');
-const { applyState, raised, setRolled, titleOf } = require('./note-state');
+const { applyState, raised, setRolled, setWinTitle, titleOf } = require('./note-state');
 const { groupOpenInList, openForNow } = require('./list-visibility');
 const { closedChanged, noteClosed, takeClosed } = require('./closed-notes');
 const appPin = require('./app-pin');
@@ -218,6 +218,24 @@ function closeNoteWindow(id, { byHand = false } = {}) {
   if (win && !win.isDestroyed()) { if (byHand) win.byHand = true; win.close(); }
 }
 
+// a note opened by hand: a card in the list, 1.5.4 Quick open (the tray, the taskbar's list, a Mac's Dock). It opens with the
+// focus, or comes up if it is open already; a locked one asks for its PIN in its window.
+function openNote(id) {
+  const n = S.store.get(id);
+  if (!n || n.deletedAt) return null;
+  n.open = true;
+  S.store.save(n.id);
+  const fresh = !wins.has(n.id);
+  const win = openNoteWindow(n, { focus: true });
+  // 1.4.5: pinned over apps: it shows over whatever is in front now, until another app comes in front (main/app-pin.js)
+  if (appPin.appPinned(n)) appPin.peek(win);
+  // Its locked group was just opened with the password in the list (or everything was, with "Unlock all"),
+  // so don't ask again. 1.1.47: also a note unlocked for now (openNoteWindow already shows it; this is for "Unlock all").
+  if (fresh && isLocked(n) && (S.listUnlockedAll || openForNow(n))) { win.revealed = true; setWinTitle(win, n); }
+  notifyList();
+  return n.id;
+}
+
 // 1.3.30: Ctrl+Shift+T in the list, the tray's "Reopen closed note": the note closed last opens again where it was
 // (main/closed-notes.js). A locked note asks for its PIN, as when it is opened from the list.
 function reopenClosed() {
@@ -303,4 +321,4 @@ function refitAll() {
     }
   }
 }
-module.exports = { bringToFront, closeNoteWindow, createNote, duplicateNote, enforcePinned, openNoteWindow, refitAll, reopenClosed, touchNote, unrollWin };
+module.exports = { bringToFront, closeNoteWindow, createNote, duplicateNote, enforcePinned, openNote, openNoteWindow, refitAll, reopenClosed, touchNote, unrollWin };

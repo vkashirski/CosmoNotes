@@ -3,7 +3,9 @@
 .aboutlogo { width: 42px; height: 42px; flex: none; stroke: none; }
 .abouthead h3 { margin: 0; }
 .abouthead small { display: block; color: var(--mute); font: 700 12px var(--ui); margin-top: 1px; }
-.fold { border-top: 1px solid var(--soft); }
+/* 1.5.6: details.fold only (About's features, What's new). A bare .fold also hit the sidebar's arrow (.schev.fold) and
+   drew a thin line over it */
+details.fold { border-top: 1px solid var(--soft); }
 .fold summary {
   display: flex; align-items: center; gap: 8px;
   padding: 10px 2px;
@@ -177,6 +179,20 @@
 .ctx .mic svg { width: 16px; height: 16px; }
 .ctx .mi.danger, .ctx .mi.danger .mic { color: var(--danger); }
 .ctx .sep { height: 1px; margin: 4px 8px; background: var(--soft2); }
+/* 1.5.4: a tick (on) or › (a sub-menu: Add to ▸, lit while its lines show in #ctxSub beside the menu) at a line's end */
+.ctx .mi .mtick, .ctx .mi .msub { margin-left: auto; width: 15px; height: 15px; flex: none; color: var(--ink3); }
+.ctx .mi.open { background: var(--soft); }
+.ctx.csub { min-width: 170px; z-index: 41; }
+/* 1.5.9: a menu line's hint (Quick open's), the menu's own: under the list of its line */
+.ctxhint {
+  position: fixed; z-index: 42; box-sizing: border-box; max-width: 300px;
+  padding: 7px 10px; border-radius: 9px;
+  background: var(--ink); color: var(--card2);
+  font: 600 12px/1.4 var(--ui);
+  box-shadow: 0 6px 16px rgba(60,40,10,.22);
+  animation: drop .12s ease-out; pointer-events: none;
+}
+.ctxhint[hidden] { display: none; }
 
 /* ================================================================ app-styled pop-up */
 .modal {

@@ -662,6 +662,8 @@ body.dark .sitem .spaper, body.dark .ntab .spaper { box-shadow: inset 0 0 0 1px 
    or closes; a bigger target, the same room (18 - 9 - 12 = 12 - 6 - 9) */
 .sitem .schev.fold { width: 18px; margin: 0 -12px 0 -9px; border-radius: 5px; pointer-events: auto; cursor: pointer; }
 .sitem .schev.fold:hover { background: var(--soft2); color: var(--ink); }
+/* 1.5.7 (the owner's wish): on a coloured row the arrow's button is that colour, a step stronger than the row's hover */
+.sitem.tint .schev.fold:hover { background: color-mix(in srgb, var(--tc) calc(var(--ta) + 35%), transparent); color: var(--tfo, var(--tf)); }
 .sitem .schev.fold:focus-visible { outline: 2px solid color-mix(in oklab, var(--ink) 40%, transparent); outline-offset: -2px; }
 .sitem .schev svg { width: 11px; height: 11px; stroke-width: 2.6; transition: transform 160ms cubic-bezier(.23, 1, .32, 1); }
 .sitem .schev.open svg { transform: rotate(90deg); }

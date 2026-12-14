@@ -134,7 +134,8 @@ const base = { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, cle
     ['note', 'settings', 'hidden', 'dirty', 'savedRange']);
   assert.equal(K.V.note, null, 'the shared variables start as before'); assert.equal(K.V.dirty, false);
   // two later-part functions are wired up while the window loads: they go through K.later (they work once all parts have loaded)
-  assert.ok(/\$\('#btnRelock'\)\.addEventListener\('click', relock\)/.test(parts[2].code) && parts[2].later.includes('relock') && parts[2].later.includes('toggleLock'), 'relock / toggleLock from the lock part');
+  assert.ok(/\$\('#btnRelock'\)\.addEventListener\('click', relock\)/.test(parts[2].code) && parts[2].later.includes('relock'), 'relock from the lock part');
+  assert.ok(parts[6].later.includes('toggleLock') && parts[6].later.includes('tagsBlock'), 'the ⋯ menu (1.5.5): toggleLock from the lock part, its tags from the tags part');
 }
 {
   const { K } = checkKit('list', 'list', ['base', 'cards', 'picking', 'settings-menus', 'effects-design', 'actions-locks', 'feedback', 'events'], 'COSMO_LIST_KIT', false,

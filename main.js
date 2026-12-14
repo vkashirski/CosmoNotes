@@ -8,7 +8,8 @@ const { migrateOldData } = require('./main/migrate');
 const { spellLanguages } = require('./main/settings');
 const { bringToFront, createNote, enforcePinned, openNoteWindow, refitAll } = require('./main/note-window');
 const { newReminder, showList } = require('./main/list-window');
-const { NEW_NOTE, NEW_REMINDER, buildTray, comeBack, openedAtLogin, setAppMenu, setJumpList, syncLoginItem } = require('./main/tray');
+const { NEW_NOTE, NEW_REMINDER, buildTray, comeBack, openedAtLogin, setAppMenu, setDockMenu, setJumpList, syncLoginItem } = require('./main/tray');
+const quick = require('./main/quick-open');
 const { reopenPanicked, stopShortcut, syncShortcut } = require('./main/panic');
 const { startEveningClock } = require('./main/evening');
 const { registerIpc } = require('./main/ipc');
@@ -73,7 +74,8 @@ function start() {
   }
   syncLoginItem();
   buildTray();
-  setJumpList(); // 1.4.54: New note in the taskbar button's right-click menu (main/tray.js)
+  setJumpList(); // 1.4.54: New note in the taskbar button's right-click menu (main/tray.js); 1.5.4: and the Quick open notes
+  setDockMenu(); // 1.5.4: a Mac's Dock icon menu: the Quick open notes, New note, New reminder
   syncShortcut(); // 1.3.27: the panic button's shortcut (main/panic.js)
   startEveningClock(); // 1.3.27: evening colours (main/evening.js)
   startUpdates(); // 1.4.0: the update check (main/ipc-update.js)
@@ -81,12 +83,14 @@ function start() {
   const atLogin = openedAtLogin(); // --startup (Windows, Linux) or a Mac's login item (main/tray.js)
   const newNote = process.argv.includes(NEW_NOTE); // 1.4.54: started by the taskbar's New note
   const newRem = process.argv.includes(NEW_REMINDER); // 1.4.67: ... or its New reminder
+  const quickId = quick.noteArg(process.argv); // 1.5.4: ... or one of its Quick open notes
   // 1.4.1: not a note one of its reminders hides until it goes off (main/reminders.js)
   const toOpen = S.store.all().filter((n) => n.open && !n.deletedAt && !REMIND.hiddenNow(n.reminders));
   for (const n of toOpen) openNoteWindow(n, { focus: false });
   const back = reopenPanicked(); // 1.3.27: notes the panic button closed before CosmoNotes quit
   if (newNote) createNote();
   else if (newRem) newReminder();
+  else if (quickId && quick.openQuick(quickId)) { /* that note, with the focus */ }
   else if (!atLogin && toOpen.length === 0 && !back) showList();
   startReminders(); // 1.4.1: what went off while CosmoNotes was closed (main/reminders.js)
 
@@ -110,6 +114,8 @@ if (OS.needsX11()) {
     if (!S.store) return;
     if (argv.includes(NEW_NOTE)) { createNote(); return; } // 1.4.54: the taskbar's New note: just the note
     if (argv.includes(NEW_REMINDER)) { newReminder(); return; } // 1.4.67: its New reminder: the list with a new one
+    const quickId = quick.noteArg(argv); // 1.5.4: a Quick open note: just that note (nothing if it left Quick open)
+    if (quickId) { quick.openQuick(quickId); return; }
     bringToFront();
     comeBack(); // the list, and (1.3.27) the notes the panic button closed
   });

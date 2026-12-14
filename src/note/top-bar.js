@@ -30,7 +30,7 @@
     btnPin: () => [{ id: 'btnPin', label: 'Pin on top', checked: pressed('btnPin') }, { id: 'pinMenu', label: 'Pin options…' }],
     btnRoll: () => [{ id: 'btnRoll', label: body.classList.contains('rolled') ? 'Unroll' : 'Roll up' }],
     btnCloseAll: () => [{ id: 'btnCloseAll', label: 'Close all menus' }],
-    btnMenu: () => [{ id: 'btnMenu', label: 'Title, colour and more…' }],
+    btnMenu: () => [{ id: 'btnMenu', label: 'Tags, design and more' }],
     btnMin: () => [{ id: 'btnMin', label: 'Minimise' }],
     btnMax: () => [{ id: 'btnMax', label: body.classList.contains('maxed') ? 'Normal size' : 'Maximise' }],
   };

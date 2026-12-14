@@ -8,9 +8,9 @@
   // defined in a later part:
   const openLinkForm = K.later('openLinkForm'), insertTable = K.later('insertTable'), hideCtx = K.later('hideCtx'),
     startRecording = K.later('startRecording'), openDraw = K.later('openDraw'), relock = K.later('relock'),
-    toggleLock = K.later('toggleLock'), saveInk = K.later('saveInk'), inkUndo = K.later('inkUndo'),
+    saveInk = K.later('saveInk'), inkUndo = K.later('inkUndo'),
     inkRedo = K.later('inkRedo'), finishStroke = K.later('finishStroke'), toast = K.later('toast'),
-    speakToText = K.later('speakToText'), openRemind = K.later('openRemind'), paintTags = K.later('paintTags');
+    speakToText = K.later('speakToText'), openRemind = K.later('openRemind');
   // ================================================================ popovers
   // 1.1.16: the ⋯ menu and the Effects pop-up can be dragged (by their grip) and out of the note, like the
   // toolbars: id → { out: barOut(…), move: movable(…) } (filled in further down, next to the toolbars)
@@ -68,7 +68,7 @@
     syncPops();
     // 1.4.65: a rolled-up note has no room inside: the pop-up opens outside it (ink-out.js startOutside)
     if (popOuts[id]) { if (V.note && V.note.rolled) popOuts[id].out.startOutside(); else popOuts[id].out.start(); popOuts[id].move.place(); }
-    if (id === '#menu') { colorStrip.reveal($('#colors .sw.on')); paintTags(); } // 1.4.10: its tags (tags.js)
+    if (id === '#menu') colorStrip.reveal($('#colors .sw.on'));
   }
   function togglePop(id) {
     if (!$(id).hidden) closePop(id);
@@ -98,7 +98,7 @@
     }
   }
   groupSwitches(document, '.check.switch');
-  // 1.4.71 (the owner's wish): Note settings shows "More" at its bottom while it has more below than the note shows (like
+  // 1.4.71 (the owner's wish): Note design (Note settings until 1.5.5) shows "More" at its bottom while it has more below than the note shows (like
   // the reminders panel, src/remind-ui.js); a click goes down. It sits over the last rows (sticky, its height taken back
   // by its margin), so nothing moves. Outside the note the pop-up shows whole, so it never shows there.
   function moreBelow(box) {
@@ -157,7 +157,6 @@
   $('#btnCt').addEventListener('pointermove', () => wakeCt(true));
   $('#btnCt').addEventListener('pointerleave', () => wakeCt(false));
   document.documentElement.addEventListener('mouseleave', () => wakeCt(false));
-  $('#btnMenu').addEventListener('click', () => togglePop('#menu'));
   $('#menuX').addEventListener('click', () => closePop('#menu'));
   // 1.1.13: minimise and maximise (double-clicking the top bar maximises too: Windows does that for the drag area)
   $('#btnMin').addEventListener('click', () => { closePops(); saveNow(); api.minimize(); });
@@ -207,11 +206,11 @@
   $('#btnText').addEventListener('click', () => ($('#textPop').hidden ? openText() : closeText()));
   $('#textX').addEventListener('click', closeText);
 
-  // ---------- ⋯ menu
+  // ---------- Note design (#menu; the ⋯ menu itself is in menus-voice-ink.js since 1.5.5)
   $$('#colors .sw').forEach((b) => b.addEventListener('click', () => setProp({ color: b.dataset.color })));
   const colorStrip = swatchStrip($('#colors'));
 
-  // see-through, in the ⋯ menu (1.1.22: no longer also in the Effects pop-up, at the owner's request)
+  // see-through, in Note design (1.1.22: no longer also in the Effects pop-up, at the owner's request)
   const opText = (v) => (v >= 1 ? 'Solid' : `${Math.round(v * 100)}%`);
   $('#opacity').addEventListener('input', (e) => {
     const v = Number(e.target.value) / 100;
@@ -241,20 +240,20 @@
     coverTimer = setTimeout(() => api.update({ coverTitle: V.note.coverTitle }), 300);
   });
   $('#coverInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); closePop('#menu'); } });
-  $('#miLock').addEventListener('click', toggleLock);
-  $('#miDuplicate').addEventListener('click', async () => {
+  // the ⋯ menu's Duplicate and Delete (menus-voice-ink.js)
+  async function duplicateNote() {
     closePops();
     await saveNow(); // the copy gets everything typed so far
     saveInk();
     api.duplicate();
-  });
-  $('#miDelete').addEventListener('click', async () => {
+  }
+  async function trashNote() {
     closePops();
     if (V.note.lockedBy) { toast('Locked notes can’t be deleted. Remove the lock first.'); return; }
     saveNow();
     const r = await api.trash();
     if (r && r.error === 'locked') toast('Locked notes can’t be deleted. Remove the lock first.');
-  });
+  }
 
   // see-through notes turn solid while the mouse is over them
   document.documentElement.addEventListener('mouseenter', () => api.hover(true));
@@ -575,5 +574,5 @@
   }
 
   Object.assign(K, { popOuts, closePop, closePops, openPop, closeText, ownStep, domStep, domRecord, paintTextPanel, undoText,
-    redoText, paintUndo, FACE, newNote, setClickThrough, COLOR, cleanColors });
+    redoText, paintUndo, FACE, newNote, setClickThrough, COLOR, cleanColors, duplicateNote, trashNote });
 })();

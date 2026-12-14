@@ -53,6 +53,8 @@ const look = (page) => page.evaluate(() => {
   const nu = await require('./helpers/note-ui')();
   const open = (note, w) => nu.open(note, w);
   const press = nu.press;
+  // 1.5.5: Note design (#menu) and Other settings (#ckPop) are opened from the ⋯ menu (its lines: note-ui-bar.test.js)
+  const viaMenu = (pg, id) => pg.evaluate((i) => { const K = window.COSMO_NOTE_KIT; K.openPop(i); if (i === '#ckPop') K.applyChecks(); }, id);
   // (1) Normal colour keeps the selection, so the next button still works
   let page = await open({ html: '<p>Hello brave new world</p>' });
   await page.evaluate(() => {
@@ -110,11 +112,11 @@ const look = (page) => page.evaluate(() => {
   assert.ok(/<font face="Augusta">brave<\/font>/.test(await page.evaluate(() => document.getElementById('editor').innerHTML)), 'Medieval on the selected text');
   assert.ok(await page.isVisible('#fontSeg [data-font="medieval"].on'), 'the panel shows it');
 
-  // (1c) Title font (1.3.3): the title follows the note's font until the ⋯ menu gives it its own (1.3.6: no "Same" button)
+  // (1c) Title font (1.3.3): the title follows the note's font until Note design gives it its own (1.3.6: no "Same" button)
   const titleFace = (pg) => pg.evaluate(() => getComputedStyle(document.getElementById('title')).fontFamily);
   page = await open({ html: '<p>Milk</p>', title: 'Shopping', font: 'hand' });
   assert.ok(/^"?Caveat/.test(await titleFace(page)), 'no title font: the note’s font');
-  await press(page, '#btnMenu');
+  await viaMenu(page, '#menu');
   assert.equal(await page.$$eval('#titleFontSeg button', (x) => x.map((b) => b.dataset.tfont).join()), 'hand,round,medieval', 'three fonts, no "Same"');
   assert.deepEqual(await page.$$eval('#menu #titleInput, #menu #coverRow, #menu #titleFontSeg', (x) => x.map((e) => e.id)), ['titleInput', 'coverRow', 'titleFontSeg'], '1.3.11: Title, Title while locked, then Title font');
   assert.ok(await page.isVisible('#titleFontSeg [data-tfont="hand"].on'), 'never picked: the note’s font is lit');
@@ -123,7 +125,7 @@ const look = (page) => page.evaluate(() => {
   assert.ok(/^"?Caveat/.test(await page.evaluate(() => getComputedStyle(document.getElementById('editor')).fontFamily)), 'the text keeps the note’s font');
   assert.ok(await page.isVisible('#titleFontSeg [data-tfont="medieval"].on'), 'the menu shows it');
   // 1.3.12: picking a font moves nothing in the menu (fixed heights)
-  const spots = () => page.evaluate(() => ['titleInput', 'titleFontSeg', 'colors', 'miDelete'].map((id) => document.getElementById(id).offsetTop).join());
+  const spots = () => page.evaluate(() => ['titleInput', 'titleFontSeg', 'colors', 'opacity'].map((id) => document.getElementById(id).offsetTop).join());
   const atMed = await spots();
   for (const f of ['hand', 'round', 'medieval']) { await press(page, `#titleFontSeg [data-tfont="${f}"]`); assert.equal(await spots(), atMed, `nothing moves with ${f}`); }
   await press(page, '#titleFontSeg [data-tfont="hand"]');
@@ -141,7 +143,7 @@ const look = (page) => page.evaluate(() => {
   assert.ok(await page.isVisible('#btnPin') && await page.isVisible('#btnRoll') && await page.isVisible('#btnClose'), 'pin, roll up and close stay');
   page = await open({ html: '<p>dear diary</p>', title: 'Diary', locked: true, lockedBy: 'self', hidden: false, coverTitle: 'Bank', fx: { e: 'snow', f: null } });
   assert.ok(await page.isVisible('#btnMenu') && await page.isVisible('#btnFx'), 'unlocked: the ⋯ menu and the effects button are back');
-  await press(page, '#btnMenu');
+  await viaMenu(page, '#menu');
   assert.ok(await page.isVisible('#coverRow') && await page.inputValue('#coverInput') === 'Bank', 'unlocked: the title while locked shows');
   await typeIn(page, '#coverInput', 'Bank 2'); await page.waitForTimeout(450);
   assert.ok((await page.updates()).some((u) => u.coverTitle === 'Bank 2'), 'unlocked: the title while locked is saved');
@@ -804,7 +806,7 @@ const look = (page) => page.evaluate(() => {
     // turning it on in the note's Checklists pop-up (1.3.24) tidies every list on its own: a nested list, a list after
     // other text, a list with only ticked lines; one Undo step puts them back
     page = await nu.open({ html: '<ul class="checklist"><li class="done">A</li><li>B<ul><li class="done">b1</li><li>b2</li></ul></li><li class="done">C</li><li>D</li></ul><p>Other</p><ul class="checklist"><li class="done">E</li><li>F</li></ul><ul class="checklist"><li class="done">G</li></ul>', settings: { appTheme: 'cream', checkDrag: true, checkSink: false } });
-    await page.click('#btnMenu'); await page.click('#miChecks');
+    await viaMenu(page, '#ckPop');
     await page.click('label:has(#ckSink)'); await page.waitForTimeout(450);
     assert.equal(await items(page), 'B, b2, x b1, D, x A, x C, F, x E, x G', 'each list: its ticked lines below, in their order');
     assert.ok(/<li>D<\/li><li class="done">A<\/li><li class="done">C<\/li><\/ul><p>Other<\/p>/.test(await savedHtml(page)), 'saved, the lists still apart');
@@ -823,7 +825,7 @@ const look = (page) => page.evaluate(() => {
     page = await nu.open({ html: GAP, settings: { appTheme: 'cream', checkDrag: true, checkSink: true } });
     await dropGap(page);
     assert.equal(await savedHtml(page), '<ul class="checklist"><li>A</li><li class="done">B</li><li>C</li><li class="done">D</li></ul>', 'saved as one list');
-    await page.click('#btnMenu'); await page.click('#miChecks');
+    await viaMenu(page, '#ckPop');
     await page.click('label:has(#ckSink)'); await page.click('label:has(#ckSink)'); await page.waitForTimeout(450);
     assert.equal((await groups(page)).replace(' | ', ', '), 'A, C, x B, x D', 'off and on: tidied as one list');
     await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
@@ -848,7 +850,7 @@ const look = (page) => page.evaluate(() => {
     page = await nu.open({ html: '<ul class="checklist"><li class="done">A</li><li>B</li></ul><div></div><ul class="checklist"><li>C</li></ul><p><br></p><ul class="checklist"><li>D</li></ul>', checklist: { drag: null, sink: false, fixed: null }, settings: { appTheme: 'cream', checkDrag: true } });
     assert.equal(await groups(page), 'x A, B, C | P | D', 'opens as one list; a real empty line still keeps lists apart');
     await page.evaluate(() => { const ul = document.querySelector('#editor ul'); const d = document.createElement('div'); const u2 = document.createElement('ul'); u2.className = 'checklist'; u2.append(ul.lastElementChild); ul.after(d, u2); });
-    await page.click('#btnMenu'); await page.click('#miChecks'); await page.click('label:has(#ckSink)'); await page.waitForTimeout(450);
+    await viaMenu(page, '#ckPop'); await page.click('label:has(#ckSink)'); await page.waitForTimeout(450);
     assert.equal(await groups(page), 'B | DIV | C, x A | P | D', 'an empty block between: tidied as one group (A goes below C, in the other list)');
     // drag off (this note): a click ticks at once, a drag moves nothing
     page = await nu.open({ html: CL, checklist: { drag: false, sink: null, fixed: null }, settings: { appTheme: 'cream', checkDrag: true } });
@@ -878,16 +880,13 @@ const look = (page) => page.evaluate(() => {
     page = await nu.open({ html: CL, settings: { appTheme: 'cream', checkDrag: true, checkFixed: false } }, 360, 560); // (1.4.26: tall enough to drag Other settings)
     let sz = await sizes(page);
     assert.ok(sz[1] > sz[0] * 1.5, `Settings off: Big words get a big box (${sz})`);
-    // ⋯ → Checklists… (1.3.21; 1.4.26: Other settings…): one row in the menu, says whether the note follows Settings; its own pop-up has the switches
-    await page.click('#btnMenu');
-    assert.equal(await page.textContent('#miChecksVal'), '', 'the menu row: nothing while all is as in Settings (1.4.26)');
-    assert.equal(await page.isVisible('#ckFixed + i'), false, 'the switches are not in the menu');
-    await page.click('#miChecks');
-    assert.ok(await page.isVisible('#ckPop'), 'Checklists… opens its pop-up');
+    // ⋯ → Checklists… (1.3.21; 1.4.26: Other settings…): its own pop-up has the switches (1.5.5: the ⋯ menu's line: note-ui-bar.test.js)
+    assert.equal(await page.isVisible('#ckFixed + i'), false, 'the switches are not shown before');
+    await viaMenu(page, '#ckPop');
+    assert.ok(await page.isVisible('#ckPop'), 'Other settings… opens its pop-up');
     assert.equal(await page.isChecked('#ckFixed'), false, 'its switch shows Settings');
     assert.ok(await page.isDisabled('#ckReset'), 'Use Settings: nothing to undo yet');
     await page.click('label:has(#ckFixed)'); await page.waitForTimeout(300);
-    assert.equal(await page.textContent('#miChecksVal'), '1 changed', 'the menu row says so');
     assert.ok(await page.isVisible('.cktag[data-k="fixed"]') && !(await page.isVisible('.cktag[data-k="drag"]')), '"this note" on that switch only');
     assert.equal(await page.textContent('#ckFoot'), 'Different from Settings.');
     sz = await sizes(page);
@@ -901,25 +900,21 @@ const look = (page) => page.evaluate(() => {
     assert.ok((await sizes(page))[1] > sz[0] * 1.5, 'and the big box is back');
     // Use Settings: all three back to Settings at once
     await page.click('label:has(#ckDrag)'); await page.click('label:has(#ckSink)'); await page.waitForTimeout(300);
-    assert.equal(await page.textContent('#miChecksVal'), '2 changed');
     await page.click('#ckReset'); await page.waitForTimeout(300);
     ck = (await page.updates()).filter((u) => 'checklist' in u).map((u) => u.checklist);
     assert.deepEqual(ck[ck.length - 1], { drag: null, sink: null, fixed: null }, 'Use Settings: the note follows Settings again');
-    assert.equal(await page.textContent('#miChecksVal'), '');
     assert.ok(await page.isChecked('#ckDrag') && !(await page.isChecked('#ckSink')) && await page.isDisabled('#ckReset'), 'the switches show Settings');
-    // 1.4.26 (the owner's wish): ⋯ → Other settings… holds evening colours and the panic button too; 1.4.30 (the owner's pick): Tags under See-through
-    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#menu > h4')].map((h) => h.firstChild.textContent.trim()).join(',')), 'Title,Colour,See-through,Tags', 'the ⋯ menu: Tags under See-through');
-    assert.equal(await page.evaluate(() => !!document.querySelector('#menu #eveRow, #menu #panicRow')), false, 'evening and panic are not in the ⋯ menu');
-    assert.equal((await page.textContent('#miChecks > span')).trim(), 'Other settings…', 'the row is called Other settings…');
+    // 1.4.26 (the owner's wish): ⋯ → Other settings… holds evening colours and the panic button too; 1.5.5: Note design (#menu)
+    // has the looks only (the tags are in the ⋯ menu)
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll('#menu > h4')].map((h) => h.firstChild.textContent.trim()).join(',')), 'Title,Colour,See-through', 'Note design: the looks only');
+    assert.equal(await page.evaluate(() => !!document.querySelector('#menu #eveRow, #menu #panicRow, #menu .tagpick')), false, 'evening, panic and tags are not in Note design');
     assert.ok(await page.isVisible('#ckPop #eveRow') && await page.isVisible('#ckOwnH'), 'evening colours are in Other settings, under their heading');
     assert.ok(!(await page.isVisible('#ckPop #panicRow')), 'the panic switch only while the panic button is on');
     await page.click('label:has(#eveSwitch)'); await page.waitForTimeout(300);
-    assert.equal(await page.textContent('#miChecksVal'), '1 changed', 'this note\'s evening colours count as changed');
     assert.ok(await page.isVisible('#eveTag') && !(await page.isDisabled('#ckReset')), '"this note" on it; Use Settings can put it back');
     await page.click('#ckReset'); await page.waitForTimeout(300);
     const last = (await page.updates()).filter((u) => 'evening' in u).pop();
     assert.ok(last && last.evening === null && last.panic === null, 'Use Settings: evening and panic follow Settings again too');
-    assert.equal(await page.textContent('#miChecksVal'), '');
     // dragging a pop-up by its grip (1.3.22): many moves in one frame move it once, to the last one
     const drag1 = await page.evaluate(() => new Promise((done) => {
       const pop = document.getElementById('ckPop'); const g = pop.querySelector('.igrip').getBoundingClientRect();
@@ -933,7 +928,7 @@ const look = (page) => page.evaluate(() => {
     assert.deepEqual(drag1, { sameFrame: 0, after: 30 }, 'moved once, by the last move: ' + JSON.stringify(drag1));
     // "close all" (1.3.22): pressing it no longer closes the menus inside the note first (the button then hid and its
     // click never came: a menu outside the note stayed open)
-    if (!(await page.isVisible('#menu'))) await page.click('#btnMenu');
+    if (!(await page.isVisible('#menu'))) await viaMenu(page, '#menu');
     assert.ok(await page.isVisible('#menu') && await page.isVisible('#ckPop') && await page.isVisible('#btnCloseAll'), 'two menus open: Close all shows');
     await page.dispatchEvent('#btnCloseAll', 'mousedown', { button: 0 });
     assert.ok(await page.isVisible('#menu') && await page.isVisible('#ckPop') && await page.isVisible('#btnCloseAll'), 'pressing it closes nothing yet');
@@ -990,7 +985,7 @@ const look = (page) => page.evaluate(() => {
     assert.ok(halfBg !== eveBg && halfBg !== dayBg, `half way: in between (${halfBg})`);
     await page.evaluate(() => window.__evening(1));
     // the switch (1.4.26: in ⋯ → Other settings…): off here (its own), then on again = as in Settings (null)
-    await press(page, '#btnMenu'); await press(page, '#miChecks');
+    await viaMenu(page, '#ckPop');
     assert.ok(await page.isChecked('#eveSwitch') && !(await page.isVisible('#eveTag')), 'on, as in Settings');
     await page.locator('#eveSwitch').evaluate((x) => x.click());
     assert.equal(await page.evaluate(() => document.body.style.getPropertyValue('--eve')), '0', 'off on this note: day colours');
@@ -1003,7 +998,7 @@ const look = (page) => page.evaluate(() => {
     assert.ok((await page.getAttribute('#btnPanic', 'title')).includes('(Alt+Z)'), 'its tooltip names the shortcut');
     await press(page, '#btnPanic');
     assert.equal(await page.evaluate(() => window.__panics), 1, 'a click asks main to panic');
-    await press(page, '#btnMenu'); if (!(await page.isVisible('#ckPop'))) await press(page, '#miChecks');
+    if (!(await page.isVisible('#ckPop'))) await viaMenu(page, '#ckPop');
     assert.ok(await page.isVisible('#panicRow') && await page.isChecked('#panicSwitch'), 'closes with the panic button (as in Settings)');
     await page.locator('#panicSwitch').evaluate((x) => x.click());
     assert.deepEqual((await page.updates()).filter((u) => 'panic' in u).pop(), { panic: false }, 'off: this note stays open');
@@ -1012,7 +1007,7 @@ const look = (page) => page.evaluate(() => {
     await page.close();
     // panic off, a dark paper: no button, no switches for them
     const dark = await nu.open({ html: '<div>x</div>', color: 'charcoal', settings: { ...S, panicOn: false } }, 360, 520);
-    await press(dark, '#btnMenu'); await press(dark, '#miChecks');
+    await viaMenu(dark, '#ckPop');
     assert.ok(!(await dark.isVisible('#btnPanic')) && !(await dark.isVisible('#panicRow')), 'panic off: no button, no switch');
     assert.ok(!(await dark.isVisible('#eveRow')), 'a dark paper: no evening switch');
     assert.ok(!(await dark.isVisible('#ckOwnH')), 'and no heading for the two (1.4.26)');

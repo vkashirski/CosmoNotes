@@ -423,13 +423,14 @@ built and confirmed there. `main/os.js` says which system runs (`isWin`, `isMac`
 (the tests play the other systems with `setOs`). In the windows: preload.js `os` (a value), list/base.js puts it on
 `html[data-os]` and in `K.OS`; `.winonly` hides an element off Windows.
 - **Electron calls that exist only on some systems stop the app if called elsewhere** ("is not a function"). Guard each:
-  `app.setAppUserModelId`, `app.setUserTasks` (Windows), `app.setLoginItemSettings` / `getLoginItemSettings` (Windows,
+  `app.setAppUserModelId`, `app.setJumpList` / `getJumpListSettings` (Windows), `app.dock` (a Mac), `app.setLoginItemSettings` / `getLoginItemSettings` (Windows,
   Mac), `win.setTitleBarOverlay` (Windows, Linux), `hookWindowMessage`, `setThumbarButtons`, `setAppDetails`
   (Windows), `setVisibleOnAllWorkspaces` (Mac, Linux). Check Electron's docs for the platform tag of any new call.
   platforms.test.js deletes what a system lacks from the fake Electron, so a missing guard fails there.
 - **What only Windows has:** app pins (app-pin.js: `appPinned` and `openApps` are off elsewhere, since reading other
   apps' windows asks for Screen Recording on a Mac and a screen share on Linux; saved `pinApps` stay); the taskbar's New
-  note / New reminder (`setJumpList`). Updates install themselves on a Mac and from an AppImage too ('swap'), not from a
+  note / New reminder and Quick open notes (`setJumpList`; a Mac has them in its Dock menu instead: `setDockMenu`; Linux
+  only in the tray's menu: its docks have no menu an app can fill). Updates install themselves on a Mac and from an AppImage too ('swap'), not from a
   .deb (Updates). About leaves out about.js
   `WINDOWS_ONLY`; a new Windows-only feature line goes there too.
 - **The start switch** (`settings.startWithWindows`, its old name): Windows' login item with `--startup`; a Mac's login

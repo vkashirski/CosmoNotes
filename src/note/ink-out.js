@@ -202,11 +202,11 @@
   const inkMove = movable(inkBar, { key: 'inkBarPos', dragBtn: $('#inkPz'), out: inkOut }); // the pause button can drag the toolbar too
   const placeInkBar = () => inkMove.place();
   const textMove = movable($('#textPop'), { key: 'textBarPos', out: textOut });
-  // 1.1.16: the ⋯ menu (note settings) and the Effects pop-up: dragged by their grip, inside or out of the note.
+  // 1.1.16: Note design (#menu: the ⋯ menu until 1.5.5) and the Effects pop-up: dragged by their grip, inside or out of the note.
   // The menu's window can take the keyboard (for its title field); Esc there closes it.
   // 1.3.21: the Checklists pop-up too ('ck'; 1.4.26: Other settings); 1.4.30: Manage tags ('tags'); 1.4.71: the reminders
   // panel ('rem', the owner's wish)
-  for (const [id, kind, frame, title] of [['#menu', 'menu', 'cosmoMenuBar', 'Note settings'], ['#fxPop', 'fx', 'cosmoFxBar', 'Effects'], ['#ckPop', 'ck', 'cosmoCkBar', 'Other settings'], ['#tagPop', 'tags', 'cosmoTagBar', 'Manage tags'], ['#remPop', 'rem', 'cosmoRemBar', 'Reminders']]) {
+  for (const [id, kind, frame, title] of [['#menu', 'menu', 'cosmoMenuBar', 'Note design'], ['#fxPop', 'fx', 'cosmoFxBar', 'Effects'], ['#ckPop', 'ck', 'cosmoCkBar', 'Other settings'], ['#tagPop', 'tags', 'cosmoTagBar', 'Manage tags'], ['#remPop', 'rem', 'cosmoRemBar', 'Reminders']]) {
     const el = $(id);
     const po = { out: null, move: null };
     po.out = barOut({ el, kind, frame, title, key: `${kind}PopOut`, mover: () => po.move, onEsc: () => closePop(id) });

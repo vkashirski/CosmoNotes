@@ -1,6 +1,6 @@
 'use strict';
 // Windows, Mac and Linux (1.5.0, main/os.js): what each system starts with, played with FAKE_OS, one part each.
-// - Electron calls that a system lacks are never made: setAppUserModelId and setUserTasks (Windows only),
+// - Electron calls that a system lacks are never made: setAppUserModelId and setJumpList (Windows only), app.dock (a Mac),
 //   setLoginItemSettings (Windows and a Mac; Linux gets its own autostart file instead). The parts that play a Mac or
 //   Linux delete those calls from the fake Electron, as the real one lacks them: calling one would stop the start.
 // - a Mac has a menu bar with the app and Edit menus (Cmd+C / Cmd+V work in text); the others have none.
@@ -41,9 +41,9 @@ const OS = process.env.FAKE_OS;
 const calls = { aumid: [], menu: [], login: [], tasks: [], images: [] };
 const record = (name, list) => { E.app[name] = (x) => { list.push(x); return true; }; };
 // the real Electron's calls on each system (what the others lack is deleted)
-if (OS === 'win32') { record('setAppUserModelId', calls.aumid); record('setUserTasks', calls.tasks); record('setLoginItemSettings', calls.login); }
-if (OS === 'darwin') { delete E.app.setAppUserModelId; delete E.app.setUserTasks; record('setLoginItemSettings', calls.login); E.app.getLoginItemSettings = () => ({ wasOpenedAtLogin: false }); }
-if (OS === 'linux') { delete E.app.setAppUserModelId; delete E.app.setUserTasks; delete E.app.setLoginItemSettings; }
+if (OS === 'win32') { record('setAppUserModelId', calls.aumid); record('setLoginItemSettings', calls.login); delete E.app.dock; E.app.setJumpList = (c) => { calls.tasks.push(c); return 'ok'; }; }
+if (OS === 'darwin') { delete E.app.setAppUserModelId; delete E.app.setJumpList; delete E.app.getJumpListSettings; record('setLoginItemSettings', calls.login); E.app.getLoginItemSettings = () => ({ wasOpenedAtLogin: false }); }
+if (OS === 'linux') { delete E.app.setAppUserModelId; delete E.app.setJumpList; delete E.app.getJumpListSettings; delete E.app.dock; delete E.app.setLoginItemSettings; }
 E.Menu.setApplicationMenu = (m) => calls.menu.push(m);
 const fromBuffer = E.nativeImage.createFromBuffer;
 E.nativeImage.createFromBuffer = (b, o) => { calls.images.push({ bytes: b.length, o }); return fromBuffer(b, o); };
@@ -160,6 +160,8 @@ if (app.phase !== 'mac-fail' && app.phase !== 'linux-wayland') (async () => {
   // ---- the start: what each system is asked
   assert.deepEqual(calls.aumid, OS === 'win32' ? ['com.stickypins.app'] : [], 'the app id: Windows only');
   assert.equal(calls.tasks.length, OS === 'win32' ? 1 : 0, 'the taskbar menu (New note, New reminder): Windows only');
+  // 1.5.4: a Mac's Dock icon menu has them instead (and the Quick open notes: below)
+  if (OS === 'darwin') assert.deepEqual(E.__dock.t.map((m) => m.label), ['New note', 'New reminder'], 'a Mac: the Dock menu');
   assert.equal(calls.menu.length, 1, 'the menu bar is set once');
   if (OS === 'darwin') {
     assert.deepEqual(calls.menu[0].t.map((m) => m.role), ['appMenu', 'editMenu'], 'a Mac: the app menu and Edit (Cmd+C, Cmd+V…)');
@@ -198,6 +200,16 @@ if (app.phase !== 'mac-fail' && app.phase !== 'linux-wayland') (async () => {
     await H['settings:set']({}, { startWithWindows: false });
     assert.equal(calls.login.pop().openAtLogin, false, 'off');
   }
+
+  // ---- 1.5.4: Quick open: the tray everywhere; the taskbar's list on Windows, the Dock's menu on a Mac
+  const q = await app.newNote({ title: 'Tea & cake' });
+  await H['list:quick'](null, q, true);
+  await app.tick(40);
+  assert.equal(E.__tray.menu.t[0].label, OS === 'win32' ? 'Tea && cake' : 'Tea & cake', 'the tray’s first line (only Windows reads & as a shortcut key)');
+  if (OS === 'win32') assert.equal(calls.tasks[calls.tasks.length - 1][0].name, 'Quick open', 'Windows: the taskbar’s list');
+  else assert.equal(calls.tasks.length, 0, 'no taskbar list');
+  if (OS === 'darwin') assert.deepEqual(E.__dock.t.map((m) => m.label || m.type), ['Tea & cake', 'separator', 'New note', 'New reminder'], 'a Mac: the Dock menu');
+  else assert.equal(E.__dock, undefined, 'no Dock menu');
 
   // ---- App pins: Windows only
   const id = await app.newNote({ html: '<p>over Code</p>' });

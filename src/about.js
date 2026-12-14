@@ -9,7 +9,7 @@
  * Keep each item short: one or two plain sentences.
  */
 window.COSMO_ABOUT = {
-  LAST_UPDATED: '2026-12-12',
+  LAST_UPDATED: '2026-12-14',
 
   // 1.5.0: items only Windows has: Settings → About leaves them out on a Mac and on Linux (list/settings-menus.js)
   WINDOWS_ONLY: [
@@ -17,6 +17,7 @@ window.COSMO_ABOUT = {
     'Tick a whole app, or just one folder or file in it. No note can show over a game in exclusive full screen.',
     'Teams is one app: tick all of it, or just one chat.',
     'Right-click CosmoNotes on the taskbar → New note.',
+    'Quick open notes are in the taskbar button’s right-click menu too.',
   ],
 
   FEATURES: [
@@ -49,14 +50,18 @@ window.COSMO_ABOUT = {
         'Notes reopen where you left them, also after a restart.',
         'Starts with your computer (you can turn this off).',
         'Right-click CosmoNotes on the taskbar → New note.',
-        '17 paper colours, light and dark. The colour row in the ⋯ menu scrolls sideways.',
+        'Right-click a note or its card, or open its ⋯ menu, and pick Add to: Favourites, the sidebar or Quick open.',
+        'Quick open: up to 10 notes that open straight from the tray menu. On a Mac, from the Dock too.',
+        'Quick open notes are in the taskbar button’s right-click menu too.',
+        '17 paper colours, light and dark. The colour row in Note design scrolls sideways.',
         'Evening colours: light notes turn a softer shade in the evening, so they don’t glare. Pick the times in Settings.',
         'Three fonts for each note: Handwritten, Rounded or Medieval. A font change keeps the size of the text and the boxes.',
         'An optional title on the top bar, in the note’s font or its own.',
         'Rename a note from its top bar: click the pencil next to the title. Undo takes it back.',
         'Ctrl + mouse wheel zooms a note. Ctrl + 0 goes back to 100%.',
         'Shows when a note was last edited. The ⋯ menu shows when it was made.',
-        'In a small note the ⋯ menu scrolls. “More” at its bottom shows there is more below.',
+        'The ⋯ menu: tags, Add to, Note design, Effects, Other settings, and Duplicate, Lock or Delete. It opens under the top bar.',
+        'In a small note Note design scrolls. “More” at its bottom shows there is more below.',
       ],
     },
     {
@@ -105,7 +110,7 @@ window.COSMO_ABOUT = {
         'Two erasers: “Partial” erases under the circle, “Whole line” removes a whole line.',
         'Hold Shift for straight lines, squares and circles.',
         'Draw “Over” the text, or “Behind” it like marker on paper.',
-        'Toolbars and menus can be dragged anywhere, also out of the note. Near its side they stick to it.',
+        'Toolbars and pop-ups can be dragged anywhere, also out of the note. Near its side they stick to it.',
         'Drag one back over the note and the note shows an outline: let go there to put it back inside.',
         'Undo and Redo (Ctrl+Z, Ctrl+Y) work on drawing and text.',
         'Pause drawing to type, or “Clear all” to start over.',
@@ -170,8 +175,8 @@ window.COSMO_ABOUT = {
         'As you type in a note, the new words write themselves onto its card.',
         'Search titles and text. Inside a group, search looks only there. The Bin has its own search.',
         'Tags for notes and groups: right-click → Tags…, or the note’s ⋯ menu. A group’s tags count for all inside it.',
-        'The ⋯ menu shows every tag. Click one to add it to this note. Grey ones are not on it.',
-        '+ Add opens Manage tags: make, rename, colour or delete a tag in every note. Locked notes need your PIN.',
+        'The ⋯ menu shows your tags at its top. Click one to add it to this note. Grey ones are not on it.',
+        '+ Add opens Manage tags: all your tags, to put on the note, make, rename, colour or delete. Locked notes need your PIN.',
         'Click tags under the search to see only what has them. Pick several: All of them or Any. Or type #tag in the search.',
         'A locked note’s tags stay hidden, like its words, until it is unlocked.',
         'Settings has its sections in a list on the left. Its search looks in all of them. It knows other names too, like “dark mode”.',
@@ -184,7 +189,7 @@ window.COSMO_ABOUT = {
         'Drag the sidebar’s edge to make it wider or narrower. Double-click the edge to reset it.',
         'Drag places, groups and tags in the sidebar to put them in order. Or right-click: Move up, Move down.',
         'Right-click a group in the sidebar to change its name, icon and colour.',
-        'Right-click a note and pick Add to sidebar. It shows under Shortcuts. Click it to open the note.',
+        'Right-click a note and pick Add to → Sidebar. It shows under Shortcuts. Click it to open the note.',
         'In the tabs layout, the same notes are tabs. Add one with Add to tabs. Each layout shows what you add in the other.',
         'Settings in the sidebar: “Back to notes” at the bottom goes back. So does Esc.',
         'Right-click a note or group for quick actions.',
@@ -199,7 +204,7 @@ window.COSMO_ABOUT = {
         'Groups have 40 icons. A tab can show its icon, its name, or both.',
         'Ctrl+click picks several cards. A bar then opens, stars, groups, locks or bins them at once.',
         'Group look in that bar changes the picked groups themselves: look, colour and name font.',
-        'Move picked cards out of a group, or cut (Ctrl+X) or copy (Ctrl+C) them and paste in another group (Ctrl+V).',
+        'Move picked cards out of a group, or cut or copy them and paste in another group.',
         'Ctrl+Z undoes a move or paste in the list. Ctrl+Y does it again.',
         'Note design, in that bar or on a right-click, changes the colour, see-through, fonts and effects of them all.',
         'Moving to the Bin asks first. Shift+click skips the question.',

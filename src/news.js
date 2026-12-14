@@ -17,6 +17,62 @@
 (() => {
   const NEWS = [
     {
+      v: '1.5.9',
+      items: [],
+      other: [
+        'Sub-menus open sooner when you rest the mouse on their line.',
+      ],
+      fixes: [
+        'A sub-menu stays open while you move the mouse into it, even quickly.',
+      ],
+    },
+    {
+      v: '1.5.8',
+      items: [],
+      other: [
+        'Rest the mouse on Quick open in Add to, and it says what Quick open does and where to find it.',
+      ],
+    },
+    {
+      v: '1.5.7',
+      items: [],
+      other: [
+        'On a coloured sidebar row, the open and close arrow lights up in that row\u2019s colour when you point at it.',
+      ],
+    },
+    {
+      v: '1.5.6',
+      items: [],
+      fixes: [
+        'The sidebar\u2019s open and close arrow has no thin line over it.',
+      ],
+    },
+    {
+      v: '1.5.5',
+      items: [],
+      other: [
+        'The ⋯ menu looks like the right-click menu. Tags are at its top, then Add to, Note design, Effects and Other settings.',
+        'Note design has the title, colour and see-through. Like Effects, it opens in a pop-up you can drag.',
+        'With many tags, the ⋯ menu shows two rows of them. Click + Add for the rest, and to put them on the note.',
+      ],
+    },
+    {
+      v: '1.5.4',
+      items: [
+        'Quick open: add a note to it and open it straight from the tray icon or the taskbar button. Right-click the note and pick Add to.',
+      ],
+      other: [
+        'Right-click a note or its card, or open its ⋯ menu, for Add to. It holds Favourites, the sidebar and Quick open.',
+      ],
+    },
+    {
+      v: '1.5.3',
+      items: [],
+      other: [
+        'Cut, Copy and Paste in menus and buttons no longer show their keyboard keys.',
+      ],
+    },
+    {
       v: '1.5.2',
       items: [],
       fixes: [

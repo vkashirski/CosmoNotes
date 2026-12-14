@@ -159,6 +159,10 @@ already redrawn (sending it caused a double refresh).
   as ids in their order there. 1.4.86: the same list is the note tabs of the Tabs layout (one list for both layouts). A list setting, not a note field: changing it never touches the note. Cleaned at load and in
   `settings:set` (notes that exist, each once); `Store.destroy` drops a note deleted for good. One in the Bin stays (its row
   hides until Restore). A note its lock hides may be in it: its row shows only what its card shows.
+- `quickNotes` (1.5.4; store.js `cleanQuickNotes`, at most `QUICK_MAX` 10): the notes in Quick open (the tray's menu, Windows'
+  taskbar list, a Mac's Dock menu: main/quick-open.js), as ids in the order added. A list setting, not a note field. Cleaned at
+  load (notes that exist, each once); `Store.destroy` drops a note deleted for good; one in the Bin stays (off the menus until
+  Restore). A note its lock hides isn't added, but may stay: the menus show its title while locked, never its title.
 - `listTabs`: the list's tabs between Notes (always first) and Settings (always last), in order: `{ id: favs | locks | bin }`
   or `{ group: <id> }` (a group pinned as a tab); only Locked can be `{ hidden: true }`. 1.4.73: a built-in tab's colour,
   `tabColor` (src/tab-icons.js `COLORS`) + `tabAlpha` (0.1–0.65, steps of 0.05: `ALPHA`), only with a known colour (a group's is its

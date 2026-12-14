@@ -5,7 +5,7 @@
 // (the parts load in order from note.html. How they share names: ai-context/splitting-code.md)
 (() => {
   const K = window.COSMO_NOTE_KIT;
-  const { V, $, $$, editor, body, changed, setProp, decorate, ownStep, openPop, closePop, listGroup } = K;
+  const { V, $, $$, editor, body, changed, setProp, decorate, ownStep, closePop, listGroup } = K;
 
   // ================================================================ the options
   // note.checklist = { drag, sink, fixed }: true / false, or null = as in Settings (checkDrag, checkSink, checkFixed).
@@ -25,7 +25,6 @@
     $$('#ckPop .cktag[data-k]').forEach((t) => { t.hidden = !own(t.dataset.k); }); // (evening's and panic's: base.js)
     // 1.4.26: Other settings holds evening colours and the panic button too: they count as changed when this note chose them
     const n = Object.keys(OPTS).filter(own).length + (typeof V.note.evening === 'boolean' ? 1 : 0) + (V.note.panic === false ? 1 : 0);
-    $('#miChecksVal').textContent = n ? `${n} changed` : ''; // 1.4.26: nothing when it's all as in Settings (the row stays one line)
     $('#ckFoot').textContent = n ? 'Different from Settings.' : 'Same as Settings.';
     $('#ckReset').disabled = !n;
     const fixed = checkOn('fixed');
@@ -44,7 +43,6 @@
       setChecks({ ...(V.note.checklist || {}), [k]: on === !!V.settings[OPTS[k]] ? null : on });
     });
   }
-  $('#miChecks').addEventListener('click', () => { openPop('#ckPop'); applyChecks(); });
   $('#ckX').addEventListener('click', () => closePop('#ckPop'));
   $('#ckReset').addEventListener('click', () => setChecks({ drag: null, sink: null, fixed: null }, { evening: null, panic: null })); // 1.4.26: all of Other settings
 

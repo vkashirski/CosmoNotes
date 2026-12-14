@@ -582,11 +582,15 @@
     <button type="button" class="pvb pvz" id="pvFit" title="Fit (0)"></button>
     <button type="button" class="pvb" id="pvIn" title="Bigger (+)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     <i class="pvsep"></i>
-    <button type="button" class="pvb pvtext" id="pvCopy" title="Copy (Ctrl+C)"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>Copy</button>
+    <button type="button" class="pvb pvtext" id="pvCopy" title="Copy"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>Copy</button>
     <button type="button" class="pvb" id="pvX" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
   </div>
 </div>
 <div class="ctx" id="ctx" hidden></div>
+<!-- 1.5.4: a line's sub-menu (Add to ▸), beside #ctx (list/settings-menus.js openSub) -->
+<div class="ctx csub" id="ctxSub" role="menu" hidden></div>
+<!-- 1.5.9: a menu line's hint (Quick open's), under its list (list/settings-menus.js hintOn) -->
+<div class="ctxhint" id="ctxHint" role="tooltip" hidden></div>
 <div class="modal" id="modal" hidden>
   <form class="mbox" id="mbox" autocomplete="off">
     <div class="micon" id="mIcon"></div>

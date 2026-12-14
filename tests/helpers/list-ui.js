@@ -170,8 +170,23 @@ module.exports = async function openList(seedFn) {
     },
     // the labels of the right-click menu that is open ('-' for a line)
     menuLabels: () => page.$$eval('#ctx > *', (xs) => xs.map((x) => (x.tagName === 'BUTTON' ? x.textContent.trim() : '-'))),
+    // 1.5.4: a sub-menu's lines (#ctxSub), each with ' ✓' when ticked; 'Add to › Tabs' = a line of a sub-menu (menu, subMenu)
+    subLabels: () => page.$$eval('#ctxSub > *', (xs) => xs.map((x) => (x.tagName === 'BUTTON' ? x.textContent.trim() + (x.getAttribute('aria-checked') === 'true' ? ' ✓' : '') + (x.disabled ? ' (off)' : '') : '-'))),
+    async subMenu(label) { // the menu is open: open its line's sub-menu
+      const parent = page.locator('#ctx:not([hidden]) > button', { hasText: label });
+      if (!(await parent.count())) throw new Error(`no menu item "${label}" (menu: ${(await ui.menuLabels()).join(' | ')})`);
+      await parent.first().dispatchEvent('click');
+    },
     async menu(sel, label) {
       await ui.rclick(sel);
+      if (label.includes(' › ')) {
+        const [top, line] = label.split(' › ');
+        await ui.subMenu(top);
+        const it = page.locator('#ctxSub:not([hidden]) > button', { hasText: line });
+        if (!(await it.count())) throw new Error(`no sub-menu item "${line}" (${(await ui.subLabels()).join(' | ')})`);
+        await it.first().dispatchEvent('click'); await ui.settle();
+        return;
+      }
       const item = page.locator('#ctx:not([hidden]) button', { hasText: label });
       if (!(await item.count())) throw new Error(`no menu item "${label}" (menu: ${(await ui.menuLabels()).join(' | ')})`);
       await item.first().dispatchEvent('click'); await ui.settle();

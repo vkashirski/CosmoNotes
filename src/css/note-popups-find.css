@@ -29,6 +29,7 @@ body:is([data-apptheme="night"], [data-apptheme="midnight"], [data-apptheme="for
    tags (#tagPop, src/tags.js manager). A tag's colour is set on the chip itself (src/tags.js COLORS); without one it is the
    dark pill */
 .tagpick { display: flex; flex-wrap: wrap; gap: 5px; }
+.tagpick > [hidden] { display: none; } /* 1.5.5: left out by fit (the ⋯ menu's two rows) */
 /* 1.4.71: a little room between the tags and Effects… under them in Note settings */
 #tagHere { margin-bottom: 3px; }
 .tq, .tqadd { height: 26px; padding: 0 10px; border: 0; border-radius: 999px; font: 800 12px var(--ui); cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -41,6 +42,11 @@ body:is([data-apptheme="night"], [data-apptheme="midnight"], [data-apptheme="for
 .tqadd:hover { background: var(--pop-soft); color: var(--pop-ink); }
 .tagman { display: flex; flex-direction: column; gap: 6px; }
 .tagman .tchip { padding: 0 9px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 1.5.5: a row's chip puts the tag on this note or takes it off (greyed: not on it), like the ⋯ menu's chips */
+.tagman .tmpick { border: 0; cursor: pointer; }
+.tagman .tmpick:not(.on) { opacity: .38; filter: grayscale(1); }
+.tagman .tmpick:not(.on):hover { opacity: .7; filter: grayscale(.4); }
+.tagman .tmpick:disabled { cursor: default; opacity: .2; }
 .tmlist { display: flex; flex-direction: column; gap: 1px; }
 .tpin[hidden] { display: none; }
 .tcount { margin-left: auto; padding-left: 6px; flex: none; color: var(--pop-ink2); font: 700 11px var(--ui); }

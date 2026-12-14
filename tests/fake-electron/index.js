@@ -1,4 +1,6 @@
 const EventEmitter = require('events');
+// (Electron always sets it: the installed app's resources folder; the taskbar's list takes its icon from there)
+if (!process.resourcesPath) process.resourcesPath = require('path').join(__dirname, '..', '..', 'build');
 const handlers = {}, listeners = {};
 let nextId = 1;
 const all = [];
@@ -28,10 +30,14 @@ const near = (p) => shows().find(({ workArea: a }) => p.x >= a.x && p.x < a.x + 
 module.exports = {
   __handlers: handlers, __listeners: listeners, __all: all, __loaded: [], __partitions: {},
   __popups: [],
+  __jumps: [],
   __onTopCalls: [], // 1.4.2: every setAlwaysOnTop(true), in order: Windows puts each one above the others
   __moveTops: [], // 1.4.18: every moveTop(), in order: the last one is on top
 
-  app: Object.assign(new EventEmitter(), { commandLine: { appendSwitch(){} }, setAppUserModelId(){}, requestSingleInstanceLock:()=>true, whenReady:()=>Promise.resolve(), getPath:(k)=> k==='appData' ? process.env.FAKE_APPDATA : process.env.FAKE_DATA, isPackaged:false, getVersion:()=>'1.0.0', quit(){ module.exports.app.emit('before-quit'); module.exports.app.emit('will-quit'); }, setLoginItemSettings(){} }),
+  app: Object.assign(new EventEmitter(), { commandLine: { appendSwitch(){} }, setAppUserModelId(){}, requestSingleInstanceLock:()=>true, whenReady:()=>Promise.resolve(), getPath:(k)=> k==='appData' ? process.env.FAKE_APPDATA : process.env.FAKE_DATA, isPackaged:false, getVersion:()=>'1.0.0', quit(){ module.exports.app.emit('before-quit'); module.exports.app.emit('will-quit'); }, setLoginItemSettings(){},
+    // 1.5.4: the taskbar's list (Windows): every setJumpList in __jumps; __removed = the items the person took off it. A Mac's Dock menu: __dock
+    getAppPath(){ return require('path').join(__dirname, '..', '..') }, setJumpList(c){ module.exports.__jumps.push(c); return 'ok' }, getJumpListSettings(){ return { minItems: 10, removedItems: module.exports.__removed || [] } },
+    dock: { setMenu(m){ module.exports.__dock = m } } }),
   BrowserWindow,
   ipcMain: { handle:(c,f)=>handlers[c]=f, on:(c,f)=>listeners[c]=f },
   screen: Object.assign(new EventEmitter(), { getAllDisplays:()=>shows(), getPrimaryDisplay:()=>display, getDisplayMatching:(r)=>near({ x: r.x + r.width / 2, y: r.y + r.height / 2 }), getDisplayNearestPoint:(p)=>near(p), getCursorScreenPoint:()=>module.exports.__cursor || { x: 100, y: 100 } }),
@@ -41,7 +47,7 @@ module.exports = {
   Menu: { buildFromTemplate:(t)=>({ t, popup(o){ module.exports.__popups.push({ t, o }) } }), setApplicationMenu(){} },
   // 1.4.3: only a PNG decodes. 1.4.34 (Feedback's pictures): its size is read from the PNG's header; a picture's
   // PNG is 1 byte per pixel and its JPEG quality / 400 bytes per pixel, so a test can tell how small it was made
-  nativeImage: { createFromPath:()=>({}), createFromBuffer:(b)=>{ const png = b.length > 4 && b[0] === 0x89 && b[1] === 0x50; const big = png && b.length >= 24; return fakeImage(big ? b.readUInt32BE(16) : +png, big ? b.readUInt32BE(20) : +png, [...b], !png); } },
+  nativeImage: { createFromPath:()=>({}), createFromBitmap:(b, o)=>Object.assign(fakeImage(o.width, o.height, [...b], false), { o }), createFromBuffer:(b)=>{ const png = b.length > 4 && b[0] === 0x89 && b[1] === 0x50; const big = png && b.length >= 24; return fakeImage(big ? b.readUInt32BE(16) : +png, big ? b.readUInt32BE(20) : +png, [...b], !png); } },
   clipboard: { writeImage(i){ module.exports.__clip = i }, readImage(){ return module.exports.__clip || fakeImage(0, 0, [], true) } }, // 1.4.3: Copy image; 1.4.54: a GIF's paste
   shell: { openExternal(u){ module.exports.__opened = u }, openPath(){} },
   // 1.3.27: the panic button's shortcut. reg = what is registered (accelerator -> function); a test puts an accelerator in

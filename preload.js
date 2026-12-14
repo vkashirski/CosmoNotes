@@ -45,6 +45,9 @@ contextBridge.exposeInMainWorld('sticky', {
   touch: (part = '') => ipcRenderer.send('win:touch', String(part || '')),
   // 1.4.18: the text's right-click menu, shown by the note in the app's look (main/web.js): its lines come, the one picked goes back
   onCtx: (cb) => ipcRenderer.on('note:ctx', (e, m) => cb(m)),
+  // 1.5.4: Add to ▸ (main/ipc-add-to.js): what this note is in now, and put it in or take it out ('favorite', 'side', 'quick')
+  addTo: () => inv('note:add-to'),
+  addToSet: (what, on) => inv('note:add-to-set', String(what), !!on),
   ctxAct: (id) => ipcRenderer.send('note:ctx-act', String(id)),
   saveAttachment: (bytes, ext) => inv('att:save', bytes, ext),
   // 1.2.4: a voice recording is written to disk while it is made
@@ -109,6 +112,7 @@ contextBridge.exposeInMainWorld('sticky', {
     onEvening: (cb) => ipcRenderer.on('list:evening', (e, p) => cb(p)), // 1.3.27: evening colours on the cards
     setLocked: (id, locked, pw) => inv('list:set-locked', id, !!locked, pw),
     favorite: (ids, on) => inv('list:favorite', ids, !!on),
+    quick: (id, on) => inv('list:quick', id, !!on), // 1.5.4: a card's Add to Quick open / Remove from Quick open
     tags: (ids, change) => inv('list:tags', ids, change), // 1.4.10: { add: [...], remove: [...] } on notes and groups
     apply: (ids, patch) => inv('list:apply', ids, patch),
     edit: (id, patch) => inv('list:edit', id, patch), // 1.1.15: title / colour from the Edit sheet

@@ -202,8 +202,9 @@
   function showDates() {
     if (!V.note) return;
     $('#stamp').textContent = V.note.updatedAt ? `Edited ${when(V.note.updatedAt)}` : '';
-    $('#dates').innerHTML = `Created <b>${esc(full(V.note.createdAt))}</b><br>Last edited <b>${esc(full(V.note.updatedAt))}</b>`;
   }
+  // 1.5.5: the ⋯ menu's last lines (menus-voice-ink.js)
+  const datesLines = () => (V.note ? [['Created', full(V.note.createdAt)], ['Last edited', full(V.note.updatedAt)]] : []);
   function gotDates(n) {
     if (n && n.updatedAt) { V.note.updatedAt = n.updatedAt; V.note.createdAt = n.createdAt || V.note.createdAt; showDates(); }
   }
@@ -221,13 +222,6 @@
     $('#lockScreen').hidden = !V.hidden;
     $('#btnRelock').hidden = !(V.note.lockedBy && !V.hidden);
     $('#btnRoll').title = V.note.rolled ? 'Unroll note' : 'Roll up to just the top bar';
-    $('#miLock').hidden = V.hidden;
-    const byGroup = !V.note.locked && V.note.lockedBy === 'group';
-    $('#miLock').disabled = byGroup;
-    $('#miLockText').textContent = V.note.locked ? 'Remove lock' : byGroup ? 'Locked with its group' : 'Lock note';
-    // 1.1.13: a locked note can't be deleted (remove the lock first)
-    $('#miDelete').disabled = !!V.note.lockedBy;
-    $('#miDeleteText').innerHTML = V.note.lockedBy ? 'Delete note <small>(remove the lock first)</small>' : 'Delete note <small>(goes to the bin)</small>';
     if (document.activeElement !== $('#titleInput')) $('#titleInput').value = V.note.title || '';
     $('#coverRow').hidden = !V.note.lockedBy; // (1.3.28: the ⋯ menu doesn't open while the note is hidden: note-text.css)
     if (document.activeElement !== $('#coverInput')) $('#coverInput').value = V.note.coverTitle || '';
@@ -321,8 +315,6 @@
     b.classList.toggle('off', r.paused);
     b.setAttribute('aria-pressed', String(r.paused));
     b.title = r.paused ? (V.settings.fxPaused ? 'Play effects on this note (all others stay paused)' : 'Play effects on this note') : 'Pause effects on this note';
-    const parts = [r.effect !== 'none' ? fxName('effect', r.effect) : '', r.follower !== 'none' ? fxName('follower', r.follower) : ''].filter(Boolean);
-    $('#miFxVal').textContent = parts.length ? parts.join(' · ') : 'None';
     if (!$('#fxPop').hidden) paintFxPop();
   }
   window.addEventListener('resize', () => { if (fxLayer) fxLayer.resize(); });
@@ -332,5 +324,5 @@
     setFxPlaying(FX.resolve(V.note.fx, V.settings, V.note.fxPaused, V.note.fxPlay).paused);
   });
   Object.assign(K, { api, outDocs, $, $$, editor, body, esc, fmt, swatchStrip, changed, saveNow, collect, observer,
-    updateEmpty, titleText, gotDates, applyLook, applyEvening, applyPanic, applyClickThrough, FX, fxName, applyFx });
+    updateEmpty, titleText, gotDates, datesLines, applyLook, applyEvening, applyPanic, applyClickThrough, FX, fxName, applyFx });
 })();

@@ -10,7 +10,7 @@
 // the bar or the sidebar shows / hides Locked. 1.4.81: one click on a sidebar group opens it with its tree, or closes both
 // (fast clicks all count; the arrow is no button). 1.4.80: notes added to the sidebar (Shortcuts): a card's menu → Add to
 // sidebar, a click opens the note, their order, the Bin and a hidden group hide a row, a locked note's row, main's cleaning.
-// 1.4.86: the same shortcuts are the note tabs of the Tabs layout (Add to tabs / Remove from tabs, a click opens the note).
+// 1.4.86: the same shortcuts are the note tabs of the Tabs layout (1.5.4: a card's Add to ▸ Tabs / Sidebar, a click opens the note).
 const assert = require('assert');
 
 (async () => {
@@ -403,6 +403,8 @@ const assert = require('assert');
   assert.equal(await ui.count('#side .sfavs'), 1, 'the arrow shows them');
   assert.deepEqual(await sideOn(), ['notes'], 'and the view stays where it was');
   assert.equal(await page.getAttribute(`${side('favs')} .schev`, 'aria-expanded'), 'true');
+  // 1.5.6: no line over the arrow (the folds' border-top hit it: list-groups-menus.css details.fold)
+  assert.equal(await page.$eval(`${side('favs')} .schev.fold`, (e) => getComputedStyle(e).borderTopWidth), '0px', 'no line over the arrow');
   await ui.click(`${side('favs')} .schev.fold`);
   assert.equal(await ui.count('#side .sfavs'), 0, 'again: hidden');
   assert.deepEqual(await sideOn(), ['notes']);
@@ -480,6 +482,13 @@ const assert = require('assert');
   // ---- right-click a group: its card's menu (Edit… = name, icon, colour, card), and Move up / Move down
   assert.ok(await page.$eval(side(`g:${HOME}`), (x) => x.classList.contains('tint') && x.style.getPropertyValue('--tc') !== ''), 'a group’s colour shows in the sidebar too');
   assert.ok(await page.$eval(side(`g:${HOME}`), (x) => getComputedStyle(x).boxShadow.includes('inset')), 'with a thin edge of its colour (1.4.75)');
+  // 1.5.7 (the owner's wish): the arrow's hover button on a coloured row is its colour, not the grey one (--soft2) of a row
+  // with no colour
+  await page.hover(`${side(`g:${HOME}`)} .schev.fold`);
+  const [ownBtn, greyBtn] = await page.$eval(`${side(`g:${HOME}`)} .schev.fold`, (x) => { const g = document.createElement('i'); g.style.background = 'var(--soft2)'; document.body.append(g); const grey = getComputedStyle(g).backgroundColor; g.remove(); return [getComputedStyle(x).backgroundColor, grey]; });
+  assert.notEqual(ownBtn, greyBtn, 'a coloured row\u2019s arrow button is not the grey one');
+  assert.notEqual(ownBtn, 'rgba(0, 0, 0, 0)', 'and it shows');
+  await page.mouse.move(600, 600);
   // 1.4.77: hovering shows 13% more of its colour (a row that isn't the one shown)
   const bgOf = () => page.$eval(side(`g:${HOME}`), (x) => [x.classList.contains('on'), getComputedStyle(x).backgroundColor, x.style.getPropertyValue('--ta')]);
   assert.ok(await page.$eval(side(`g:${HOME}`), (x) => /^#/.test(x.style.getPropertyValue('--tfo'))), 'words for the stronger colour when it is the row shown (1.4.77)');
@@ -609,9 +618,10 @@ const assert = require('assert');
   assert.equal(await ui.count('#sideList [data-sec="notes"]'), 0, 'no Shortcuts section while there are none');
   await ui.click(side('notes'));
   await ui.rclick(ui.noteKey(L));
-  assert.ok((await ui.menuLabels()).includes('Add to sidebar') && !(await ui.menuLabels()).includes('Remove from sidebar'), 'a card’s menu: Add to sidebar');
+  await ui.subMenu('Add to');
+  assert.ok((await ui.subLabels()).includes('Sidebar'), 'a card’s menu: Add to ▸ Sidebar');
   await ui.key('Escape');
-  await ui.menu(ui.noteKey(L), 'Add to sidebar');
+  await ui.menu(ui.noteKey(L), 'Add to › Sidebar');
   assert.deepEqual(await sideNotes(), [L], 'main keeps it');
   assert.deepEqual(await shortcuts(), [`n:${L}`], 'its row shows under Shortcuts');
   assert.equal(await ui.text('#sideList [data-sec="notes"] .shead'), 'Shortcuts');
@@ -620,7 +630,8 @@ const assert = require('assert');
   const secs = await page.$$eval('#sideList > nav', (xs) => xs.map((x) => x.dataset.sec));
   assert.deepEqual(secs.slice(0, 3), ['places', 'notes', 'groups'], 'Shortcuts sit between the places and the groups');
   await ui.rclick(ui.noteKey(L));
-  assert.ok((await ui.menuLabels()).includes('Remove from sidebar') && !(await ui.menuLabels()).includes('Add to sidebar'), 'then the card offers to remove it');
+  await ui.subMenu('Add to');
+  assert.ok((await ui.subLabels()).includes('Sidebar ✓'), 'then its line is ticked');
   await ui.key('Escape');
   const noteBefore = JSON.stringify((await ui.get()).notes.find((n) => n.id === L));
   // a click opens the note, as its card does; an open one has a dot
@@ -633,12 +644,12 @@ const assert = require('assert');
   assert.equal(await ui.count(`${side(`n:${L}`)} .sopen`), 0);
   // more of them: in the order added; Move up / down and dragging keep their own order
   await ui.click(`${side(`g:${HOME}`)}`);
-  await ui.menu(ui.noteKey(B), 'Add to sidebar');
+  await ui.menu(ui.noteKey(B), 'Add to › Sidebar');
   assert.deepEqual(await shortcuts(), [`n:${L}`, `n:${B}`], 'added at the end');
   await ui.rclick(side(`n:${B}`));
   const rowMenu = await ui.menuLabels();
   assert.equal(rowMenu[0], 'Move up', 'a row’s menu: Move up first');
-  assert.ok(rowMenu.includes('Note design…') && rowMenu.includes('Remove from sidebar'), 'then the card’s own menu');
+  assert.ok(rowMenu.includes('Note design…') && rowMenu.includes('Add to'), 'then the card’s own menu');
   await ui.key('Escape');
   await ui.menu(side(`n:${B}`), 'Move up');
   assert.deepEqual(await shortcuts(), [`n:${B}`, `n:${L}`], 'Bread moved up');
@@ -663,7 +674,9 @@ const assert = require('assert');
   assert.equal(await ui.text(`${side(`n:${L}`)} .sl`), 'Locked note', 'a locked note’s row hides its title');
   assert.equal(await ui.count(`${side(`n:${L}`)} .spaper`), 0, 'and has a lock instead of its colour');
   await ui.rclick(side(`n:${L}`));
-  assert.ok((await ui.menuLabels()).includes('Remove from sidebar') && !(await ui.menuLabels()).includes('Note design…'), 'a locked one: only the locked card’s menu, and Remove');
+  assert.ok((await ui.menuLabels()).includes('Add to') && !(await ui.menuLabels()).includes('Note design…'), 'a locked one: only the locked card’s menu, and Add to');
+  await ui.subMenu('Add to');
+  assert.deepEqual(await ui.subLabels(), ['Sidebar ✓'], 'with only what it is in, to take it off');
   await ui.key('Escape');
   await ui.H['list:set-locked']({}, L, false, 'pw1234');
   await ui.H['settings:set']({}, { sideNotes: [B] });
@@ -671,7 +684,7 @@ const assert = require('assert');
   await refresh();
   await ui.click(side('notes'));
   await ui.rclick(ui.noteKey(L));
-  assert.ok(!(await ui.menuLabels()).includes('Add to sidebar'), 'a locked note isn’t added');
+  assert.ok(!(await ui.menuLabels()).includes('Add to'), 'a locked note isn’t added');
   await ui.key('Escape');
   await ui.H['list:set-locked']({}, L, false, 'pw1234');
   await ui.H['settings:set']({}, { sideNotes: [B, L] });
@@ -681,7 +694,7 @@ const assert = require('assert');
   const was = JSON.parse(noteBefore);
   assert.deepEqual([noteAfter.title, noteAfter.groupId, noteAfter.pinned, noteAfter.favorite], [was.title, was.groupId, was.pinned, was.favorite], 'the note itself is the same');
   // Remove from sidebar (its row's menu)
-  await ui.menu(side(`n:${B}`), 'Remove from sidebar');
+  await ui.menu(side(`n:${B}`), 'Add to › Sidebar');
   assert.deepEqual(await sideNotes(), [L]);
   assert.deepEqual(await shortcuts(), [`n:${L}`]);
   await ui.H['settings:set']({}, { listView: 'huge' });
@@ -701,13 +714,14 @@ const assert = require('assert');
   const bar = await order();
   assert.equal(bar[bar.length - 2], `n:${L}`, 'after the other tabs, before Settings');
   await ui.rclick(ui.noteKey(L));
-  assert.ok((await ui.menuLabels()).includes('Remove from tabs') && !(await ui.menuLabels()).some((x) => /sidebar/.test(x)), 'Tabs: the card’s menu says tabs, not sidebar');
+  await ui.subMenu('Add to');
+  assert.ok((await ui.subLabels()).includes('Tabs ✓') && !(await ui.subLabels()).some((x) => /Sidebar/.test(x)), 'Tabs: the card’s menu says Tabs, not Sidebar');
   await ui.key('Escape');
-  await ui.menu(ui.noteKey(L), 'Remove from tabs');
+  await ui.menu(ui.noteKey(L), 'Add to › Tabs');
   assert.deepEqual(await sideNotes(), [], 'removed from the one list');
   assert.deepEqual(await noteTabs(), []);
-  await ui.menu(ui.noteKey(L), 'Add to tabs');
-  assert.deepEqual(await sideNotes(), [L], 'Add to tabs adds to the same list');
+  await ui.menu(ui.noteKey(L), 'Add to › Tabs');
+  assert.deepEqual(await sideNotes(), [L], 'Add to ▸ Tabs adds to the same list');
   assert.deepEqual(await noteTabs(), [`n:${L}`]);
   assert.equal(await on(), 'notes', 'a note’s tab is never the place shown');
   await ui.click(ntab(L));
@@ -720,7 +734,7 @@ const assert = require('assert');
   await ui.rclick(ntab(L));
   const tabMenu = await ui.menuLabels();
   assert.equal(tabMenu[0], 'Move left', 'a note tab’s menu: Move left first');
-  assert.ok(tabMenu.includes('Note design…') && tabMenu.includes('Remove from tabs'), 'then the card’s own menu');
+  assert.ok(tabMenu.includes('Note design…') && tabMenu.includes('Add to'), 'then the card’s own menu');
   await ui.key('Escape');
   await ui.menu(ntab(L), 'Move left');
   assert.deepEqual(await sideNotes(), [L, B], 'moved in the one list');

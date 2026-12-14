@@ -66,7 +66,65 @@ const assert = require('assert');
   await ui.rclick(ui.noteKey(B));
   const menu = await ui.menuLabels(); await ui.key('Escape');
   assert.ok(!menu.includes('Open on desktop') && !menu.includes('Bring to front'), `no Open on desktop (${menu.join(' | ')})`);
-  assert.ok(menu.indexOf('Add to favourites') >= 0 && menu.indexOf('Add to favourites') < menu.indexOf('Note design…') && menu.indexOf('Note design…') < menu.indexOf('Duplicate note'), `menu order: ${menu.join(' | ')}`);
+  assert.ok(menu.indexOf('Add to') === 0 && menu.indexOf('Note design…') === 1 && menu.indexOf('Note design…') < menu.indexOf('Duplicate note'), `menu order: Add to first (1.5.4: favourites are in it), then Note design… (${menu.join(' | ')})`);
+  assert.ok(!menu.some((x) => /favourites|sidebar|tabs|Quick open/.test(x)), `no flat Add / Remove lines left (${menu.join(' | ')})`);
+  // ---- 1.5.4: Add to ▸ opens its lines beside the menu: to the right, or to the left when the window has no room there
+  const refreshList = async () => { await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await ui.settle(); };
+  const subBox = () => page.evaluate(() => { const m = document.querySelector('#ctx').getBoundingClientRect(); const s = document.querySelector('#ctxSub').getBoundingClientRect(); const o = document.querySelector('#ctx .mi.open').getBoundingClientRect(); return { ml: m.left, mr: m.right, sl: s.left, sr: s.right, st: s.top, ot: o.top }; });
+  await ui.rclick(ui.noteKey(B));
+  await ui.subMenu('Add to');
+  assert.deepEqual(await ui.subLabels(), ['Favourites', 'Tabs', 'Quick open'], 'Favourites, Tabs (the Tabs layout), Quick open; none ticked');
+  // 1.5.9: Quick open says what it is: the menu's own hint under the sub-menu, a moment after the mouse rests on it
+  const lineAt = (sel, t) => page.evaluate(([s, x]) => { const r = [...document.querySelectorAll(s)].find((b) => b.textContent.trim() === x).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, [sel, t]);
+  const restAt = async (c) => { await page.mouse.move(c.x, c.y); await page.mouse.move(c.x + 2, c.y); };
+  assert.ok(!(await page.$$eval('#ctxSub > button', (bs) => bs.some((b) => b.title))), 'no system tooltip');
+  await restAt(await lineAt('#ctxSub > button', 'Quick open'));
+  assert.ok(await page.isHidden('#ctxHint'), 'not at once');
+  await page.waitForTimeout(450);
+  assert.equal(await page.textContent('#ctxHint'), 'Open this note from the app icon: right-click it on the taskbar, or click it in the tray.', 'its hint, soon');
+  const hb = await page.evaluate(() => [document.querySelector('#ctxHint').getBoundingClientRect(), document.querySelector('#ctxSub').getBoundingClientRect()]);
+  assert.ok(hb[0].top >= hb[1].bottom && Math.abs(hb[0].left - hb[1].left) <= 1, `under the sub-menu (${JSON.stringify(hb)})`);
+  await restAt(await lineAt('#ctxSub > button', 'Favourites'));
+  assert.ok(await page.isHidden('#ctxHint'), 'another line: it goes');
+  // the sub-menu stays while the mouse goes into it across another line; resting on that line closes it
+  const design = await lineAt('#ctx > button', 'Note design…');
+  await restAt(design);
+  await restAt(await lineAt('#ctxSub > button', 'Tabs'));
+  await page.waitForTimeout(450);
+  assert.ok(await page.isVisible('#ctxSub'), 'crossing Note design… on the way into the sub-menu: it stays');
+  await restAt(design);
+  await page.waitForTimeout(450);
+  assert.ok(await page.isHidden('#ctxSub'), 'resting on Note design…: it closes');
+  await restAt(await lineAt('#ctx > button', 'Add to'));
+  await page.waitForTimeout(170);
+  assert.ok(await page.isVisible('#ctxSub'), 'resting on Add to opens it soon');
+  let sb = await subBox();
+  assert.ok(Math.abs(sb.sl - (sb.mr + 2)) <= 1 && Math.abs(sb.st + 5 - sb.ot) <= 1, `on the right, its first line level with Add to (${JSON.stringify(sb)})`);
+  await ui.key('Escape');
+  assert.ok(await page.isHidden('#ctxSub'), 'Esc closes both');
+  await page.evaluate((k) => { const c = document.querySelector(k); c.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: innerWidth - 230, clientY: 300 })); }, ui.noteKey(B));
+  await ui.subMenu('Add to');
+  sb = await subBox();
+  assert.ok(Math.abs(sb.sr - (sb.ml - 2)) <= 1, `at the window's right edge: on the left (${JSON.stringify(sb)})`);
+  await ui.key('Escape');
+  // its lines: a click puts the note in or takes it out, and the tick follows
+  await ui.menu(ui.noteKey(B), 'Add to › Quick open');
+  assert.deepEqual((await ui.get()).settings.quickNotes, [B], 'main keeps it');
+  await refreshList();
+  await ui.menu(ui.noteKey(B), 'Add to › Favourites');
+  assert.equal((await ui.get()).notes.find((n) => n.id === B).favorite, true, 'starred');
+  await refreshList();
+  await ui.rclick(ui.noteKey(B)); await ui.subMenu('Add to');
+  assert.deepEqual(await ui.subLabels(), ['Favourites ✓', 'Tabs', 'Quick open ✓'], 'ticked as it is now');
+  await ui.key('Escape');
+  await ui.menu(ui.noteKey(B), 'Add to › Quick open');
+  await ui.menu(ui.noteKey(B), 'Add to › Favourites');
+  assert.deepEqual([(await ui.get()).settings.quickNotes, (await ui.get()).notes.find((n) => n.id === B).favorite], [[], false], 'and takes it off');
+  await refreshList();
+  // a note its lock hides: only what it is in, to take it off (nothing here)
+  await ui.rclick(ui.noteKey(C));
+  assert.ok(!(await ui.menuLabels()).includes('Add to'), 'not for a note its lock hides');
+  await ui.key('Escape');
 
   // ---- Edit design's Title font (1.3.11): the one saved is lit, the preview's title uses it; a pick saves titleFont
   await ui.menu(ui.noteKey(A), 'Note design…');
@@ -326,7 +384,8 @@ const assert = require('assert');
     assert.equal(await inked(), '', 'a line taken out: nothing writes itself in');
     assert.ok(await page.$eval(ui.noteKey(A), (c) => c === window.__card && c.classList.contains('is-fav') && /eggs x6/.test(c.innerText)), 'still the same card, still a favourite');
     await ui.rclick(ui.noteKey(A));
-    assert.ok((await ui.menuLabels()).includes('Remove from favourites'), 'its menu is the note\'s as it is now');
+    await ui.subMenu('Add to');
+    assert.ok((await ui.subLabels()).includes('Favourites ✓'), 'its menu is the note\'s as it is now');
     await ui.key('Escape');
   }
   // Ctrl+N makes a new note

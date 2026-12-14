@@ -192,9 +192,9 @@
     bb('bGroup', ICON.folder, 'Group', 'Put the selected notes and groups together in a new group'),
     bb('bLook', ICON.palette, 'Group look', 'The selected groups themselves: look, colour, name font'), // 1.4.15: was Look
     bb('bOut', ICON.out, 'Move out', 'Move the selected ones out of this group'),
-    bb('bCut', ICON.cut, 'Cut', 'Cut, then paste them in another group (Ctrl+X)'),
-    bb('bCopy', ICON.copy, 'Copy', 'Copy, then paste copies in a group (Ctrl+C)'),
-    bb('bPaste', ICON.paste, 'Paste here', 'Move the cut ones here (Ctrl+V)'),
+    bb('bCut', ICON.cut, 'Cut', 'Cut, then paste them in another group'),
+    bb('bCopy', ICON.copy, 'Copy', 'Copy, then paste copies in a group'),
+    bb('bPaste', ICON.paste, 'Paste here', 'Move the cut ones here'),
     bb('bLock', ICON.lock, 'Lock', 'Lock the selected notes and groups'),
     bb('bBin', ICON.trash, 'Bin', 'Move the selected notes to the Bin (Delete key)', 'danger'),
     h('button', { class: 'bb x', id: 'bX', title: 'Clear the selection (Esc)', html: ICON.x }));
@@ -283,7 +283,7 @@
     V.cut = new Set(ok);
     V.cutMode = mode;
     clearSel();
-    toast(`${mode === 'copy' ? 'Copied' : 'Cut'} ${plural(ok.length, 'item')} · open a group and paste (Ctrl+V)`);
+    toast(`${mode === 'copy' ? 'Copied' : 'Cut'} ${plural(ok.length, 'item')} · open a group and paste`);
   }
   const bulkCopy = (keys = [...sel]) => bulkCut(keys, 'copy');
   function cancelCut() {
@@ -325,7 +325,7 @@
     bulk.classList.toggle('pasteonly', !every.items.length);
     $('#bPaste').hidden = !pasting;
     const pasted = V.cutMode === 'copy' ? 'Put copies of the copied ones' : 'Move the cut ones';
-    $('#bPaste').title = `${pasted} ${V.openGroup ? 'into this group' : 'here, to the top level'} (Ctrl+V)`;
+    $('#bPaste').title = `${pasted} ${V.openGroup ? 'into this group' : 'here, to the top level'}`;
     $('#bX').title = every.items.length ? 'Clear the selection (Esc)' : `Forget what was ${V.cutMode === 'copy' ? 'copied' : 'cut'} (Esc)`;
     $('#bLook').hidden = !pickedGroups().length;
     if (lookPop.hidden === false) { if (!pickedGroups().length) openLook(false); else paintLook(); }
@@ -367,8 +367,8 @@
         items.length >= 2 ? { label: 'Put together in a new group', icon: ICON.folder, run: bulkGroup } : null,
         pickedGroups().length ? { label: 'Group look…', icon: ICON.palette, run: () => openLook(true) } : null,
         V.tab === 'notes' && V.openGroup && items.length ? { label: 'Move out of this group', icon: ICON.out, run: bulkOut } : null,
-        items.length ? { label: 'Cut (Ctrl+X)', icon: ICON.cut, run: () => bulkCut() } : null,
-        items.length ? { label: 'Copy (Ctrl+C)', icon: ICON.copy, run: () => bulkCopy() } : null,
+        items.length ? { label: 'Cut', icon: ICON.cut, run: () => bulkCut() } : null,
+        items.length ? { label: 'Copy', icon: ICON.copy, run: () => bulkCopy() } : null,
         every.notes.some((n) => !n.ownLock) || every.groups.some((g) => !g.locked) ? { label: 'Lock', icon: ICON.lock, run: bulkLock } : null,
         '-',
         { label: `Move to Bin (${every.items.length})`, icon: ICON.trash, danger: true, run: () => bulkTrash(false), disabled: $('#bBin').disabled },

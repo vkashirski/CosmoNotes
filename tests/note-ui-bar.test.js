@@ -16,11 +16,18 @@
 // - a press in the note brings it up (touch '').
 // - 1.4.26: rename from the bar: the pencil after the title (shown with the mouse over the note), the field in the title's
 //   place (Enter / a click away keep it, Esc puts it back), a rename as an Undo step, Rename… in » on a small note, none while hidden.
-// - 1.4.65: Note settings on a rolled-up note opens outside it, under the note; rolling keeps one outside open; the drop
-//   hint (#dropHint outline, the pop-up see-through) follows main's onOver.
-// - 1.4.71: Note settings' "More" at its bottom while it has more below (a click goes down; not at the bottom or when it fits).
+// - 1.4.65: Note design (Note settings until 1.5.5) on a rolled-up note opens outside it, under the note; rolling keeps one
+//   outside open; the drop hint (#dropHint outline, the pop-up see-through) follows main's onOver.
+// - 1.4.71: Note design's "More" at its bottom while it has more below (a click goes down; not at the bottom or when it fits).
+// - 1.5.5: the ⋯ menu is the same menu as a right-click, in its window: at the note's top-right under the bar (also on a
+//   rolled-up note), no grip; its lines (Add to ▸, Note design…, Effects…, Other settings…, Duplicate, Lock, Delete) and
+//   the dates; Note design… opens its pop-up; ⋯ again or Esc closes it.
 // - right-click in the text → Add ▸ (main/web.js): the window gives main the Add panel's items once (addItems); the one
 //   main sends back (onAdd) runs as from the panel; not while the note's words are hidden.
+// - 1.5.4: Add to ▸ (main/ipc-add-to.js): at the bottom of a right-click on the note's paper (main says addTo), not on a
+//   toolbar; Favourites, Sidebar (or Tabs), Quick open, ticked as main says, a click asks main and says what it did (a
+//   toast); Quick open (full) is off. The ⋯ menu's Add to ▸ opens the same lines beside it. None while main gives no lines
+//   (a hidden note).
 const assert = require('assert');
 
 (async () => {
@@ -64,6 +71,16 @@ const assert = require('assert');
     await page.waitForFunction(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'more'));
     const pop = await menuWin(page); pop.page = page; return pop;
   };
+  // 1.5.5: ⋯ pressed: the note's menu in the same window; a line picked by its words
+  const openDots = async (page) => {
+    await page.evaluate(() => { window.__main = window.__main.filter(([w]) => w !== 'show'); });
+    await page.evaluate(() => document.querySelector('#btnMenu').click());
+    await page.waitForFunction(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'more'));
+    const pop = await menuWin(page); pop.page = page;
+    await pop.waitForFunction(() => !!document.querySelector('#ctx .mi'));
+    return pop;
+  };
+  const pickWords = (pop, words) => pop.evaluate((t) => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === t).click(), words);
   const lines = (pop) => pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].map((b) => ({ id: b.dataset.id, label: b.textContent, checked: b.getAttribute('aria-checked'), pic: !!b.querySelector('svg:not(.mtick)'), tick: !!b.querySelector('.mtick') })));
   const pickLine = (pop, id) => pop.evaluate((i) => document.querySelector(`#ctx .mi[data-id="${i}"]`).click(), id);
   // the menu shut: back in the note, hidden (1.4.21: its window stays, hidden by main)
@@ -246,11 +263,16 @@ const assert = require('assert');
   await page.keyboard.press('ArrowLeft');
   await pop.evaluate(() => { delete screen.availWidth; delete screen.availLeft; });
   // the mouse: resting on Add opens its lines, resting on another line closes them; a click in Add ▸ picks it
-  await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === 'Add').dispatchEvent(new MouseEvent('mousemove', { bubbles: true })));
+  // (1.5.9: the real mouse: a line acts only while the mouse is still on it)
+  const restOnLine = async (t) => {
+    const c = await pop.evaluate((x) => { const r = [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === x).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, t);
+    await pop.mouse.move(c.x, c.y); await pop.mouse.move(c.x + 2, c.y);
+  };
+  await restOnLine('Add');
   await pop.waitForTimeout(350);
   assert.equal((await boxes()).length, 2, 'resting on Add opens its lines');
-  await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === 'Copy').dispatchEvent(new MouseEvent('mousemove', { bubbles: true })));
-  await pop.waitForTimeout(350);
+  await restOnLine('Copy');
+  await pop.waitForTimeout(450);
   assert.equal((await boxes()).length, 1, 'resting on Copy closes them');
   await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === 'Add').click());
   await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === 'Divider').click());
@@ -412,7 +434,13 @@ const assert = require('assert');
   // note (#dropHint) and the pop-up see-through, both gone when main says it's off the note
   page = await openNote({ html: '<p>x</p>', title: 'Rolled', rolled: true }, 360, 34, catchMain);
   await settle(page);
-  await page.evaluate(() => document.querySelector('#btnMenu').click());
+  pop = await openDots(page);
+  {
+    const s1 = (await page.evaluate(() => window.__main)).filter(([w, x]) => w === 'show' && x.bar === 'more').pop()[1];
+    const pw = await pop.evaluate(() => document.querySelector('#ctx .cpane').offsetWidth);
+    assert.ok(Math.abs(s1.dx + s1.inset.l + pw - (360 - 4)) <= 1 && s1.dy + s1.inset.t >= 34, `the ⋯ menu of a rolled-up note: under it, at its right edge (${JSON.stringify([s1, pw])})`);
+  }
+  await pickWords(pop, 'Note design…');
   await page.waitForFunction(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'menu'));
   const shown = (await page.evaluate(() => window.__main)).find(([w, s]) => w === 'show' && s.bar === 'menu')[1];
   assert.equal(shown.mode, 'dock'); assert.equal(shown.side, 'bottom', 'stuck under the note');
@@ -423,7 +451,8 @@ const assert = require('assert');
     if (!settingsWin) await new Promise((r) => setTimeout(r, 25));
   }
   assert.ok(settingsWin, 'in a window of its own');
-  assert.ok(await settingsWin.evaluate(() => !!document.querySelector('#menu') && !document.querySelector('#menu').hidden), 'Note settings is in it, open');
+  assert.ok(await settingsWin.evaluate(() => !!document.querySelector('#menu') && !document.querySelector('#menu').hidden), 'Note design is in it, open');
+  assert.equal(await settingsWin.evaluate(() => document.title), 'Note design', 'its window\'s name');
   assert.equal(await page.evaluate(() => document.querySelector('#dropHint').hidden), true, 'no hint before dragging');
   await page.evaluate(() => window.__onOver({ bar: 'menu', on: true }));
   await page.waitForTimeout(250); // (it fades in .12 s)
@@ -439,7 +468,8 @@ const assert = require('assert');
   await page.close();
   page = await openNote({ html: '<p>x</p>' }, 360, 320, catchMain);
   await settle(page);
-  await page.evaluate(() => document.querySelector('#btnMenu').click());
+  pop = await openDots(page);
+  await pickWords(pop, 'Note design…');
   await settle(page);
   assert.ok(await page.isVisible('#menu'), 'not rolled: inside the note');
   assert.ok(!(await page.evaluate(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'menu'))), 'no window for it');
@@ -454,7 +484,8 @@ const assert = require('assert');
   const moreIs = (pg, on) => pg.waitForFunction((want) => { const m = document.querySelector('#menu'); const b = m.querySelector('.popmore'); return (m.classList.contains('more-below') && Number(getComputedStyle(b).opacity) > 0.5) === want; }, on, { timeout: 5000 }).then(() => true, () => false);
   page = await openNote({ html: '<p>x</p>' }, 360, 260, catchMain);
   await settle(page);
-  await page.evaluate(() => document.querySelector('#btnMenu').click());
+  pop = await openDots(page);
+  await pickWords(pop, 'Note design…');
   await settle(page);
   assert.ok(await moreIs(page, true), 'a small note: More shows');
   const h0 = await page.evaluate(() => document.querySelector('#menu').scrollHeight);
@@ -467,6 +498,133 @@ const assert = require('assert');
   assert.ok(await moreIs(page, false), 'a tall note: nothing more below, no More');
   assert.equal(await page.evaluate(() => document.querySelector('#menu').scrollHeight), (await page.evaluate(() => document.querySelector('#menu').clientHeight)), 'and it adds no room of its own');
   assert.ok(h0 > 0);
+  await page.close();
+
+  // ---- 1.5.4: Add to ▸ in the right-click menu and the ⋯ menu
+  const addToMain = () => {
+    window.__state = { favorite: true, side: false, where: 'sidebar', quick: false, quickFull: false };
+    const old = window.sticky;
+    window.sticky = new Proxy({}, { get: (t, k) => {
+      if (k === 'addTo') return () => Promise.resolve(window.__state && { ...window.__state });
+      if (k === 'addToSet') return (what, on) => { window.__main.push(['set', what, on]); return Promise.resolve({ ...window.__state, [what]: on }); };
+      return old[k];
+    } });
+  };
+  page = await nu.open({ html: '<p>one two</p>' }, 360, 320, `(${catchMain})(); (${addToMain})();`);
+  page.pops = []; page.on('popup', (x) => page.pops.push(x));
+  await settle(page);
+  const ctxOn = async (sel, m) => {
+    await page.evaluate(() => { window.__main = window.__main.filter(([w]) => w !== 'show'); });
+    await page.evaluate((s) => document.querySelector(s).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 30, clientY: 60 })), sel);
+    await page.evaluate((x) => window.__onCtx(x), m);
+  };
+  await ctxOn('#editor p', { x: 30, y: 60, items: [{ id: 'm5', label: 'Copy' }], addTo: true });
+  await page.waitForFunction(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'more'));
+  pop = await menuWin(page); pop.page = page;
+  assert.deepEqual(await words(pop), ['Copy', 'Add to'], 'Add to ▸ at the bottom, under a line');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight');
+  let al = (await lines(pop)).slice(2);
+  assert.deepEqual(al.map((l) => [l.label, l.checked]), [['Favourites', 'true'], ['Sidebar', 'false'], ['Quick open', 'false']], 'its lines, ticked as main says');
+  // 1.5.9: Quick open says what it is on hover: the menu's own hint, under its list, a moment after the mouse rests on it
+  const lineAt = (label) => pop.evaluate((t) => { const b = [...document.querySelectorAll('#ctx .mi')].find((x) => x.textContent === t); const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, label);
+  const hintNow = () => pop.evaluate(() => { const t = document.querySelector('#ctx .mhint'); return t && t.textContent; });
+  await pop.evaluate(() => { Object.defineProperty(screen, 'availTop', { get: () => 0, configurable: true }); Object.defineProperty(screen, 'availHeight', { get: () => 2000, configurable: true }); Object.defineProperty(screen, 'availLeft', { get: () => 0, configurable: true }); Object.defineProperty(screen, 'availWidth', { get: () => 2000, configurable: true }); }); // (room below: here the screen is only the window)
+  let p = await lineAt('Quick open');
+  await pop.mouse.move(p.x, p.y);
+  await pop.mouse.move(p.x + 2, p.y);
+  assert.equal(await hintNow(), null, 'not at once');
+  await pop.waitForTimeout(450);
+  assert.equal(await hintNow(), 'Open this note from the app icon: right-click it on the taskbar, or click it in the tray.', 'its hint, soon');
+  assert.equal(await pop.evaluate(() => document.querySelector('#ctx [aria-description]').getAttribute('aria-description')), await hintNow(), 'read out too');
+  const hb = await pop.evaluate(() => { const t = document.querySelector('#ctx .mhint').getBoundingClientRect(); const s = document.querySelectorAll('#ctx .cpane')[1].getBoundingClientRect(); return { t: t.top, l: t.left, sb: s.bottom, sl: s.left }; });
+  assert.ok(hb.t >= hb.sb && Math.abs(hb.l - hb.sl) <= 1, `under the sub-menu (${JSON.stringify(hb)})`);
+  assert.ok(!(await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].some((b) => b.title))), 'no system tooltip as well');
+  p = await lineAt('Favourites');
+  await pop.mouse.move(p.x, p.y);
+  assert.equal(await hintNow(), null, 'another line: it goes');
+  // 1.5.9: the sub-menu stays while the mouse goes into it: a line crossed on the way, or leaving the menu's window
+  // (it grows a moment later) closes nothing; resting on another line does
+  const opened = () => pop.evaluate(() => document.querySelectorAll('#ctx .cpane').length === 2);
+  p = await lineAt('Copy');
+  await pop.mouse.move(p.x, p.y);
+  await pop.mouse.move(p.x + 3, p.y + 1);
+  const q = await lineAt('Sidebar');
+  await pop.mouse.move(q.x, q.y);
+  await pop.waitForTimeout(450);
+  assert.ok(await opened(), 'crossing Copy on the way into the sub-menu: it stays');
+  await pop.mouse.move(p.x, p.y);
+  await pop.mouse.move(p.x + 3, p.y + 1);
+  await pop.mouse.move(2000, 2000); // (outside the menu's window)
+  await pop.waitForTimeout(450);
+  assert.ok(await opened(), 'leaving the menu’s window on the way: it stays');
+  await pop.mouse.move(p.x, p.y);
+  await pop.mouse.move(p.x + 3, p.y + 1);
+  await pop.waitForTimeout(450);
+  assert.ok(!(await opened()), 'resting on Copy: it closes');
+  p = await lineAt('Add to');
+  await pop.mouse.move(p.x, p.y);
+  await pop.mouse.move(p.x + 3, p.y);
+  await pop.waitForTimeout(170);
+  assert.ok(await opened(), 'resting on Add to opens it soon (110 ms)');
+  assert.ok(al.every((l) => l.pic), 'each with a picture');
+  await mainSaw(page);
+  await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].find((b) => b.textContent === 'Quick open').click());
+  assert.ok(await shut(pop));
+  await page.waitForFunction(() => !document.querySelector('#toast').hidden);
+  assert.ok((await mainSaw(page)).some(([w, what, on]) => w === 'set' && what === 'quick' && on === true), 'a click asks main');
+  assert.equal(await page.evaluate(() => document.querySelector('#toast').textContent), 'Added to Quick open. It is in the tray and taskbar menus.');
+  // on a toolbar: no Add to (main's lines only); in the Tabs layout the line is Tabs; full: off
+  await ctxOn('#tools', { x: 30, y: 200, items: [{ id: 'm5', label: 'Copy' }], addTo: true });
+  await page.waitForFunction(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'more'));
+  assert.deepEqual(await words(pop), ['Copy'], 'not on a toolbar');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { window.__state = { favorite: false, side: true, where: 'tabs', quick: false, quickFull: true }; });
+  await ctxOn('#editor p', { x: 30, y: 60, items: [], addTo: true });
+  await page.waitForFunction(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'more'));
+  assert.deepEqual(await words(pop), ['Add to'], 'alone when main has no lines');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight');
+  assert.deepEqual(await words(pop), ['Add to', 'Favourites *', 'Tabs', 'Quick open (full) (off)'], 'Tabs in the Tabs layout; full: off');
+  assert.equal(await pop.evaluate(() => [...document.querySelectorAll('#ctx .mi')].pop().getAttribute('aria-description')), 'Quick open is full at 10 notes. Take one out to add this one.', 'full: its hint says why');
+  await page.keyboard.press('Escape');
+  // 1.5.5: the ⋯ menu: the right-click menu's look, in its window, at the note's top-right under the bar
+  pop = await openDots(page);
+  assert.deepEqual(await words(pop), ['Add to', 'Note design…', 'Effects…', 'Other settings…', 'Duplicate note', 'Lock note', 'Delete note'], 'its lines, in order');
+  assert.equal(await pop.evaluate(() => [...document.querySelectorAll('#ctx .sep')].length), 2, 'the actions between two lines');
+  assert.ok(/^Created .+Last edited .+/.test(await pop.evaluate(() => document.querySelector('#ctx .mdates').textContent)), 'the dates at the bottom');
+  assert.equal(await pop.evaluate(() => document.querySelector('#ctx .cpane').lastElementChild.classList.contains('mdates')), true);
+  assert.equal(await pop.evaluate(() => !!document.querySelector('#ctx .igrip')), false, 'no grip: it can\'t be dragged');
+  {
+    const s1 = (await mainSaw(page)).filter(([w, x]) => w === 'show' && x.bar === 'more').pop()[1];
+    const pw = await pop.evaluate(() => document.querySelector('#ctx .cpane').offsetWidth);
+    const barB = await page.evaluate(() => document.querySelector('#bar').getBoundingClientRect().bottom);
+    assert.ok(Math.abs(s1.dx + s1.inset.l + pw - (360 - 4)) <= 1, `its right edge at the note's (${JSON.stringify([s1, pw])})`);
+    assert.ok(Math.abs(s1.dy + s1.inset.t - (barB + 2)) <= 1, 'under the top bar');
+  }
+  assert.equal(await page.evaluate(() => document.querySelector('#btnMenu').getAttribute('aria-expanded')), 'true', '⋯ is lit while it shows');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight');
+  assert.deepEqual((await words(pop)).slice(7), ['Favourites *', 'Tabs', 'Quick open (full) (off)'], 'Add to ▸ opens its lines beside it');
+  await page.evaluate(() => document.querySelector('#btnMenu').click());
+  assert.ok(await shut(pop), '⋯ again: it closes');
+  pop = await openDots(page);
+  await page.keyboard.press('Escape');
+  assert.ok(await shut(pop), 'Esc closes it');
+  pop = await openDots(page);
+  await pickWords(pop, 'Effects…');
+  assert.ok(await shut(pop), 'a line picked: it closes');
+  assert.ok(await page.isVisible('#fxPop'), 'Effects… opens the Effects pop-up');
+  pop = await openDots(page);
+  await pickWords(pop, 'Other settings…');
+  assert.ok(await page.isVisible('#ckPop'), 'Other settings… opens its pop-up');
+  await page.evaluate(() => window.COSMO_NOTE_KIT.closePops());
+  // a note main gives no lines for (hidden): nothing
+  await page.evaluate(() => { window.__state = null; window.__main = []; });
+  pop = await openDots(page);
+  assert.equal((await words(pop))[0], 'Note design…', 'the ⋯ menu has no Add to then');
+  await page.keyboard.press('Escape');
+  await ctxOn('#editor p', { x: 30, y: 60, items: [{ id: 'm5', label: 'Copy' }], addTo: true });
+  await page.waitForFunction(() => window.__main.some(([w, s]) => w === 'show' && s.bar === 'more'));
+  assert.deepEqual(await words(pop), ['Copy'], 'no Add to while main gives no lines');
+  await page.keyboard.press('Escape');
   await page.close();
 
   await nu.done();

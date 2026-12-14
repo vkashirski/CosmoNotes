@@ -22,6 +22,16 @@ for (const gone of ['weak spot', '4 digits in seconds', 'Since this update', 'no
   assert.ok(!lockCode.includes(gone), `the long locked-note text is gone: "${gone}"`);
 }
 
+// ---- 1.5.8: Quick open's words on hover: the same in a note and in the list, one table each; short sentences
+const hints = (code) => { const m = /const QUICK_HINT = (\{[\s\S]*?\n  \});/.exec(code); assert.ok(m, 'QUICK_HINT'); return vm.runInNewContext(`(${m[1]})`); };
+const noteHint = hints(read('src/note/menus-voice-ink.js'));
+assert.deepEqual(hints(read('src/list/settings-menus.js')), noteHint, 'Quick open’s hover words: the list’s = the note’s');
+assert.deepEqual(Object.keys(noteHint).sort(), ['darwin', 'full', 'linux', 'win32']);
+for (const t of Object.values(noteHint)) {
+  assert.ok(t.length <= 130, `a hover text is short (${t.length}): ${t}`);
+  for (const s of t.split(/(?<=\.) /)) assert.ok(s.length <= 90, `one idea per sentence: ${s}`);
+}
+
 // ---- the owner's wording
 assert.ok(!/wait here/.test(listHtml + src.list()), 'no "wait here" left in the Bin');
 assert.ok(listHtml.includes('<p class="bintip">You can restore these notes, or delete them for good.</p>'), 'the tip above the Bin');
