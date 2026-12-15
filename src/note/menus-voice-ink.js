@@ -63,7 +63,6 @@
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
   const warmMenu = () => idle(() => { if (ctx.hidden && !document.hasFocus() && menuOut()) ctxOut.warm(); }, { timeout: 2000 });
   window.addEventListener('blur', warmMenu);
-  if (!document.hasFocus()) warmMenu();
   function hideCtx() {
     if (ctx.hidden) return;
     ctx.hidden = true;
@@ -932,5 +931,5 @@
 
   Object.assign(K, { hideCtx, showMenu, ctxOpen, togglePlay, stopPlay, voiceChip, rec, startRecording, stopRecording, stopRecordingNow, keepClip, dropClip,
     openDraw, closeDraw, drawUndo,
-    handle, selectImage, placeHandle });
+    handle, selectImage, placeHandle, warmMenu });
 })();

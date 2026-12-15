@@ -6,6 +6,201 @@ file (`tests/release.test.js` checks that every version is in one of the two fil
 Renumbered in 1.1.41: each heading says its old number (the table is at the top of `CHANGELOG.md`). Version numbers inside
 the entries are the old ones.
 
+## 1.5.19 – 15 December 2026
+
+The owner's wishes for the sort menu, and Undo of a move puts the layout back too.
+
+- **Undo / Redo and the layout** (main/move-history.js). The cause: a step kept which group things were in, never where
+  the cards sat (`settings.listSpots`). A group made on a note takes the note's spot, so after Undo that note had none: it
+  went first and pushed every card on. Now a step also keeps the spots of the places it touched (`spots`), and Undo / Redo
+  put them back and keep the ones they replace (`relayout`, `mergeSpots`). A card dropped by hand in the meantime stays
+  (`settings:set` gets `spotsByHand` from list/cards.js `saveSpots` → `placedByHand`); a card coming back to a spot taken
+  by hand gets the next free one; a new note goes first, as always. The same for moves into and out of groups, Ungroup and
+  a paste of copies.
+- **Only the switch turns sorting on or off in the menu** (list/events.js): a pick under it with sorting off is saved and
+  shown, faded, and no card moves. A click on the sort in use no longer turns sorting off. A drag still does.
+- **Default: groups first** (store.js `DEFAULT_SETTINGS.listSort`), still Last edited, newest first; the Groups row is Groups
+  first / Notes first / Mixed in. `settings.listSortV` (2): a saved sort that is still the old default moves over once; any
+  other one stays.
+- **Gone:** the text at the bottom of the menu (`#sortTip`) and the dot on the sort button (`.unsorted`).
+- Tests: groups (Undo / Redo of the layout, by hand and new notes meanwhile, a paste), list-ui-cards (the same by drag
+  and keys; picks with the switch off), settings (the default and the one-time move), list-logic.
+
+## 1.5.18 – 15 December 2026
+
+The sort menu's switch is "Sorted", right next to it and faded while off (the owner's wish), and the notes view no
+longer jumps sideways when sorting turns on or off.
+
+- **The switch** (list.html `.sorton`, list-base.css `.sortword`): its word is "Sorted" (was "Sorting"), and the switch
+  sits right after it, no longer at the menu's far side. Off, the word fades (`#sortPop.off .sortword`, opacity .45).
+  One word in both states, so the switch never moves.
+- **The jump:** since 1.5.12 the view kept the scrollbar's room only with sorting off (`.view.freegrid`), so the whole
+  notes view, its bars and the sort menu too, moved by the scrollbar's width whenever sorting turned on or off. Now
+  `#viewNotes` always keeps it (`scrollbar-gutter: stable`); `freegrid` is gone.
+- **The question before a drop** (`savedHere`): only when the saved layout differs from the sorted one shown. Switching
+  sorting off and on again saved the sorted layout as it is, and the next drop then asked about losing it, though nothing
+  would be lost. Its hint: "To see it, cancel and turn off Sorted."
+- Tests: list-ui-cards (the word, faded while off, the switch beside it and in the same place in both).
+
+## 1.5.17 – 15 December 2026
+
+The owner's pick for 1.5.16's question: two answers, a hint for the way back, and his words. "Order" became "layout"
+in what people read (the owner: "order" sounds too strict), and the sort menu's switch is called "Sorting" (was "Keep
+sorted"), as the hint names it.
+
+- **The question** (list/cards.js `DROP_ASK`): "Lose your unsorted layout?" / "Moving a card while the list is sorted
+  makes a new layout. The one you had before sorting will be lost." / tip "To see it, cancel and turn off Sorting." /
+  Move and replace · Cancel. "Show my order" is gone: turning sorting off already does that.
+- **Gone with it:** the question box's third answer (settings-menus.js `modal` `extra`, `#mExtra`, its 420px box).
+- **Wording:** the sort button's tooltip when off "Sort (off: your own layout)"; What's new for 1.5.16 says "layout".
+- Tests: list-ui-cards (the switch's name; two answers, the words, Cancel keeps everything).
+
+## 1.5.16 – 15 December 2026
+
+The owner's wish: with sorting on, a drag that would replace an order of your own saved before asks first.
+
+- **When:** a drop that turns sorting off (list/cards.js `drop`) while `V.layout.sorted`, and the place shown has saved
+  spots for cards shown there (`savedHere`). With nothing saved yet it doesn't ask, as before.
+- **The question** (`DROP_ASK`, the owner picks its words): "Replace" makes the drop on the sorted cards and saves that
+  as your order (sorting off); "Show my order" turns sorting off and shows the saved order, without the drop; "Cancel"
+  (or Escape, or a click outside) changes nothing. After the question the card doesn't fly from the mouse (`e = null`);
+  `saveSpots` takes the place it was asked for.
+- **A third answer in the list's question box** (settings-menus.js `modal`: `extra: { label, value }` → `#mExtra`, the
+  box grows to 420px for it); `ICON.sort` (the sort button's).
+- Tests: list-ui-cards (no question with nothing saved; Cancel, Show my order and Replace; other questions keep two
+  buttons).
+
+## 1.5.15 – 15 December 2026
+
+The owner's report: dragging cards in the list still lagged. And the sort menu's switch is called "Keep sorted" (was
+"Sort the notes").
+
+- **The cause:** every dragover (one per mouse move) measured every card on screen (`spotRect`: `offsetLeft`,
+  `getBoundingClientRect`), read computed styles (`gridOf`) and searched the page (`querySelectorAll` for `.room-l/-r`,
+  `.drop-on`), and re-set the room classes even when nothing changed. Each change dirtied the page, so the next read
+  laid the whole list out again: on a profile of four drags over 150 cards, ~620 ms of the list's own work, almost all of
+  it there.
+- **Now** (list/cards.js `measure`): the grid and each card's layout box are read once per drag (again after a scroll
+  or a new layout), into `D`. `dropAt` finds the spot under the mouse by arithmetic and checks only that spot's card;
+  `planDrop` is kept per target; `over` writes to the page only when the target changes, and remembers the cards it
+  made room with instead of searching for them. The same profile: ~10 ms.
+- Tests: list-ui-cards (the switch's name). The drag tests run unchanged on the new code.
+- Unconfirmed on a real PC: how smooth dragging feels with the mouse.
+
+## 1.5.14 – 15 December 2026
+
+The owner's report: moving cards in the list was laggy after 1.5.12.
+
+- **The cause:** a card dropped further on in the list (list/cards.js `planDrop`) pushed the cards from the drop point
+  on "as far as the first gap", but the first gap was its own old place, behind the drop point. So every card after the
+  drop moved one spot on, to the end of the list, and a hole stayed where the card had been. With 150 cards one drop
+  started 142 glide animations (and left the list full of holes over time).
+- **Now** (list/base.js `moveOne`): one card moved forward over cards with no gap between slides them back one spot into
+  its place, as a list reorders; moved back, it pushes them on into its place as before. Forward across a gap it still
+  pushes on to the next gap. Several picked cards at once go as before (`pushInto`).
+- **The glide** (`glide`) animates only the cards on screen before or after the move, and the card that lands has a
+  fixed lifted shadow (`.card.landing`) with only `translate` / `scale` animated: its animated `drop-shadow` filter
+  painted it again on every frame. Same drop with 150 cards: 8 animations instead of 142, about half the time.
+- Tests: list-logic (`moveOne`: forward, back, across a gap), list-ui-cards (a forward drop leaves no gap and moves no
+  card after it; back again).
+- Unconfirmed on a real PC: how smooth dragging feels with the mouse.
+
+## 1.5.13 – 14 December 2026
+
+The owner's report: after switching from the Sidebar to the Tabs layout, a shortcut note's tab read "Loose onenull".
+
+- **The cause:** list/events.js `noteTab` put the open-note dot in with `n.open ? h(…) : null` straight into the DOM's
+  `el.append`, which writes a `null` as the text "null". The sidebar row goes through `sideItem` / `h`, which skip nulls,
+  so only the tab showed it, and only while the note was closed. Now only real elements go into `append`.
+- Test: list-ui-tabs checks a closed note's tab text is its title alone.
+
+## 1.5.12 – 14 December 2026
+
+Sorting, My order and Free reworked (the owner's wish): the list is sorted (Last edited, newest first, groups mixed in, as
+before) until you drag a card to a place of your own; then sorting is off and the cards stay where they were put.
+
+- **One way to place cards yourself** (list/base.js `arrange`, `pushInto`; list/cards.js "moving cards yourself"): My
+  order (packed) and Free (a grid with gaps) are one. A drop on an empty spot puts the card there, gaps and all; a drop at
+  a card's edge or in the gap between two (`.insmark`, the cards beside it make room) puts it in that place and pushes the
+  cards after it one spot on, as far as the first gap (the owner's pick). Next to a card whose spot is free (a gap) the
+  drop is a drop on that empty spot (`.spotghost`). A drop on a card's middle makes a group as always; with sorting off
+  the new group takes the note's spot (`V.madeOn`, `madeOnSpot`).
+- **A drag turns sorting off:** with sorting on the cards sit on the grid too (`V.layout.sorted`, one after another), so
+  the same drops work; the first one saves the place as you see it, with that change (`saveSpots`, `listSort.on: false`).
+- **New notes go first** with sorting off (the owner's wish): a card with no spot is put in at the first spot, pushing
+  the others on as far as the first gap, and its spot is saved at once (`keepSpots`, `arrange().changed`), so an edit
+  never moves it. Never saved while the cards can't be measured.
+- **The sort menu** (`#sortPop`, events.js `paintSort` / `setSort`): a switch "Sort the notes" (`#sortOn`, "Keep sorted" since 1.5.15), then Sort by
+  Last edited / Date created, Order, Groups. Off: no sort is lit and the picks fade; a click on the sort in use turns it
+  off, any other pick turns it on. The tip says what happens. A dot on the sort button (`#btnSort.unsorted`) shows it is
+  off. Turning sorting on keeps the spots: off again puts the cards back.
+- **Data:** `settings.listSort` is `{ on, by: updated | created, dir, groups }` (store.js `cleanListSort`, also in
+  `settings:set`). `by: 'mine'` / `'free'` from before are sorting off, Last edited when turned on again. `listSpots`
+  stays as it was.
+- **Gone:** the window snapping to whole cards (main/list-window.js `setListGrid` / `snapped` / `will-resize`,
+  `list:grid`, preload `list.grid`, cards.js `sendGrid`): a drag can turn sorting off now, and the owner chose a window
+  that sizes freely.
+- Unconfirmed on a real PC (Windows, Mac, Linux): the feel of dragging with the mouse, and resizing the list window.
+
+## 1.5.11 – 14 December 2026
+
+A link on a picture now takes only the picture: before, the empty rest of its line and the space above and under it
+opened the link too (the owner's report).
+
+- **The cause:** a linked picture is `<a href><img class="att-img|att-drawing"></a>` (content.js `picLink`). The `<a>`
+  is inline and the picture is `display: block`, so Chromium splits the link around the block: the link's box spans
+  the whole line, plus the picture's margins (.35em above and under). A click there hit the `<a>`, not the `<img>`, and
+  the editor's click handler opened it as a linked word; the hand cursor showed there too.
+- **Now** (`note-text.css`): a link whose only child is a picture takes no mouse (`pointer-events: none`), the picture
+  inside it does (`auto`). The note looks the same; a click beside the picture lands in the text and sets the caret,
+  right-click there gives the text's menu. Changing the layout instead (the `<a>` as a fit-content block) would break
+  the pictures' size classes (`w-s` 45%, `w-m` 72%: a percentage of the link, not of the note).
+- **Tests:** note-ui-pictures (a photo and a drawing with a link: the picture is the link, beside / above / under it is
+  not; a click beside opens nothing, on it opens the link).
+
+## 1.5.10 – 14 December 2026
+
+The owner's report: the GitHub Actions run of `npm test` failed now and then in note-ui-tags ("every tag A to Z": the ⋯
+menu showed #home, #secret, #work but not #workshop). "Fix it forever."
+
+- **The cause (in the app, not only the test):** the ⋯ menu's tags fit in two rows at most (1.5.5, tags.js picker `fit`),
+  measured by laying the chips out. showMenu measured them in the note, right before the menu moved into its own window,
+  whose styles and fonts load after it opens (ink-out.js `ready`). A measurement before they were in could leave out a
+  tag that fits; how often depended on the machine's speed, so a slower runner hit it now and then. In the app it could
+  hide a tag the first time a note's ⋯ menu opened.
+- **Now:** the measuring runs where the menu shows: showAt(place, before) runs `before` (showMenu's `fitAll`) in the
+  menu's window, once its styles and its fonts (`document.fonts.ready`, 1.5 s at most) are in, just before main shows
+  it. Inside the note (its window can't open) it runs at once, as before.
+- **The test** reads the menu's chips with the ones left out too where it checks their order and what is lit (no
+  machine's fonts change that); how many fit stays checked on its own (many tags), waiting for the menu to settle.
+- **Tests:** note-ui-tags (passed 9 runs in a row here), note-ui-bar and note-ui (the ⋯ menu).
+
+## 1.5.9 – 14 December 2026
+
+The owner's report: a sub-menu (Add ▸, Add to ▸) sometimes closed right after it opened when the mouse moved quickly
+into it, "as if it thought the mouse was on the background". His wishes: sub-menus open sooner, Quick open's hover text
+shows sooner and says it plainly.
+
+- **The cause:** resting on a line set a timer, and the timer acted without asking where the mouse was. A line crossed
+  on the way into the sub-menu (another line between Add to and its lines) started the close timer, and nothing stopped
+  it: in the list the sub-menu's lines didn't, and in a note the menu is its own window that main makes bigger a moment
+  after the sub-menu opens, so a fast mouse was outside it, with no events at all, when the time was up.
+- **Now** (src/note/menus-voice-ink.js `restOn`, list/settings-menus.js `fillMenu`): a rest acts only if the mouse is
+  still on its line when the time is up (`under`: the line under the mouse, from the menu's own mouse events; null
+  between lines and outside the window; not `:hover`, which a background window doesn't keep). Opening takes 110 ms
+  (was 220), closing 300 ms. In the list, the mouse in the sub-menu stops a pending close. In a note, leaving the menu
+  and coming back to the same line counts again (`rest.line` cleared), or its sub-menu never closed.
+- **Hints are the menu's own** (note `.mhint`, `hintOn`, `dropHint`, placed by `arrange` under the line's list; list
+  `#ctxHint`), after 350 ms, instead of the system's tooltip (about a second, and Windows decides). In the note it goes
+  below the list, or above when there is no room below, never where it would move the lists (the menu would jump under
+  the mouse); no room: no hint (`aria-description` still reads it out).
+- **Quick open's words** (`QUICK_HINT`, both windows): "Open this note from the app icon: right-click it on the taskbar,
+  or click it in the tray." (a Mac: the menu bar and the Dock; Linux: the tray). Full: "Quick open is full at 10 notes.
+  Take one out to add this one."
+- **Unconfirmed:** how it feels with a real mouse on a real PC (the menu's window growing is Windows').
+- **Tests:** note-ui-bar and list-ui-cards (the real mouse: crossing a line into the sub-menu, leaving the window, resting
+  on another line, opening soon; the hint under the sub-menu, soon, gone on another line), texts.
+
 ## 1.5.8 – 14 December 2026
 
 The owner's wish: the Quick open line (a note's Add to ▸ and a card's) says what Quick open is when the mouse rests on it.

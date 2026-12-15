@@ -31,13 +31,37 @@ const app = require('./helpers/app');
   assert.equal((await s()).listSize, 'l');
   await H['settings:set'](null, { listSize: 'huge' });
   assert.equal((await s()).listSize, 'l', 'unknown size ignored');
+  assert.deepEqual((await s()).listSort, { on: true, by: 'updated', dir: 'desc', groups: 'first' }, 'sorted by Last edited, newest first, groups first');
   await H['settings:set'](null, { listSort: { by: 'created', dir: 'asc', groups: 'first', junk: 1 } });
-  assert.deepEqual((await s()).listSort, { by: 'created', dir: 'asc', groups: 'first' }, 'only the known parts of the sort are kept');
-  // 1.4.82: My order and Free, and where the cards sit (listSpots: whole places, each replaced by itself)
+  assert.deepEqual((await s()).listSort, { on: true, by: 'created', dir: 'asc', groups: 'first' }, 'only the known parts of the sort are kept');
+  // 1.5.12: sorting off (on: false) keeps the sort it goes back to; My order and Free (before 1.5.12) are sorting off
+  await H['settings:set'](null, { listSort: { on: false } });
+  assert.deepEqual((await s()).listSort, { on: false, by: 'created', dir: 'asc', groups: 'first' }, 'off, the sort kept');
+  await H['settings:set'](null, { listSort: { on: 'yes' } });
+  assert.equal((await s()).listSort.on, false, 'only true or false');
   for (const by of ['mine', 'free']) {
-    await H['settings:set'](null, { listSort: { by } });
-    assert.equal((await s()).listSort.by, by, `${by} is a sort`);
+    await H['settings:set'](null, { listSort: { on: true, by } });
+    assert.deepEqual([(await s()).listSort.on, (await s()).listSort.by], [false, 'updated'], `the old ${by}: sorting off`);
   }
+  const { cleanListSort } = require('../store');
+  assert.deepEqual(cleanListSort({ by: 'mine', dir: 'asc' }), { on: false, by: 'updated', dir: 'asc', groups: 'first' }, 'settings.json from before 1.5.12: My order is sorting off');
+  assert.deepEqual(cleanListSort(null), { on: true, by: 'updated', dir: 'desc', groups: 'first' }, 'none: the default');
+  // 1.5.19: groups first is the default now: an untouched old default moves over once, a pick stays
+  {
+    const { Store } = require('../store');
+    const fs = require('fs'); const path = require('path');
+    const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'cosmo-sort-'));
+    const file = path.join(dir, 'settings.json');
+    const opened = (settings) => { fs.writeFileSync(file, JSON.stringify(settings)); return new Store(dir); };
+    const old = { on: false, by: 'updated', dir: 'desc', groups: 'mixed' };
+    const st = opened({ listSort: old });
+    assert.deepEqual(st.settings.listSort, { ...old, groups: 'first' }, 'never changed: groups first (on or off stays)');
+    st.settings.listSort = { ...old }; st.saveSettings();
+    assert.equal(new Store(dir).settings.listSort.groups, 'mixed', 'Mixed in picked after that stays');
+    assert.equal(opened({ listSort: { ...old, dir: 'asc' } }).settings.listSort.groups, 'mixed', 'a sort somebody changed stays as it is');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  await H['settings:set'](null, { listSort: { on: true, by: 'created' } });
   {
     const one = w.noteId; const two = await app.newNote();
     await H['settings:set'](null, { listSpots: { top: { [`n:${one}`]: [2, 1], [`n:${two}`]: [1.5, 0], 'n:gone': [0, 0], junk: [0, 1] }, nogroup: { [`n:${one}`]: [0, 0] } } });

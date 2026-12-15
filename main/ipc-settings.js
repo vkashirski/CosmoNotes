@@ -1,10 +1,11 @@
 'use strict';
 const { app, ipcMain, shell } = require('electron');
-const { cleanListTabs, cleanListSpots, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, cleanTipsOff, FONTS, CHECK_OPTS, OVERRIDE_KEYS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFxOpacity, resetPatch, cleanRemindSound, cleanVolume } = require('../store');
+const { cleanListTabs, cleanPlaceColors, cleanListSort, cleanListSpots, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, cleanTipsOff, FONTS, CHECK_OPTS, OVERRIDE_KEYS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFxOpacity, resetPatch, cleanRemindSound, cleanVolume } = require('../store');
 const EVENING = require('../src/evening');
 const { PAPER } = require('./constants');
 const { broadcastSettings, spellLanguages } = require('./settings');
 const { notifyList } = require('./list-notify');
+const { placedByHand } = require('./move-history');
 const { LIST_THEMES, paintListFrame } = require('./list-window');
 const { buildTray, setStartup } = require('./tray');
 const { pushLook, seenTags } = require('./list-visibility');
@@ -79,6 +80,7 @@ function registerSettingsIpc() {
     if ('tagAny' in patch) S.store.settings.tagAny = !!patch.tagAny; // 1.4.10: the list's tag filter, All / Any
     // the list's tabs: the order, the groups pinned as tabs, Locked shown or not (store.js cleanListTabs)
     if (Array.isArray(patch.listTabs)) S.store.settings.listTabs = cleanListTabs(patch.listTabs, (id) => S.store.groups.has(id));
+    if (patch.placeColors && typeof patch.placeColors === 'object') S.store.settings.placeColors = cleanPlaceColors(patch.placeColors); // 1.5.20: All notes' and Reminders' colour
     // 1.4.45: the sidebar's order (each section by itself), its open groups and its width (store.js cleanSideOrder…). Its
     // tags: only those the list may see now (seenTags), so no tag of a hidden note is written down because of it
     if (patch.sideOrder && typeof patch.sideOrder === 'object') {
@@ -94,29 +96,25 @@ function registerSettingsIpc() {
     // 1.4.90: tips turned off for good (Don't show again), and the favourites shown in the sidebar. Only the list's own lines
     if (Array.isArray(patch.tipsOff)) S.store.settings.tipsOff = cleanTipsOff(patch.tipsOff);
     if ('sideFavs' in patch) S.store.settings.sideFavs = !!patch.sideFavs;
-    // 1.4.82: where the cards sit in Free / My order. A patch holds whole places ('top' or a group id): each one replaces
-    // that place's spots. Only the list's own line changes, never a note or group
+    // 1.4.82: where the cards sit with sorting off. A patch holds whole places ('top' or a group id): each one replaces
+    // that place's spots. Only the list's own line changes, never a note or group. `spotsByHand`: a card was dropped there
+    // (not the list keeping a new card's spot), so Undo of an older move leaves it (main/move-history.js)
     if (patch.listSpots && typeof patch.listSpots === 'object') {
       const has = (k) => (k[0] === 'n' ? !!S.store.get(k.slice(2)) : S.store.groups.has(k.slice(2)));
       const got = cleanListSpots(patch.listSpots, has, (id) => S.store.groups.has(id));
       const all = { ...(S.store.settings.listSpots || {}) };
       for (const place of Object.keys(patch.listSpots)) { if (got[place]) all[place] = got[place]; else delete all[place]; }
+      if (patch.spotsByHand) placedByHand(S.store.settings.listSpots, got);
       S.store.settings.listSpots = all;
     }
-    if (patch.listSort && typeof patch.listSort === 'object') {
-      const ls = { ...S.store.settings.listSort };
-      if (['updated', 'created', 'mine', 'free'].includes(patch.listSort.by)) ls.by = patch.listSort.by; // 1.4.82: My order, Free
-      if (['desc', 'asc'].includes(patch.listSort.dir)) ls.dir = patch.listSort.dir;
-      if (['mixed', 'first', 'last'].includes(patch.listSort.groups)) ls.groups = patch.listSort.groups;
-      S.store.settings.listSort = ls;
-    }
+    if (patch.listSort && typeof patch.listSort === 'object') S.store.settings.listSort = cleanListSort(patch.listSort, S.store.settings.listSort);
     S.store.saveSettings();
     if (panicChanged) { syncShortcut(); buildTray(); }
     if (eveChanged) pushEvening(true);
     if (ctChanged) applyClickThroughAll();
     if ('spellCheck' in patch || 'spellCyrillic' in patch || 'listTheme' in patch || fxChanged || checkKeys.length || eveChanged || panicChanged || ctChanged || remindChanged) broadcastSettings();
     // The list already shows a new sort order itself; telling it again made it redraw twice.
-    const onlySort = Object.keys(patch).every((k) => k === 'listSort' || k === 'listSize' || k === 'listTheme' || k === 'tagAny' || k === 'listTabs' || k === 'listView' || k === 'sideOrder' || k === 'sideOpen' || k === 'sideWidth' || k === 'sideNotes' || k === 'listSpots' || k === 'tipsOff' || k === 'sideFavs');
+    const onlySort = Object.keys(patch).every((k) => k === 'listSort' || k === 'listSize' || k === 'listTheme' || k === 'tagAny' || k === 'listTabs' || k === 'placeColors' || k === 'listView' || k === 'sideOrder' || k === 'sideOpen' || k === 'sideWidth' || k === 'sideNotes' || k === 'listSpots' || k === 'spotsByHand' || k === 'tipsOff' || k === 'sideFavs');
     if (!onlySort) notifyList();
     return true;
   });

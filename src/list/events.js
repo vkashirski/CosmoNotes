@@ -3,7 +3,7 @@
 // (src/list.js until 1.1.28; the parts load in order from list.html. How they share names: ai-context/splitting-code.md)
 (() => {
   const K = window.COSMO_LIST_KIT;
-  const { V, S, $, $$, SIZES, SIZE_NAMES, sizeNow, ICON, cardsTabNow, sel, load, groupById, sortPrefs, render,
+  const { V, S, $, $$, SIZES, SIZE_NAMES, sizeNow, ICON, cardsTabNow, sel, load, groupById, sortPrefs, sortOn, render,
     dropTarget, canMove, moveInto, visibleKeys, clearSel, paintCards, bulkTrash, renderSettings, renderBackups,
     bulkCut, bulkCopy, cancelCut, pasteCut, undoMove, openLook,
     pickBackup, modal, toast, hideCtx, closeFxSheet, closeEdit, emptyBin, NEW_INPUTS, checkNew, savedLock,
@@ -97,7 +97,8 @@
     const label = noteLabel(n);
     el.title = n.locked ? 'Locked note' : label;
     el.innerHTML = n.locked ? ICON.lock : `<i class="spaper" style="background: ${SWATCH[n.color] || SWATCH.yellow}"></i>`;
-    el.append(h('span', { class: 'gtname' }, label), n.open ? h('i', { class: 'sopen', title: 'Open' }) : null,
+    // DOM append writes a null as the text "null": only real elements go in
+    el.append(h('span', { class: 'gtname' }, label), ...(n.open ? [h('i', { class: 'sopen', title: 'Open' })] : []),
       h('span', { class: 'tx', title: 'Remove from tabs', html: ICON.x }));
     return el;
   }
@@ -142,6 +143,7 @@
       bar.insertBefore(el, before);
     }
     bar.querySelectorAll('.gtab, .ntab').forEach((el) => { if (!keep.has(el)) el.remove(); });
+    tint(tabEl('notes'), tintOf('notes')); // 1.5.20: Notes has a colour too (it has no entry in the list above)
     $$('.tab').forEach((el) => {
       const key = el.dataset.key || el.dataset.tab;
       el.classList.toggle('on', key === now);
@@ -174,7 +176,7 @@
   const tabName = (key) => {
     if (key.startsWith('g:')) { const g = groupById(key.slice(2)); return g ? g.name || 'Group' : ''; }
     if (isNoteKey(key)) { const n = noteById(key.slice(2)); return n ? noteLabel(n) : ''; }
-    return { favs: 'Favourites', locks: 'Locked', bin: 'Bin' }[key] || key;
+    return { notes: sideOn() ? 'All notes' : 'Notes', rem: 'Reminders', favs: 'Favourites', locks: 'Locked', bin: 'Bin' }[key] || key;
   };
   // the groups not pinned yet, A–Z by their path (a sub-group shows it). A hidden one (shut) can't be pinned
   function addGroupMenu(e) {
@@ -184,10 +186,10 @@
     showCtx(e, free.map((g) => ({ label: groupLabel(g), icon: ICON.folder, run: () => pinTab(g.id) })));
   }
   // ---- 1.4.73: a tab's colour (src/tab-icons.js COLORS): a group's own (tabColor / tabAlpha), a built-in tab's in its
-  // settings.listTabs entry. The same in both layouts (the tab bar and the sidebar): the colour at its strength over the
+  // settings.listTabs entry, All notes' and Reminders' in settings.placeColors (1.5.20). The same in both layouts (the tab bar and the sidebar): the colour at its strength over the
   // window, and words dark or light, whichever reads on that mix (worked out from the window's own colour)
-  function tintOf(key) { // key: 'g:<id>' | 'favs' | 'locks' | 'bin'
-    const x = key.startsWith('g:') ? groupById(key.slice(2)) : tabsNow().find((t) => t.id === key);
+  function tintOf(key) { // key: 'g:<id>' | 'notes' | 'favs' | 'rem' | 'locks' | 'bin'
+    const x = key.startsWith('g:') ? groupById(key.slice(2)) : tabsNow().find((t) => t.id === key) || (V.state.settings.placeColors || {})[key];
     return x && x.tabColor && TI.cleanColor(x.tabColor) ? { color: x.tabColor, alpha: TI.cleanAlpha(x.tabAlpha) } : null;
   }
   const rgbOf = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
@@ -218,13 +220,15 @@
   // - Title: the name, the icon (one of the 40, or none), the tab's colour and how strong (src/tab-icons.js ALPHA), how its tab shows
   //   (Icon / Icon + name / Name; only with a tab). The head shows the tab as it will look.
   // - Card (a group only): the group card's look, colour and name font, and Lock / Ungroup / Delete group.
-  // Favourites, Locked and the Bin keep their name and icon (greyed out); their colour and how they show can change. A
+  // All notes, Favourites, Reminders, Locked and the Bin keep their name and icon (greyed out); their colour can change, and
+  // how a tab shows (not Notes, which is always its name, nor Reminders, which is no tab). A
   // hidden group can't be changed (main's groups:update and groups:rename leave a shut group alone): all greyed out.
   // Only the tab bar and the group's own look change, never anything inside it. Opened by: right-click a group (card,
   // tab, sidebar row) or a tab → Edit…; the group bar's palette button (#btnGroupSettings) opens it at Card.
   // editFor: what it is for: { key } a tab (its tabKey) or { gid } a group (with its tab, if it has one)
   let editFor = null;
   let renameTimer = null;
+  let moreColors = false; // 1.5.20: the 15 more colours show (the plus)
   V.editPage = 'title'; // the page shown: Title from a menu, Card from the group bar's button
   const editGroupId = () => (editFor ? editFor.gid || (editFor.key.startsWith('g:') ? editFor.key.slice(2) : null) : null);
   function closeEditPop() {
@@ -241,9 +245,10 @@
     const grid = $('#teIcons');
     for (const id of TI.IDS) grid.append(h('button', { type: 'button', title: TI.name(id), 'data-icon': id, html: TI.svg(id) }));
     grid.append(h('button', { type: 'button', class: 'noicon', 'data-icon': '' }, 'No icon'));
-    const cols = $('#teColors');
-    cols.append(h('button', { type: 'button', class: 'tcsw none', 'data-tc': '', title: 'No colour', html: ICON.x }));
-    for (const id of TI.COLOR_IDS) cols.append(h('button', { type: 'button', class: 'tcsw', 'data-tc': id, title: TI.colorName(id), style: `--sw:${TI.hex(id)}` }));
+    const swatch = (id) => h('button', { type: 'button', class: 'tcsw', 'data-tc': id, title: TI.colorName(id), style: `--sw:${TI.hex(id)}` });
+    $('#teFirst').append(h('button', { type: 'button', class: 'tcsw none', 'data-tc': '', title: 'No colour' }), ...TI.FIRST_IDS.map(swatch),
+      h('button', { type: 'button', class: 'tcsw tcplus', id: 'tePlus', 'aria-controls': 'teMore', html: '<svg viewBox="0 0 24 24"><path class="v" d="M12 5v14"/><path d="M5 12h14"/></svg>' }));
+    $('#teMore').append(...TI.MORE_IDS.map(swatch)); // 1.5.20: behind the plus
     // the strength slider's ends: TI.ALPHA (one place for them)
     $('#teAlpha').min = String(Math.round(TI.ALPHA.min * 100));
     $('#teAlpha').max = String(Math.round(TI.ALPHA.max * 100));
@@ -257,19 +262,20 @@
     if (!editFor) return;
     const gid = editGroupId();
     const g = gid ? groupById(gid) : null;
-    const t = tabsNow().find((x) => tabOf(x) === (gid ? `g:${gid}` : editFor.key));
-    if ((gid && !g) || (!gid && !t)) { closeEditPop(); return; }
-    const key = gid ? `g:${gid}` : t.id;
-    const canEdit = !g || !isShut('group', g); // a built-in tab: its colour and how it shows
+    const key = gid ? `g:${gid}` : editFor.key;
+    const t = tabsNow().find((x) => tabOf(x) === key); // none: a group not pinned, All notes, Reminders
+    if (gid ? !g : !TI.FIXED[key]) { closeEditPop(); return; }
+    const canEdit = !g || !isShut('group', g); // a built-in place: its colour and how its tab shows
     const own = !!g && canEdit; // name, icon, card
-    const icon = g ? TI.clean(g.icon) : TI.FIXED[t.id];
+    const icon = g ? TI.clean(g.icon) : TI.FIXED[key];
     const tc = tintOf(key);
-    const label = g ? g.name || 'Group' : tabName(t.id);
+    const label = g ? g.name || 'Group' : tabName(key);
     // the head: the tab as it looks (its icon, name and colour), or the group's row in the sidebar
     const prev = $('#tePrev');
-    prev.replaceChildren(...[icon ? h('span', { class: 'epi', html: TI.svg(icon) }) : null, h('span', { class: 'epn' }, label)].filter(Boolean));
+    const pic = g || t ? TI.svg(icon) : sideOn() ? { notes: SIDE_ICON.notes, rem: ICON.clock }[key] : ''; // (the Notes tab has none)
+    prev.replaceChildren(...[pic ? h('span', { class: 'epi', html: pic }) : null, h('span', { class: 'epn' }, label)].filter(Boolean));
     tint(prev, tc);
-    $('#teHead').textContent = g ? 'Edit group' : `Edit ${tabName(t.id)} tab`;
+    $('#teHead').textContent = g ? 'Edit group' : t ? `Edit ${label} tab` : `Edit ${label}`;
     // the pages: Card only for a group that can be changed
     const page = own ? V.editPage : 'title';
     $('#tePages').hidden = !own;
@@ -277,14 +283,21 @@
     $$('#tePop .eppage').forEach((p) => { p.hidden = p.dataset.page !== page; });
     // Title: name, icon, colour, how its tab shows
     const name = $('#teName');
-    if (document.activeElement !== name) name.value = g ? g.name || '' : tabName(t.id);
+    if (document.activeElement !== name) name.value = g ? g.name || '' : label;
     name.disabled = !own;
     name.placeholder = g ? 'Group' : '';
     const grid = $('#teIcons');
     grid.classList.toggle('off', !own);
     grid.querySelectorAll('button').forEach((b) => { b.classList.toggle('on', (b.dataset.icon || null) === (icon || null)); b.disabled = !own; });
     grid.querySelector('.noicon').hidden = !g;
-    $$('#teColors .tcsw').forEach((b) => { b.classList.toggle('on', (b.dataset.tc || null) === (tc ? tc.color : null)); b.disabled = !canEdit; });
+    $$('#teColors [data-tc]').forEach((b) => { b.classList.toggle('on', (b.dataset.tc || null) === (tc ? tc.color : null)); b.disabled = !canEdit; });
+    const plus = $('#tePlus');
+    $('#teMore').hidden = !moreColors;
+    plus.classList.toggle('open', moreColors);
+    plus.classList.toggle('on', !moreColors && !!tc && TI.MORE_IDS.includes(tc.color)); // (its colour is one of those hidden)
+    plus.title = moreColors ? 'Fewer colours' : 'More colours';
+    plus.setAttribute('aria-expanded', String(moreColors));
+    plus.disabled = !canEdit;
     $('#teColors').classList.toggle('off', !canEdit);
     const alpha = tc ? tc.alpha : TI.ALPHA.normal;
     const range = $('#teAlpha');
@@ -322,6 +335,8 @@
     buildEditPop();
     editFor = what;
     V.editPage = page || 'title';
+    const its = tintOf(what.gid ? `g:${what.gid}` : what.key);
+    moreColors = !!its && TI.MORE_IDS.includes(its.color); // (its own colour always shows)
     const pop = $('#tePop');
     pop.hidden = false;
     paintEditPop();
@@ -402,12 +417,19 @@
     const b = e.target.closest('button');
     if (b && !b.disabled) editGroup({ icon: b.dataset.icon || null });
   });
-  // the tab's colour: a group's own, else its tab's entry in settings.listTabs
+  // the colour: a group's own, a tab's entry in settings.listTabs, else the place's in settings.placeColors
   function setTint(color, alpha) {
     if (!editFor || !editFor.can) return;
     const key = editFor.key2;
     const patch = { tabColor: color, tabAlpha: alpha };
     if (key.startsWith('g:')) { editGroup(patch); return; }
+    if (!tabsNow().some((x) => x.id === key)) { // All notes, Reminders: settings.placeColors (1.5.20)
+      const { [key]: was, ...others } = V.state.settings.placeColors || {};
+      saveSide({ placeColors: color ? { ...others, [key]: patch } : others });
+      render();
+      paintEditPop();
+      return;
+    }
     saveTabs(tabsNow().map((x) => {
       if (x.id !== key) return x;
       const { tabColor, tabAlpha, ...rest } = x;
@@ -418,6 +440,7 @@
   $('#teColors').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || b.disabled || !editFor) return;
+    if (b.id === 'tePlus') { moreColors = !moreColors; paintEditPop(); keepEditPopInView(); return; }
     const now = tintOf(editFor.key2);
     setTint(b.dataset.tc || null, now ? now.alpha : TI.ALPHA.normal);
   });
@@ -453,7 +476,8 @@
   $('#gUngroup').addEventListener('click', () => { const g = cardGroup(); if (!g) return; closeEditPop(); dissolveGroup(g); });
   $('#gTrash').addEventListener('click', () => { const g = cardGroup(); if (!g) return; closeEditPop(); trashGroup(g); });
   document.addEventListener('mousedown', (e) => { if (editFor && !e.target.closest('#tePop, #ctx, #ctxSub, #btnGroupSettings')) closeEditPop(); });
-  const tabEl = (key) => bar.querySelector(`.tab[data-key="${CSS.escape(key)}"]`);
+  // (Notes has no data-key: it never moves, and never goes into »)
+  const tabEl = (key) => bar.querySelector(key === 'notes' ? '.tab[data-tab="notes"]' : `.tab[data-key="${CSS.escape(key)}"]`);
   function tabMenu(e, key) {
     if (isNoteKey(key)) { // a note's tab: Move left / right among the note tabs, then its card's menu (Remove from tabs…)
       const n = noteById(key.slice(2));
@@ -474,6 +498,7 @@
       { label: 'Edit…', icon: ICON.edit, run: () => openEditPop({ key }, tabEl(key) || bar) },
       key === 'locks' ? locksLine() : null,
       '-',
+      // (Notes always comes first: no Move)
       i > 0 ? { label: 'Move left', icon: '', run: () => moveTab(key, list[i - 1]) } : null,
       i >= 0 && i < list.length - 1 ? { label: 'Move right', icon: '', run: () => moveTab(key, list[i + 2] || null) } : null,
       { label: 'Edit tabs', icon: ICON.edit, run: () => { V.tabsEditing = true; paintTabs(); } },
@@ -503,8 +528,8 @@
   // right-click a tab: its menu; the bar's empty space (1.4.73): show / hide Locked, Edit tabs
   bar.addEventListener('contextmenu', (e) => {
     const tab = e.target.closest('.tab');
-    const key = tab && (tab.dataset.key || '');
-    if (tab && (!key || key === 'notes')) return;
+    const key = tab && (tab.dataset.key || (tab.dataset.tab === 'notes' ? 'notes' : ''));
+    if (tab && !key) return; // Settings
     e.preventDefault();
     if (key) { tabMenu(e, key); return; }
     if (e.target.closest('button')) return;
@@ -852,8 +877,8 @@
       rem: { icon: ICON.clock, label: 'Reminders', count: remCount, on: V.tab === 'notes' && V.remOnly, title: 'Your reminders', run: () => sideGo('notes', true) },
       locks: { icon: ICON.lock, label: 'Locked', count: $('#cLocks').textContent, on: V.tab === 'locks', title: 'Your locked notes and groups', run: () => sideGo('locks') },
     };
-    // Favourites, Locked (and the Bin, below) are the tab bar's tabs: Edit… changes their colour (1.4.73), and Locked hides
-    const tabLines = (k, row) => (TI.FIXED[k] ? [{ label: 'Edit…', icon: ICON.edit, run: () => openEditPop({ key: k }, row) }] : []);
+    // Edit… changes a place's colour (1.4.73; 1.5.20: All notes' and Reminders' too), and Locked hides
+    const editLine = (k, row) => ({ label: 'Edit…', icon: ICON.edit, run: () => openEditPop({ key: k }, row) });
     const favs = favRows();
     PLACE.favs.run = () => favsClick(!!favs.length);
     PLACE.favs.fold = () => setFavsOpen(!favsOpen()); // (1.4.96: the arrow only shows or hides them)
@@ -863,8 +888,8 @@
     const favLine = () => (favs.length ? { label: favsOpen() ? 'Hide favourites here' : 'Show favourites here', icon: ICON.star, run: () => setFavsOpen(!favsOpen()) } : null);
     const places = inOrder(PLACES, (k) => k, sideOrder().places).filter((k) => !(k === 'locks' && locksOff)).map((k) => {
       const row = sideItem({
-        key: k, ...PLACE[k], kids: kidsOf(k), tint: TI.FIXED[k] ? tintOf(k) : null,
-        menu: (e) => showCtx(e, [...tabLines(k, row), k === 'favs' ? favLine() : null, k === 'locks' ? locksLine() : null, TI.FIXED[k] ? '-' : null, ...moveLines(row),
+        key: k, ...PLACE[k], kids: kidsOf(k), tint: tintOf(k),
+        menu: (e) => showCtx(e, [editLine(k, row), k === 'favs' ? favLine() : null, k === 'locks' ? locksLine() : null, '-', ...moveLines(row),
           locksOff ? '-' : null, locksOff ? locksLine() : null]),
       });
       if (k !== 'favs' || !favs.length) return row;
@@ -911,7 +936,7 @@
     fx.setAttribute('aria-pressed', String(paused));
     $('#sideFoot').replaceChildren(
       sideItem({ key: 'bin', icon: ICON.trash, label: 'Bin', count: $('#cBin').textContent, on: V.tab === 'bin', title: 'Deleted notes', run: () => sideGo('bin'),
-        tint: tintOf('bin'), menu: (e) => showCtx(e, tabLines('bin', e.target.closest('.sitem'))) }),
+        tint: tintOf('bin'), menu: (e) => showCtx(e, [editLine('bin', e.target.closest('.sitem'))]) }),
       fx,
       sideItem({ key: 'settings', icon: SIDE_ICON.gear, label: 'Settings', on: V.tab === 'settings', title: 'Settings (click again to go back)', run: () => setTab('settings') }));
   }
@@ -1203,22 +1228,27 @@
     $('#btnSort').classList.toggle('on', !pop.hidden);
     paintSort();
   });
+  // 1.5.12 (the owner's wish): the switch says if the cards are sorted. Off: they stay where they were put (a drag turns
+  // it off too: list/cards.js saveSpots). 1.5.19 (the owner's wish): only the switch turns sorting on; a pick under it
+  // changes how the cards get sorted, now or once it is on
   function paintSort() {
-    const p = sortPrefs();
+    const p = sortPrefs(); const on = sortOn();
+    $('#sortOn').checked = on;
+    $('#sortPop').classList.toggle('off', !on);
     $$('#sortPop .seg').forEach((seg) => seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', p[seg.dataset.key] === b.dataset.v)));
-    // 1.4.82: Free and My order say how to move the cards (list/cards.js)
-    const tip = { free: 'Drag a card to any spot.', mine: 'Drop a card between two others to move it there.' }[p.by];
-    $('#sortTip').hidden = !tip;
-    $('#sortTip').textContent = tip || '';
+    $('#btnSort').title = on ? 'Sort' : 'Sort (off: your own layout)';
   }
-  $$('#sortPop .seg button').forEach((b) => b.addEventListener('click', () => {
-    const key = b.parentElement.dataset.key;
-    if (sortPrefs()[key] === b.dataset.v) return;
-    V.state.settings.listSort = { ...sortPrefs(), [key]: b.dataset.v };
+  function setSort(patch) {
+    V.state.settings.listSort = { ...sortPrefs(), ...patch };
     paintSort();
     render(true);
     S.settings.set({ listSort: V.state.settings.listSort });
+  }
+  $$('#sortPop .seg button').forEach((b) => b.addEventListener('click', () => {
+    const key = b.parentElement.dataset.key;
+    if (sortPrefs()[key] !== b.dataset.v) setSort({ [key]: b.dataset.v });
   }));
+  $('#sortOn').addEventListener('change', () => setSort({ on: $('#sortOn').checked }));
   document.addEventListener('mousedown', (e) => {
     if (!e.target.closest('#sortPop, #btnSort')) { $('#sortPop').hidden = true; $('#btnSort').classList.remove('on'); }
     if (!e.target.closest('#sizePop, #btnSize')) { $('#sizePop').hidden = true; $('#btnSize').classList.remove('on'); }
@@ -1391,5 +1421,5 @@
   const firstLoad = (async () => { V.state = await S.list.get(); V.lastSig = JSON.stringify(V.state); render(true); showKeyIfNeeded(); })(); // 1.1.30: a recovery key waiting to be seen
   // 1.4.67: the tray's / taskbar's New reminder (main/list-window.js newReminder): once the settings are in
   S.list.onNewReminder(() => { firstLoad.then(() => openSoloSheet(null)); });
-  Object.assign(K, { newNote, newGroup, clearSearch, paintTabs, pinTab, unpinTab, openGroupEdit, closeEditPop, paintEditPop, paintSide, setShortcut });
+  Object.assign(K, { paintSort, newNote, newGroup, clearSearch, paintTabs, pinTab, unpinTab, openGroupEdit, closeEditPop, paintEditPop, paintSide, setShortcut });
 })();

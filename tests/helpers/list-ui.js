@@ -208,7 +208,7 @@ module.exports = async function openList(seedFn) {
       const a = await el(from).elementHandle(); const b = await el(to).elementHandle();
       await page.evaluate(([src, dst]) => {
         const dt = new DataTransfer(); const r = dst.getBoundingClientRect();
-        const o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + 10, clientY: r.top + 10 };
+        const o = { bubbles: true, cancelable: true, dataTransfer: dt, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; // (a card's middle: a group; 1.5.12: its edge places the card next to it)
         src.dispatchEvent(new DragEvent('dragstart', o));
         dst.dispatchEvent(new DragEvent('dragenter', o)); dst.dispatchEvent(new DragEvent('dragover', o)); dst.dispatchEvent(new DragEvent('drop', o));
         src.dispatchEvent(new DragEvent('dragend', o));

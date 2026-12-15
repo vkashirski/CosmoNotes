@@ -150,6 +150,9 @@ Open this when working in `src/note.*` or `src/list.*`. Effects have their own f
 ## Editor, CSS and icons
 
 - **One class name, two things (1.5.6):** the list's CSS is one sheet, so a bare class rule reaches every element with that class. `.fold` is both the About / What's new folds (`details.fold`) and the sidebar's arrow (`.schev.fold`): a bare `.fold` border drew a line over the arrow. Scope a rule for a common word by its element or parent.
+- **The DOM's `append` writes `null` as text (1.5.13):** our `h(tag, attrs, ...kids)` skips a null child, but
+  `el.append(a, cond ? b : null)` shows "null" (a closed note's tab read "Loose onenull"). Spread instead:
+  `...(cond ? [b] : [])`.
 - `#scroller` has the arrow cursor (scrollbars), `#sheet` the text cursor.
 - `collect()` in note.js strips UI-only state (playing voice chips, `.sel-img`) before saving.
 - Editor uses `contenteditable` + `execCommand` (deprecated but fully working in Chromium/Electron).
@@ -199,8 +202,20 @@ A switch's name says what turning it on does, so it starts with a verb: "Allow c
 not "Click-through" or "Panic button". The hint below it says what happens or where the feature shows up, not how to turn
 it on. "Mouse can interact with the background" is the owner's wording and stays. `texts.test.js` checks the verb.
 
-## My order's drop bar (1.4.85)
-While a card is dragged in My order the cards beside the gap move aside (`translate`) and every card is tilted
+## The drop bar between cards (1.4.85)
+While a card is dragged next to another the cards beside the gap move aside (`translate`) and every card is tilted
 (`transform`), so `getBoundingClientRect` moves under the mouse. Where the bar goes and which card the mouse is over are
-measured on the layout boxes (`list/cards.js` `spotRect`: `offsetLeft` / `offsetTop`), never the moved ones, or the bar
+measured on the layout boxes (`list/cards.js` `measure`: `offsetLeft` / `offsetTop`), never the moved ones, or the bar
 jumps between the two sides of a gap.
+
+## A dragover reads nothing from the page (1.5.15)
+A dragover comes on every mouse move. `measure` reads the grid and every card's box once per drag (again after a scroll
+or a new layout); `dropAt` / `planDrop` are arithmetic on that, and `over` writes to the page only when the target
+changes. Reading boxes or computed styles there (after the last one changed a class) laid the whole list out again on
+each move: 1.5.12–1.5.14 lagged on a real list.
+
+## A drop moves as few cards as it can (1.5.14)
+A card moved forward slides the cards between back into its place (list/base.js `moveOne`); pushing them on "to the
+first gap" found that gap only at the end of the list, so one drop moved every card after it. The glide after a drop
+(`glide`) animates only cards on screen, and only `translate` / `scale`: an animated `filter` or shadow paints the card on
+every frame. 142 animations on one drop was the 1.5.12 lag.

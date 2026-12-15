@@ -131,7 +131,7 @@ Pictures: `img.fixed` = keep size (`max-width: none`); otherwise they shrink wit
 
 ## Settings
 
-Changing only `listSort`, `listSpots`, `listSize`, `listTheme`, `listView`, `listTabs` or `tagAny` deliberately does *not* send `notes:changed`: the list has
+Changing only `listSort`, `listSpots`, `listSize`, `listTheme`, `listView`, `listTabs`, `placeColors` or `tagAny` deliberately does *not* send `notes:changed`: the list has
 already redrawn (sending it caused a double refresh).
 
 - `startWithWindows`, `firstRunDone`, `listBounds`.
@@ -142,10 +142,11 @@ already redrawn (sending it caused a double refresh).
   colour).
 - `defaultOpacity` (0.25–1: see-through of new notes), `defaultSolidOnHover` (true: new notes turn solid on hover).
 - `spellCheck` (false), `spellCyrillic` (false).
-- `listSort` {by: updated | created | mine | free, dir: desc | asc, groups: mixed | first | last} (1.4.82: mine = My order,
-  free = Free); `listSpots` (1.4.82): where cards sit in those two, `{ [place: 'top' | group id]: { ['n:<id>' | 'g:<id>']:
-  [col, row] } }`, both modes read it; a list setting, never a note field. store.js `cleanListSpots` at load (cards and places
-  that exist), in `settings:set` (a patch replaces whole places) and in `Store.destroy`; `listSize` (s | m | l | xl | xxl, card
+- `listSort` {on: true | false, by: updated | created, dir: desc | asc, groups: first | last | mixed} (store.js
+  `cleanListSort`, at load and in `settings:set`; 1.5.12: on false = sorting off, the cards stay where they were put; the
+  old `by: mine | free` of 1.4.82 load as on false, by updated; 1.5.19: groups first is the default, `listSortV` 2 = an untouched old default was moved over); `listSpots` (1.4.82): where cards sit with sorting off,
+  `{ [place: 'top' | group id]: { ['n:<id>' | 'g:<id>']: [col, row] } }`; a list setting, never a note field. store.js `cleanListSpots` at load (cards and places
+  that exist), in `settings:set` (a patch replaces whole places; with `spotsByHand` when a card was dropped by hand), in Undo / Redo of a move (main/move-history.js `relayout`: a step keeps the spots of the places it touched) and in `Store.destroy`; `listSize` (s | m | l | xl | xxl, card
   size in the list, also Ctrl + mouse wheel); `listTheme` (cream | rose | mint | sky | lilac, dark: night | midnight | forest
   | plum: the list window's colours).
 - `listView` (1.4.44): `tabs` (the first way) | `sidebar`: how the list shows its places (Settings → General → Layout).
@@ -172,6 +173,8 @@ already redrawn (sending it caused a double refresh).
   on load and in `settings:set`: unknown and doubled entries dropped, missing built-in tabs added at the end, groups that
   don't exist dropped (at load only those: a group gone in this session stays in it, so an Undo that brings the group back
   brings its tab back; the list just doesn't show it meanwhile). A hidden group can't be pinned from the list.
+- `placeColors` (1.5.20): the colour of the places that are no entry of `listTabs`: `{ notes | rem: { tabColor, tabAlpha } }`, only
+  with a known colour (store.js `cleanPlaceColors`).
 - `madeGroup`: true once any group was ever made; hides the "drag to make a group" tip for good.
 - `tipsOff` (1.4.90; store.js `cleanTipsOff`, ids of `TIP_IDS` = list/cards.js `TIPS`, each once): tips turned off with
   "Don't show again" on the Tip button's bubble.

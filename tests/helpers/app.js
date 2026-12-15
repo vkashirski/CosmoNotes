@@ -66,8 +66,9 @@ const app = {
   get DATA() { return DATA(); },
   get APPDATA() { return process.env.FAKE_APPDATA; },
 
-  // start main.js (once per process) and wait until it has opened its windows
-  async start({ realTime = false } = {}) {
+  // start main.js (once per process) and wait until it has opened its windows. spare: true = a note window is kept ready as
+  // in the app (main/spare-note.js); else none is, so a test can count the note windows
+  async start({ realTime = false, spare = false } = {}) {
     if (!realTime) {
       const st = global.setTimeout; const si = global.setInterval;
       const fast = (ms) => (ms >= 100 ? ms / 10 : ms);
@@ -79,6 +80,7 @@ const app = {
     require(path.join(ROOT, 'main', 'locks.js')).wait = (ms) => { waited.push(ms); return new Promise((r) => setImmediate(r)); };
     // dev mode reads no dev-secret.json (the owner's real one may sit in the app's folder): a test gives its own
     require(path.join(ROOT, 'main', 'feedback-dev.js')).setSecretFiles([]);
+    require(path.join(ROOT, 'main', 'spare-note.js')).setAllowed(spare);
     require(path.join(ROOT, 'main.js'));
     app.H = E.__handlers; app.L = E.__listeners;
     for (let i = 0; i < 100 && !app.H['list:get']; i++) await new Promise((r) => setImmediate(r));

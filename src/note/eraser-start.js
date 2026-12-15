@@ -6,7 +6,7 @@
   const { V, api, $, editor, observer, updateEmpty, applyLook, applyTheme, caretAtEnd, decorate, find, runFind,
     closeFind, paintUnlock, hasInk, applyLayout, inkState, rubbing, eraserR, r1, strokeEl, layerOf, elCache, paintInk,
     renderInk, paintInkBar, paintUndo, scheduleInkSave, snapshot, catcher, inkPt, shapeEnd, redrawCurrent, eraseAt, dropEmptyLines, joinLists, paintRemind, ringNow,
-    cleanColors } = K;
+    cleanColors, warmMenu } = K;
   // ---- "Partial" eraser: erase only what's under the circle
   // A touched line or shape is traced into closely spaced points along what's actually drawn
   // (the same curves strokeEl draws, worked out here in plain maths, which is much faster than
@@ -344,6 +344,13 @@
       editor.focus();
       caretAtEnd();
     }
+    // 1.5.20: a window kept ready (main/spare-note.js) shows once the note is in its picture: the next frame, or 100 ms if
+    // none comes (a window not shown yet)
+    let told = false;
+    const drawn = () => { if (!told) { told = true; api.drawn(); } };
+    requestAnimationFrame(() => setTimeout(drawn, 0));
+    setTimeout(drawn, 100);
+    if (!document.hasFocus()) warmMenu(); // the right-click menu's window (not while this one waits for a note)
   })();
   Object.assign(K, { finishStroke, toast });
 })();

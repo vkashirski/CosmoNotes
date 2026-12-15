@@ -94,13 +94,13 @@
     <p class="poptip">Tip: Ctrl + mouse wheel changes the size too.</p>
   </div>
   <div class="sortpop" id="sortPop" hidden>
+    <label class="toggle sorton"><b class="sortword">Sorted</b><input type="checkbox" id="sortOn"><i></i></label>
     <h4>Sort by</h4>
-    <div class="seg" data-key="by"><button data-v="updated">Last edited</button><button data-v="created">Date created</button><button data-v="mine">My order</button><button data-v="free">Free</button></div>
-    <p class="poptip" id="sortTip" hidden></p>
+    <div class="seg" data-key="by"><button data-v="updated">Last edited</button><button data-v="created">Date created</button></div>
     <h4>Order</h4>
     <div class="seg" data-key="dir"><button data-v="desc">Newest first</button><button data-v="asc">Oldest first</button></div>
     <h4>Groups</h4>
-    <div class="seg" data-key="groups"><button data-v="mixed">Mixed in</button><button data-v="first">Groups first</button><button data-v="last">Notes first</button></div>
+    <div class="seg" data-key="groups"><button data-v="first">Groups first</button><button data-v="last">Notes first</button><button data-v="mixed">Mixed in</button></div>
   </div>
   <div class="groupview" id="groupHead" hidden>
     <nav class="crumbs" id="crumbs"></nav>
@@ -691,7 +691,8 @@
 
 <!-- Edit (list/events.js openEditPop, 1.4.73: Edit title and Group settings in one). Title: name, icon (one of the 40, or
      none), the tab's colour and how strong, how its tab shows. Card (a group only): the card's look, colour, name font,
-     and Lock / Ungroup / Delete group. Favourites, Locked and the Bin keep their name and icon (greyed out) -->
+     and Lock / Ungroup / Delete group. All notes, Favourites, Reminders, Locked and the Bin keep their name and icon
+     (greyed out) -->
 <div class="sortpop editpop" id="tePop" role="dialog" aria-labelledby="teHead" hidden>
   <div class="ephead">
     <p class="pophead" id="teHead">Edit</p>
@@ -704,7 +705,7 @@
     <h4>Icon</h4>
     <div class="icongrid" id="teIcons"></div>
     <h4>Tab colour</h4>
-    <div class="tabcolors" id="teColors"></div>
+    <div id="teColors"><div class="tabcolors" id="teFirst"></div><div class="tabcolors more" id="teMore" hidden></div></div>
     <label class="tabalpha" id="teAlphaRow"><span>Strength</span><input type="range" id="teAlpha" step="5" aria-label="Strength"><output id="teAlphaOut">40%</output></label>
     <h4 id="teShowHead">Show</h4>
     <div class="seg" id="teShow"><button type="button" data-v="icon">Icon</button><button type="button" data-v="both">Icon + name</button><button type="button" data-v="name">Name</button></div>

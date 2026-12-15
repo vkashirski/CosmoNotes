@@ -45,6 +45,8 @@ for (const f of ['note.js', 'list.js', 'fx.js', 'note.css', 'list.css']) assert.
   const mainSrc = read('main.js');
   for (const needle of ['protocol.registerSchemesAsPrivileged', "app.setAppUserModelId('com.stickypins.app')", "'disable-features', 'WinUseBrowserSpellChecker'", 'app.requestSingleInstanceLock()', 'app.whenReady().then(start)']) assert.ok(mainSrc.includes(needle), `main.js keeps: ${needle}`);
   assert.ok(mainSrc.split('\n').length < 150, 'main.js stays small');
+  // 1.5.20: a second start (the taskbar's New note) only hands its arguments over: nothing heavy is loaded before the lock
+  assert.deepEqual([...mainSrc.split('requestSingleInstanceLock()) {')[0].matchAll(/require\('([^']+)'\)/g)].map((m) => m[1]), ['electron', './main/os'], 'main.js loads only these before it knows it stays');
   // the shared variables: one object (S), nobody has a loose copy of them
   const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
   const bare = /(?<![.\w'"`$])(store|listWin|quitting|listUnlockedAll)(?![\w'"`:$])/;
@@ -58,7 +60,7 @@ for (const f of ['note.js', 'list.js', 'fx.js', 'note.css', 'list.css']) assert.
   // the paths still point at the folders next to main.js
   const C = require('../main/constants');
   assert.ok(fs.existsSync(C.ASSETS) && fs.existsSync(C.PRELOAD) && fs.existsSync(C.WIN_ICON), 'assets, preload.js and the window icon are found');
-  for (const f of ['note.html', 'list.html']) assert.ok(read('main/note-window.js').includes(`'src', '${f}'`) || read('main/list-window.js').includes(`'src', '${f}'`), `${f} is loaded from src/`);
+  for (const f of ['note.html', 'list.html']) assert.ok(read('main/spare-note.js').includes(`'src', '${f}'`) || read('main/list-window.js').includes(`'src', '${f}'`), `${f} is loaded from src/`);
   // 1.4.55: the reminders' pop-up: src/ring.html loads the shared rules and sounds, then its own script (strict, LF)
   assert.ok(read('main/ring-window.js').includes("'src', 'ring.html'"), 'ring.html is loaded from src/');
   assert.deepEqual(tagsIn('ring'), ['reminders.js', 'remind-ui.js', 'ring.js'], 'ring.html: the rules, the sounds, then its own code');
@@ -139,7 +141,7 @@ const base = { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, cle
 }
 {
   const { K } = checkKit('list', 'list', ['base', 'cards', 'picking', 'settings-menus', 'effects-design', 'actions-locks', 'feedback', 'events'], 'COSMO_LIST_KIT', false,
-    { ...base, document: doc(), window: { sticky: fake('sticky'), COSMO_FX: fake('COSMO_FX'), COSMO_ABOUT: { FEATURES: [] }, addEventListener() {}, matchMedia: () => ({ matches: true }) }, innerWidth: 1000, innerHeight: 700 },
+    { ...base, document: doc(), window: { sticky: fake('sticky'), COSMO_FX: fake('COSMO_FX'), COSMO_ABOUT: { FEATURES: [] }, COSMO_TAB_ICONS: require('../src/tab-icons'), addEventListener() {}, matchMedia: () => ({ matches: true }) }, innerWidth: 1000, innerHeight: 700 },
     ['state', 'tab', 'openGroup', 'query', 'drag']);
   assert.equal(K.V.tab, 'notes', 'the shared variables start as before');
   assert.deepEqual(K.V.state, { notes: [], groups: [], solos: [], settings: {} }); // (1.4.55: solos)
@@ -190,7 +192,8 @@ const base = { setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, cle
   assert.deepEqual(Object.keys(ibox.window).filter((k) => k !== 'window'), ['COSMO_TAB_ICONS'], 'src/tab-icons.js: only COSMO_TAB_ICONS on window');
   const TI = require('../src/tab-icons');
   assert.equal(TI.IDS.length, 40, 'the owner\'s 40 tab icons');
-  assert.deepEqual(TI.FIXED, { favs: 'star', locks: 'lock', bin: 'trash' }, 'Favourites, Locked and the Bin keep their icons');
+  assert.deepEqual(TI.FIXED, { notes: 'note', favs: 'star', rem: 'clock', locks: 'lock', bin: 'trash' }, 'the built-in places keep their icons');
+  assert.deepEqual([TI.FIRST_IDS.length, TI.MORE_IDS.length, new Set(TI.COLOR_IDS.map(TI.hex)).size], [9, 18, 27], '9 tab colours and 18 more (two rows of 9), all different');
   assert.deepEqual(src.files.fx, want, 'the tests load what the windows load');
   assert.deepEqual(fs.readdirSync(path.join(SRC, 'fx')).sort(), want.map((f) => f.slice(3)).sort(), 'every file in src/fx/ is loaded');
   const sandbox = { window: {}, document: { hidden: false, createElement: () => ({ width: 0, height: 0, getContext: () => fake('ctx') }) }, performance: { now: () => 0 },

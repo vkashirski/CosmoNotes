@@ -224,7 +224,28 @@ const assert = require('assert');
 
   // ---- 1.4.73: a tab's colour (both layouts) and how strong it shows (10–65%, 1.4.79), in Edit under the icons
   await ui.menu(htab, 'Edit…');
-  assert.equal(await ui.count('#teColors button'), 10, 'No colour and 9 colours');
+  assert.equal(await ui.count('#teFirst [data-tc]'), 10, 'No colour and 9 colours');
+  // 1.5.20: the plus at their end shows 15 more; a colour from there keeps them open the next time
+  assert.ok(await page.isHidden('#teMore'), 'the 18 more wait behind the plus');
+  assert.ok(await page.$eval('#teFirst', (x) => x.lastElementChild.id === 'tePlus'), 'the plus is at the end');
+  await ui.click('#tePlus');
+  assert.ok(await page.isVisible('#teMore'));
+  assert.equal(await ui.count('#teMore [data-tc]'), 18);
+  // 1.5.21: they stand right under the nine, three to a column
+  const cols = (sel) => page.$$eval(sel, (l) => l.map((b) => Math.round(b.getBoundingClientRect().left)));
+  const nine = (await cols('#teFirst [data-tc]')).slice(1);
+  assert.deepEqual(await cols('#teMore [data-tc]'), [...nine, ...nine], 'in the same columns');
+  await ui.click('#teMore [data-tc="navy"]');
+  assert.equal((await ui.get()).groups.find((g) => g.id === HOME).tabColor, 'navy', 'one of the 18 is kept');
+  await ui.click('#tePlus');
+  assert.ok(await page.isHidden('#teMore') && await page.$eval('#tePlus', (b) => b.classList.contains('on')), 'closed again: the plus is marked, its colour is in there');
+  await ui.key('Escape');
+  await ui.menu(htab, 'Edit…');
+  assert.ok(await page.isVisible('#teMore'), 'opened again: its colour shows');
+  await ui.click('#teFirst [data-tc=""]');
+  await ui.key('Escape');
+  await ui.menu(htab, 'Edit…');
+  assert.ok(await page.isHidden('#teMore'));
   assert.ok(await page.$eval('#teAlpha', (x) => x.disabled), 'no colour yet: no strength to set');
   await ui.click('#teColors [data-tc="sky"]');
   let hg = (await ui.get()).groups.find((g) => g.id === HOME);
@@ -252,6 +273,24 @@ const assert = require('assert');
   assert.ok(!('tabColor' in bt) && !('tabAlpha' in bt) && bt.show === 'name', 'No colour: gone, the rest kept');
   assert.ok(!(await page.$eval('#tabs [data-key="bin"]', (t) => t.classList.contains('tint'))));
   await ui.key('Escape');
+  // 1.5.20: Notes has a colour too (settings.placeColors); its name and icon stay, it has no Show and no Move
+  await ui.menu('#tabs [data-tab="notes"]', 'Edit…');
+  assert.equal(await ui.text('#teHead'), 'Edit Notes');
+  assert.ok(await page.$eval('#teName', (x) => x.disabled && x.value === 'Notes') && await page.$eval('#teIcons', (x) => [...x.querySelectorAll('button')].every((b) => b.disabled)), 'its name and icon can’t change');
+  assert.ok(await page.isHidden('#teShow'));
+  await ui.click('#teColors [data-tc="teal"]');
+  await page.$eval('#teAlpha', (x) => { x.value = '55'; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); });
+  await ui.settle();
+  assert.deepEqual((await ui.get()).settings.placeColors, { notes: { tabColor: 'teal', tabAlpha: 0.55 } });
+  assert.ok(await page.$eval('#tabs [data-tab="notes"]', (t) => t.classList.contains('tint') && t.style.getPropertyValue('--ta') === '55%'), 'its tab wears it');
+  await ui.key('Escape');
+  await ui.H['settings:set']({}, { placeColors: { notes: { tabColor: 'nope' }, rem: { tabColor: 'plum', tabAlpha: 9 }, bin: { tabColor: 'sky' } } });
+  assert.deepEqual((await ui.get()).settings.placeColors, { rem: { tabColor: 'plum', tabAlpha: 0.65 } }, 'cleaned: known places, colours and strengths');
+  await ui.H['settings:set']({}, { placeColors: { notes: { tabColor: 'denim' } } });
+  assert.equal((await ui.get()).settings.placeColors.notes.tabColor, 'navy', 'a colour gone since 1.5.20: its nearest');
+  await ui.H['settings:set']({}, { placeColors: {} });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await ui.settle();
   // main takes only its colours and strengths
   await ui.H['groups:update']({}, HOME, { tabAlpha: 5 });
   assert.equal((await ui.get()).groups.find((g) => g.id === HOME).tabAlpha, 0.65, 'at most 65%');
@@ -344,6 +383,18 @@ const assert = require('assert');
   assert.deepEqual(await sideOn(), ['favs'], 'Favourites');
   await ui.click(side('rem'));
   assert.deepEqual(await sideOn(), ['rem'], 'Reminders: the clock button’s filter');
+  // 1.5.20: every place's colour can change here (All notes and Reminders too); never its name or icon
+  for (const [k, label] of [['notes', 'All notes'], ['favs', 'Favourites'], ['rem', 'Reminders'], ['locks', 'Locked']]) {
+    await ui.menu(side(k), 'Edit…');
+    assert.ok(await page.$eval('#teName', (x, l) => x.disabled && x.value === l, label) && await page.$eval('#teIcons .on', (b) => b.disabled), `${label}: its name and icon stay`);
+    await ui.click('#teColors [data-tc="pink"]');
+    assert.ok(await page.$eval(side(k), (b) => b.classList.contains('tint')), `${label}: its row wears the colour`);
+    assert.ok(!(await page.$eval('#teAlpha', (x) => x.disabled)), `${label}: and how strong`);
+    await ui.click('#teColors [data-tc=""]');
+    assert.ok(!(await page.$eval(side(k), (b) => b.classList.contains('tint'))), `${label}: No colour`);
+    await ui.key('Escape');
+  }
+  assert.deepEqual((await ui.get()).settings.placeColors, {}, 'No colour leaves nothing behind');
   assert.equal(await page.getAttribute('#btnRem', 'aria-pressed'), 'true');
   await ui.click(side('notes'));
   assert.equal(await page.getAttribute('#btnRem', 'aria-pressed'), 'false', 'All notes ends it');
@@ -710,6 +761,7 @@ const assert = require('assert');
   await ui.tab('notes');
   assert.deepEqual(await noteTabs(), [`n:${L}`], 'the sidebar’s shortcut is a tab here');
   assert.equal(await ui.text(`${ntab(L)} .gtname`), 'Loose one', 'the tab says the note’s title');
+  assert.equal((await page.$eval(ntab(L), (t) => t.textContent)).trim(), 'Loose one', 'a closed note’s tab shows only its title (no "null")');
   assert.ok(await page.$eval(`${ntab(L)} .spaper`, (x) => x.style.background !== ''), 'with a little sheet of its colour');
   const bar = await order();
   assert.equal(bar[bar.length - 2], `n:${L}`, 'after the other tabs, before Settings');

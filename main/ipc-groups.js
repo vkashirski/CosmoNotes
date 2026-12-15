@@ -8,7 +8,7 @@ const { lockInfo } = require('./settings');
 const crypt = require('./crypt');
 const { notifyList } = require('./list-notify');
 const { groupOpenInList, groupShut, hiddenInList, hideNewlyLocked, revealedNow, seenTags, unlockedForNow } = require('./list-visibility');
-const { setListGrid, showList } = require('./list-window');
+const { showList } = require('./list-window');
 const { recorded, recordCopy, undoMove, redoMove, moveHistory } = require('./move-history');
 const REMIND = require('../src/reminders');
 const { S, wins } = require('./state');
@@ -16,8 +16,6 @@ const { S, wins } = require('./state');
 function registerGroupIpc() {
   // list window
   ipcMain.handle('list:show', () => showList());
-  // 1.4.82: Free: the sizes the list window may take (main/list-window.js setListGrid); only the list's own page sends it
-  ipcMain.on('list:grid', (e, g) => { if (S.listWin && !S.listWin.isDestroyed() && e && e.sender === S.listWin.webContents) setListGrid(g); });
   ipcMain.handle('list:get', () => {
     // 1.4.45: the sidebar's tag order forgets a tag the list may no longer see (its notes got locked): off the disk too
     const side = S.store.settings.sideOrder;

@@ -6,17 +6,18 @@
   const { V, S, $, $$, GCOLORS, THEMES, SIZES, sizeNow, themeNow, ICON, cardsTabNow, navBack, sel, h, when, full,
     plural, tilt, live, groupById, childGroups, chainOf, subtreeIds, notesInTree, groupHere, isInside, noteIsLocked,
     groupIsLocked, isShut, noteById, lockedOnes, favourites, sortItems, groupShown, finding, noteFits, groupFits,
-    knownTags, pinnedTab, arrangedBy, placeOf, cardKey, spotsAt, arrange, sortPrefs } = K;
+    knownTags, pinnedTab, sortOn, placeOf, cardKey, spotsAt, pushInto, moveOne, arrange, sortPrefs } = K;
   // defined in a later part:
   const selItems = K.later('selItems'), starBtn = K.later('starBtn'), lockBtn = K.later('lockBtn'),
     pickCard = K.later('pickCard'), clearSel = K.later('clearSel'), paintCards = K.later('paintCards'),
     paintBulk = K.later('paintBulk'), bulkMenu = K.later('bulkMenu'), renderBin = K.later('renderBin'),
-    renderSettings = K.later('renderSettings'), hideCtx = K.later('hideCtx'), noteMenu = K.later('noteMenu'),
+    renderSettings = K.later('renderSettings'), modal = K.later('modal'), hideCtx = K.later('hideCtx'), noteMenu = K.later('noteMenu'),
     groupMenu = K.later('groupMenu'), paintFxPause = K.later('paintFxPause'), trashNote = K.later('trashNote'),
     paintLockBar = K.later('paintLockBar'), openGroupView = K.later('openGroupView'),
     paintEditPop = K.later('paintEditPop'), newNote = K.later('newNote'),
     clearSearch = K.later('clearSearch'), openRemindSheet = K.later('openRemindSheet'), paintTabs = K.later('paintTabs'),
-    paintSide = K.later('paintSide'), openSoloSheet = K.later('openSoloSheet'), soloMenu = K.later('soloMenu');
+    paintSide = K.later('paintSide'), openSoloSheet = K.later('openSoloSheet'), soloMenu = K.later('soloMenu'),
+    paintSort = K.later('paintSort');
   const R = window.COSMO_REMIND;
   // 1.3.27: evening colours (src/evening.js): each light paper's evening shade for the cards. --evp on the body says how far
   // into the evening it is (main's clock); a card whose note has them on (.eve) mixes in by it (list-cards.css)
@@ -77,7 +78,7 @@
     if (V.tab === 'bin') renderBin(binned);
     if (V.tab === 'settings') renderSettings();
     filterDone(); // 1.4.31
-    if (sortPrefs().by !== 'free') sendGrid(); // 1.4.82: Free off: the window's size is free again
+    paintSort(); // 1.5.12: the sort button shows when sorting is off
   }
 
   // ---------- 1.4.10: tags. The row under the search box: every tag in use (the picked ones first, then A–Z); a click
@@ -282,6 +283,7 @@
   function startDrag(e, item, card) {
     e.stopPropagation();
     V.drag = item;
+    V.madeOn = null;
     hideCtx();
     // dragging one of several selected cards moves all of them
     const key = (item.kind === 'group' ? 'g:' : 'n:') + item.id;
@@ -345,29 +347,47 @@
     if (canMoveInto(d, gid)) await S.groups.moveTo(d.id, gid || null);
   }
 
-  // ---------- 1.4.82: Free and My order (list/base.js arrange). V.layout = how the cards shown are arranged: { place, by,
-  // cols, cells (Free), spots } while the top level or a group is shown with one of them, else null.
-  // A drop on a card's middle always does what it always did (a group, or inside). Free: a card dropped on an empty spot
-  // goes there (.spotghost shows it). My order: a card dropped at another's left or right edge, or in the gap between two,
-  // goes there (.insmark shows where, and the cards on both sides make room). Locked cards move like the others.
+  // ---------- moving cards yourself (1.4.82 Free and My order; one way since 1.5.12, the owner's wish; list/base.js
+  // arrange). V.layout = where the cards shown sit: { place, sorted, cols, cells: Map key → [col, row], spots } while the
+  // top level or a group is shown (sorted: the cards follow the sort, one after another), else null.
+  // A drop on a card's middle always does what it always did (a group, or inside). A drop at a card's left or right edge,
+  // or in the gap between two, goes there (.insmark shows where, the cards on both sides make room; the cards after it
+  // move on, as far as the first gap). A drop on an empty spot goes there (.spotghost shows it). Either one turns sorting
+  // off: what you see stays as it is, with that one change. Locked cards move like the others.
   V.layout = null;
-  V.insert = null; // My order, while dragging: { key, after } = the card the drop goes next to (insertAt)
-  const shownHere = (key) => !!(V.layout && V.layout.spots[key]);
+  V.insert = null; // while dragging: { key, after } next to a card, or { cell } an empty spot (target)
+  V.madeOn = null; // 1.5.12: the note a group is being made on (a drop on its middle): the new group takes its spot
+  const shownHere = (key) => !!(V.layout && V.layout.cells.has(key));
   const dragKey = (d) => (d.kind === 'group' ? 'g:' : 'n:') + d.id;
-  // what to save for the place shown: every card's spot (V.layout.spots), plus the spots of cards not shown now (a note a
-  // reminder hides…) where no card shown sits
-  function spotsToSave(spots) {
+  // what to save for the place shown: every card's spot, plus the spots of cards not shown now (a note a reminder hides…)
+  // where no card shown sits
+  function spotsToSave(spots, place) {
     const used = new Set(Object.values(spots).map((s) => `${s[0]},${s[1]}`));
     const out = { ...spots };
-    for (const [k, s] of Object.entries(spotsAt(V.layout.place))) if (!out[k] && !used.has(`${s[0]},${s[1]}`)) { out[k] = s; used.add(`${s[0]},${s[1]}`); }
+    for (const [k, s] of Object.entries(spotsAt(place))) if (!out[k] && !used.has(`${s[0]},${s[1]}`)) { out[k] = s; used.add(`${s[0]},${s[1]}`); }
     return out;
   }
-  function saveSpots(spots, lifted = [], e = null) {
-    const place = V.layout.place;
-    const all = { ...(V.state.settings.listSpots || {}), [place]: spotsToSave(spots) };
+  // a drop: the new spots of the place shown are saved, and sorting turns off (1.5.12: a drag is the way to turn it off)
+  function saveSpots(spots, lifted = [], e = null, place = V.layout.place) {
+    const all = { ...(V.state.settings.listSpots || {}), [place]: spotsToSave(spots, place) };
     V.state.settings.listSpots = all;
+    const patch = { listSpots: { [place]: all[place] }, spotsByHand: true };
+    if (sortOn()) { V.state.settings.listSort = { ...sortPrefs(), on: false }; patch.listSort = V.state.settings.listSort; }
     glide(lifted, e, () => render());
+    S.settings.set(patch);
+  }
+  // with sorting off, a card that just got its spot (a new note goes first) keeps it: saved at once, so it stays put
+  function keepSpots(place, spots) {
+    const all = { ...(V.state.settings.listSpots || {}), [place]: spotsToSave(spots, place) };
+    V.state.settings.listSpots = all;
     S.settings.set({ listSpots: { [place]: all[place] } });
+  }
+  // a new group (no spot yet) made by a drop on a note's middle takes that note's spot
+  function madeOnSpot(place) {
+    const on = V.madeOn;
+    if (!on) return null;
+    const s = spotsAt(place)[`n:${on}`];
+    return (it) => (it.kind === 'group' && it.notes.some((n) => n.id === on) ? s : null);
   }
   // 1.4.83 (the owner's wish): after a move the cards glide to their new places (FLIP: measured before and after `change`,
   // then each slides from where it was). The ones picked up fly from where they were dropped (`e`), lifted and on top of
@@ -377,23 +397,30 @@
     const was = new Map([...box.children].filter((c) => c.dataset.key).map((c) => [c.dataset.key, c.getBoundingClientRect()]));
     change();
     if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // only the cards seen before or after: a move can shift a hundred cards, and animating the ones off screen made
+    // every drop lag (1.5.12)
+    const v = $('#viewNotes').getBoundingClientRect();
+    const seen = (r) => r.bottom > v.top && r.top < v.bottom;
     for (const c of box.children) {
       const k = c.dataset.key;
       const b = was.get(k);
       if (!b || !c.animate) continue;
       const a = c.getBoundingClientRect();
+      if (!seen(a) && !seen(b)) continue;
       const up = lifted.includes(k);
       const i = up ? lifted.indexOf(k) : 0;
       // a card picked up starts under the mouse (the next ones a little behind it), the others where they were
       const dx = up && e ? e.clientX - (a.left + a.width / 2) + i * 10 : b.left - a.left;
       const dy = up && e ? e.clientY - (a.top + a.height / 2) + i * 10 : b.top - a.top;
       if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && !up) continue;
-      if (up) { c.classList.remove('dragging'); c.style.zIndex = String(30 - i); }
+      // the card picked up has a fixed lifted shadow while it lands (.landing): only translate / scale are animated, which
+      // the GPU moves without painting again; an animated filter painted the card on every frame (1.5.12)
+      if (up) { c.classList.remove('dragging'); c.classList.add('landing'); c.style.zIndex = String(30 - i); }
       const run = c.animate(up
-        ? [{ translate: `${dx}px ${dy}px`, scale: '1.08', filter: 'drop-shadow(0 14px 18px rgba(60,40,10,.35))' }, { translate: '0 0', scale: '1', filter: 'drop-shadow(0 0 0 rgba(60,40,10,0))' }]
+        ? [{ translate: `${dx}px ${dy}px`, scale: '1.08' }, { translate: '0 0', scale: '1' }]
         : [{ translate: `${dx}px ${dy}px` }, { translate: '0 0' }],
       { duration: up ? 380 : 300, easing: 'cubic-bezier(.22,.9,.3,1)' });
-      if (up) run.onfinish = run.oncancel = () => { c.style.zIndex = ''; };
+      if (up) run.onfinish = run.oncancel = () => { c.style.zIndex = ''; c.classList.remove('landing'); };
     }
   }
   // the grid's measures (CSS px)
@@ -407,200 +434,222 @@
     const w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     return Math.max(1, Math.floor((w + cg) / (cw + cg)));
   }
-  // Free: the grid's spot under the mouse ([column, row]; the gaps between cards split in half). Anywhere in the view
-  // counts: right of the last column is the last column, below the last row is a new row
-  function spotUnder(box, e) {
+  // ---- 1.5.15: measured once per drag. A dragover comes on every mouse move; measuring every card there (and reading
+  // computed styles) made the browser lay the whole list out again each time, which lagged on a real list. The cards
+  // don't move while a drag goes on (the room beside a drop is a `translate`, the empty-spot outline has its own spot),
+  // so where each sits is read once, at the drag's first dragover, and again only after a scroll or a new layout.
+  // D = { drag, layout, cols, x0, y0 (the grid's first spot on screen), cw, ch, cg, rg, els: Map key → card element,
+  // rect: Map key → its layout box on screen (without tilt or room: 1.4.85), moving, rest, who / restWho: Map spot index
+  // → key, plans: Map target → plan }
+  let D = null;
+  const idxOf = (c, cols) => c[1] * cols + c[0];
+  function measure(d) {
+    if (D && D.drag === d && D.layout === V.layout && !D.stale) return D;
+    const box = $('#cards');
     const { cs, cw, ch, cg, rg } = gridOf(box);
-    const r = box.getBoundingClientRect();
-    const x = e.clientX - r.left - parseFloat(cs.paddingLeft);
-    const y = e.clientY - r.top - parseFloat(cs.paddingTop);
-    return [Math.min(V.layout.cols - 1, Math.max(0, Math.floor((x + cg / 2) / (cw + cg)))), Math.max(0, Math.floor((y + rg / 2) / (ch + rg)))];
-  }
-  // the cards being dragged that are shown here
-  const movers = (d) => dragList(d).map(dragKey).filter(shownHere);
-  function freeSpotFor(d, cell) {
-    if (!V.layout || V.layout.by !== 'free' || !d) return false;
-    const moving = new Set(movers(d));
-    if (!moving.size) return false;
-    for (const [k, c] of V.layout.cells) if (!moving.has(k) && c[0] === cell[0] && c[1] === cell[1]) return false;
-    return true;
-  }
-  // Free: drop on an empty spot. The card grabbed goes there; other selected ones take the next free spots after it
-  function dropAt(d, cell, e = null) {
-    const moving = movers(d);
-    const first = moving.includes(dragKey(d)) ? dragKey(d) : moving[0];
-    const order = [first, ...moving.filter((k) => k !== first)];
-    const spots = {};
-    const taken = new Set();
-    for (const [k, c] of V.layout.cells) if (!moving.includes(k)) taken.add(`${c[0]},${c[1]}`);
-    for (const [k, s] of Object.entries(V.layout.spots)) if (!moving.includes(k)) spots[k] = s;
+    const br = box.getBoundingClientRect();
     const cols = V.layout.cols;
-    let i = cell[1] * cols + cell[0];
-    for (const k of order) {
-      while (taken.has(`${i % cols},${Math.floor(i / cols)}`)) i++;
-      spots[k] = [i % cols, Math.floor(i / cols)];
-      taken.add(`${i % cols},${Math.floor(i / cols)}`);
-    }
-    saveSpots(spots, order, e);
-    if (d.many) clearSel();
-  }
-  // My order: the cards shown, in their order
-  const shownCards = () => [...$('#cards').children].filter((c) => c.classList.contains('card') && shownHere(c.dataset.key));
-  const EDGE = 0.3; // the outer 30% of a card on each side: a drop there goes next to it; its middle makes a group
-  // where a drop at the mouse goes: { key, after } next to a card, or null (a card's middle, or nowhere to go)
-  // where a card sits in the grid on screen: its layout box, without the tilt (transform) or the room it makes while a
-  // drag goes by (translate). Measuring the moved boxes made the bar jump between the two sides of a gap (1.4.85)
-  function spotRect(c) {
-    const p = c.offsetParent;
-    const pr = p ? p.getBoundingClientRect() : { left: 0, top: 0 };
-    const left = pr.left + (p ? p.clientLeft - p.scrollLeft : 0) + c.offsetLeft;
-    const top = pr.top + (p ? p.clientTop - p.scrollTop : 0) + c.offsetTop;
-    return { left, top, right: left + c.offsetWidth, bottom: top + c.offsetHeight, width: c.offsetWidth, height: c.offsetHeight };
-  }
-  function insertAt(e, d) {
-    const moving = new Set(movers(d));
-    if (!moving.size) return null;
-    const { rg } = gridOf($('#cards'));
-    const all = shownCards().map((c) => ({ key: c.dataset.key, r: spotRect(c) }));
-    if (!all.length) return null;
-    const x = e.clientX; const y = e.clientY;
-    const hit = all.find((o) => x >= o.r.left && x <= o.r.right && y >= o.r.top && y <= o.r.bottom);
-    let at;
-    if (hit) {
-      const rel = (x - hit.r.left) / hit.r.width;
-      if (rel > EDGE && rel < 1 - EDGE) return null;
-      at = { key: hit.key, after: rel >= 0.5 };
-    } else {
-      const row = all.filter((o) => y >= o.r.top - rg / 2 && y <= o.r.bottom + rg / 2);
-      if (!row.length) at = y > all[all.length - 1].r.bottom ? { key: all[all.length - 1].key, after: true } : { key: all[0].key, after: false };
-      else {
-        const best = row.reduce((a, b) => (Math.abs(x - (b.r.left + b.r.right) / 2) < Math.abs(x - (a.r.left + a.r.right) / 2) ? b : a));
-        at = { key: best.key, after: x > (best.r.left + best.r.right) / 2 };
+    const els = new Map(); const rect = new Map();
+    const at0 = new Map(); // each offsetParent's place on screen, read once
+    for (const c of box.children) {
+      if (!c.classList.contains('card') || !shownHere(c.dataset.key)) continue;
+      els.set(c.dataset.key, c);
+      const p = c.offsetParent;
+      if (!at0.has(p)) {
+        const pr = p ? p.getBoundingClientRect() : { left: 0, top: 0 };
+        at0.set(p, [pr.left + (p ? p.clientLeft - p.scrollLeft : 0), pr.top + (p ? p.clientTop - p.scrollTop : 0)]);
       }
+      const left = at0.get(p)[0] + c.offsetLeft;
+      const top = at0.get(p)[1] + c.offsetTop;
+      rect.set(c.dataset.key, { left, top, right: left + c.offsetWidth, bottom: top + c.offsetHeight, width: c.offsetWidth, height: c.offsetHeight });
     }
-    if (moving.has(at.key)) return null; // next to itself: nothing changes
-    const keys = all.map((o) => o.key); // nor where the drop would leave the order as it is
-    const rest = keys.filter((k) => !moving.has(k));
-    const i = rest.indexOf(at.key) + (at.after ? 1 : 0);
-    const next = [...rest.slice(0, i), ...keys.filter((k) => moving.has(k)), ...rest.slice(i)];
-    if (next.every((k, j) => k === keys[j])) return null;
-    return at;
+    const mine = new Set(dragList(d).map(dragKey));
+    const moving = [...els.keys()].filter((k) => mine.has(k)); // in the order they are shown
+    const rest = new Map([...V.layout.cells].filter(([k]) => !mine.has(k) || !els.has(k)));
+    const who = new Map([...V.layout.cells].map(([k, c]) => [idxOf(c, cols), k]));
+    const restWho = new Map([...rest].map(([k, c]) => [idxOf(c, cols), k]));
+    D = { drag: d, layout: V.layout, cols, x0: br.left + parseFloat(cs.paddingLeft), y0: br.top + parseFloat(cs.paddingTop),
+      cw, ch, cg, rg, els, rect, moving, rest, who, restWho, plans: new Map() };
+    return D;
   }
-  function insertDrop(d, at, e = null) {
-    const keys = shownCards().map((c) => c.dataset.key);
-    const moving = keys.filter((k) => movers(d).includes(k)); // in their own order
-    if (!moving.length || moving.includes(at.key)) return;
-    const order = keys.filter((k) => !moving.includes(k));
-    order.splice(order.indexOf(at.key) + (at.after ? 1 : 0), 0, ...moving);
-    const cols = V.layout.cols;
-    const spots = {};
-    order.forEach((k, j) => { spots[k] = [j % cols, Math.floor(j / cols)]; });
-    saveSpots(spots, [dragKey(d), ...moving.filter((k) => k !== dragKey(d))].filter((k) => moving.includes(k)), e);
+  // the grid's spot under the mouse ([column, row]; the gaps between cards split in half). Anywhere in the view counts:
+  // right of the last column is the last column, below the last row is a new row
+  const spotUnder = (m, e) => [
+    Math.min(m.cols - 1, Math.max(0, Math.floor((e.clientX - m.x0 + m.cg / 2) / (m.cw + m.cg)))),
+    Math.max(0, Math.floor((e.clientY - m.y0 + m.rg / 2) / (m.ch + m.rg))),
+  ];
+  const cellOfIdx = (i, cols) => [i % cols, Math.floor(i / cols)];
+  // what a drop would change: { moved: { key: [col, row] } of every card that moves, order } or null when nothing would.
+  // Next to a card it goes into that card's spot (after it: the next spot; before it with a free spot just before it:
+  // that one): one card moved forward slides the cards between back into its place, otherwise the cards from there move
+  // on to the first gap (list/base.js moveOne, pushInto). On an empty spot the card grabbed goes there, other selected
+  // ones take the next free spots after it
+  function planDrop(d, at) {
+    const m = measure(d);
+    const sig = at.cell ? `c${at.cell}` : `${at.key}${at.after ? '>' : '<'}`;
+    if (m.plans.has(sig)) return m.plans.get(sig);
+    const { moving, rest, cols } = m;
+    let plan = null;
+    if (moving.length) {
+      const first = moving.includes(dragKey(d)) ? dragKey(d) : moving[0];
+      const order = [first, ...moving.filter((k) => k !== first)];
+      let next;
+      if (at.cell) {
+        next = new Map(rest);
+        const used = new Set(m.restWho.keys());
+        let i = idxOf(at.cell, cols);
+        for (const k of order) {
+          while (used.has(i)) i++;
+          next.set(k, cellOfIdx(i, cols)); used.add(i);
+        }
+      } else if (moving.length === 1) {
+        next = moveOne(rest, moving[0], idxOf(V.layout.cells.get(moving[0]), cols), insertIndex(m, at), cols);
+      } else {
+        next = pushInto(rest, moving, insertIndex(m, at), cols);
+      }
+      const out = {};
+      for (const [k, c] of next) { const was = V.layout.cells.get(k); if (!was || was[0] !== c[0] || was[1] !== c[1]) out[k] = c; }
+      if (Object.keys(out).length) plan = { moved: out, order };
+    }
+    m.plans.set(sig, plan);
+    return plan;
+  }
+  function insertIndex(m, at) {
+    const c = m.rest.get(at.key);
+    const i = idxOf(c, m.cols);
+    if (at.after) return i + 1;
+    return c[0] > 0 && !m.restWho.has(i - 1) ? i - 1 : i;
+  }
+  const EDGE = 0.3; // the outer 30% of a card on each side: a drop there goes next to it; its middle makes a group
+  // where a drop at the mouse goes: { key, after } next to a card (the cards after it move on), { cell } an empty spot,
+  // or null (a card's middle, or nothing would change). Only arithmetic on what measure() read: nothing is laid out
+  function dropAt(e, d) {
+    if (!V.layout || !d) return null;
+    const m = measure(d);
+    if (!m.moving.length) return null;
+    const x = e.clientX;
+    const cell = spotUnder(m, e);
+    const there = m.who.get(idxOf(cell, m.cols)) || null;
+    const r = there && m.rect.get(there);
+    const inside = r && x >= r.left && x <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    let at;
+    if (inside) {
+      const rel = (x - r.left) / r.width;
+      if (rel > EDGE && rel < 1 - EDGE) return null;
+      if (m.moving.includes(there)) return null; // next to itself: nothing changes
+      at = { key: there, after: rel >= 0.5 };
+    } else if (e.target && e.target.closest && e.target.closest('#cards .card')) {
+      return null; // over a card's own box (tilted) but not its spot: that card's drop (a group) decides
+    } else if (!there || m.moving.includes(there) || !r) {
+      at = { cell };
+    } else {
+      at = { key: there, after: x > (r.left + r.right) / 2 };
+    }
+    // next to a card whose spot there is free: that is a drop on the empty spot
+    if (at.key) {
+      const i = insertIndex(m, at);
+      if (!m.restWho.has(i)) at = { cell: cellOfIdx(i, m.cols) };
+    }
+    return planDrop(d, at) ? at : null;
+  }
+  // 1.5.16 (the owner's wish): with sorting on, a drop starts a new order of your own from what you see. When this place
+  // already has one saved that differs from what you see, it would be lost, so it asks first: Replace makes the drop, Cancel
+  // changes nothing. The way back to the saved order is turning sorting off (1.5.17: the hint says so; no third button)
+  const DROP_ASK = {
+    title: 'Lose your unsorted layout?',
+    text: 'Moving a card while the list is sorted makes a new layout. The one you had before sorting will be lost.',
+    tip: 'To see it, cancel and turn off Sorted.',
+    okLabel: 'Move and replace',
+  };
+  // (a saved layout the same as the sorted one shown loses nothing: turning Sorted off and on again, say. 1.5.18)
+  const savedHere = (lay) => Object.entries(spotsAt(lay.place)).some(([k, s]) => { const c = lay.cells.get(k); return c && (c[0] !== s[0] || c[1] !== s[1]); });
+  async function drop(d, at, e = null) {
+    const plan = planDrop(d, at);
+    D = null;
+    if (!plan) return;
+    const lay = V.layout;
+    const spots = { ...lay.spots, ...plan.moved };
+    if (lay.sorted && savedHere(lay)) {
+      if (!(await modal({ ...DROP_ASK, icon: ICON.sort }))) return;
+      if (V.layout.place !== lay.place) return; // (another place shown meanwhile)
+      e = null; // the card is no longer under the mouse: it doesn't fly from there
+    }
+    saveSpots(spots, plan.order, e, lay.place);
     if (d.many) clearSel();
-  }
-  // Free: the sizes the window may take, so the cards area is always whole cards wide and high (main/list-window.js
-  // setListGrid): inside width = w0 + n * dw, height = h0 + m * dh. null when Free is off; nothing new while the notes
-  // can't be measured (another tab shown)
-  let gridSent = '';
-  function sendGrid() {
-    let g = null;
-    if (sortPrefs().by === 'free') {
-      const view = $('#viewNotes'); const box = $('#cards');
-      if (view.hidden || !box.clientWidth) return;
-      const { cs, cw, ch, cg, rg } = gridOf(box);
-      const content = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      const top = box.getBoundingClientRect().top - view.getBoundingClientRect().top + view.scrollTop + parseFloat(cs.paddingTop);
-      g = {
-        w0: Math.ceil(window.innerWidth - content - cg), dw: cw + cg,
-        h0: Math.ceil(window.innerHeight - view.clientHeight + top + parseFloat(getComputedStyle(view).paddingBottom) - rg), dh: ch + rg,
-      };
-    }
-    const j = JSON.stringify(g);
-    if (j === gridSent) return;
-    gridSent = j;
-    S.list.grid(g);
   }
   {
     const view = $('#viewNotes'); const box = $('#cards');
     const ghost = h('div', { class: 'spotghost', hidden: true });
     const mark = h('div', { class: 'insmark', hidden: true });
-    const hideGhost = () => { ghost.hidden = true; ghost.remove(); };
-    const unroom = () => $$('#cards .room-l, #cards .room-r').forEach((c) => c.classList.remove('room-l', 'room-r'));
-    const hideMark = () => { mark.hidden = true; mark.remove(); unroom(); V.insert = null; };
+    // what is drawn now: the page is written only when the target changes, never on a dragover that changes nothing
+    let shown = ''; let roomed = [];
+    const unroom = () => { for (const c of roomed) c.classList.remove('room-l', 'room-r'); roomed = []; };
+    const hide = () => { ghost.hidden = true; ghost.remove(); mark.hidden = true; mark.remove(); unroom(); V.insert = null; shown = ''; };
     // the grid's own ground: the cards area and the empty view around it, not the bars above it
     const onGround = (t) => t === view || t === $('#tip') || box.contains(t);
-    // one bar, in the middle of the gap: "after A" and "before B" of the same gap draw the same bar. At the end of a row
-    // (no card right of it on that row) it stands after the card; at a row's start, before it
-    function showMark(at) {
-      const cards = shownCards().filter((c) => !c.classList.contains('dragging'));
-      const i = cards.findIndex((c) => c.dataset.key === at.key);
-      let left = at.after ? cards[i] : cards[i - 1];
-      let right = at.after ? cards[i + 1] : cards[i];
-      const lr = left && spotRect(left); const rr = right && spotRect(right);
-      const sameRow = lr && rr && Math.abs(lr.top - rr.top) < 2;
-      if (!sameRow) { if (at.after) right = null; else left = null; }
-      const { cg } = gridOf(box);
-      const x = sameRow ? (lr.right + rr.left) / 2 : left ? lr.right + cg / 2 : rr.left - cg / 2;
-      const r = left ? lr : rr;
+    // one bar, in the middle of the gap: "after A" and "before B" of the same gap draw the same bar. The cards on both
+    // sides of it (on its row) make room
+    function showMark(m, at) {
+      const c = m.layout.cells.get(at.key);
+      const side = at.after ? c[0] + 1 : c[0] - 1;
+      const other = side >= 0 && side < m.cols ? m.els.get(m.who.get(idxOf([side, c[1]], m.cols))) : null;
+      const left = at.after ? m.els.get(at.key) : other;
+      const right = at.after ? other : m.els.get(at.key);
+      const r = m.rect.get(at.key);
+      const x = at.after ? r.right + m.cg / 2 : r.left - m.cg / 2;
       unroom();
-      if (left) left.classList.add('room-l');
-      if (right) right.classList.add('room-r');
+      if (left && !left.classList.contains('dragging')) { left.classList.add('room-l'); roomed.push(left); }
+      if (right && !right.classList.contains('dragging')) { right.classList.add('room-r'); roomed.push(right); }
       mark.style.left = `${Math.round(x - 2)}px`;
       mark.style.top = `${r.top}px`;
       mark.style.height = `${r.height}px`;
       if (mark.parentNode !== document.body) document.body.append(mark);
       mark.hidden = false;
     }
-    // My order: decided before a card's own handlers (capture), so a card's edge or a gap is a place to drop, not a group
-    const mine = (e) => {
-      if (!V.layout || V.layout.by !== 'mine' || !V.drag || !onGround(e.target)) { if (V.insert) hideMark(); return null; }
-      const at = insertAt(e, V.drag);
-      if (!at) { if (V.insert) hideMark(); return null; }
-      V.insert = at;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      $$('#cards .drop-on').forEach((c) => c.classList.remove('drop-on'));
-      showMark(at);
-      return at;
-    };
-    view.addEventListener('dragenter', mine, true);
-    view.addEventListener('dragover', mine, true);
-    view.addEventListener('drop', (e) => {
-      if (!V.layout || V.layout.by !== 'mine') return;
-      const at = mine(e);
-      hideMark();
-      if (!at) return;
-      e.stopPropagation();
-      insertDrop(V.drag, at, e);
-    }, true);
-    // Free: an empty spot anywhere in the view
-    const free = (e) => {
-      if (!V.layout || V.layout.by !== 'free' || !V.drag || !onGround(e.target) || e.target.closest('.card')) { hideGhost(); return null; }
-      const cell = spotUnder(box, e);
-      if (!freeSpotFor(V.drag, cell)) { hideGhost(); return null; }
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
+    function showGhost(cell) {
       ghost.style.gridColumn = String(cell[0] + 1); ghost.style.gridRow = String(cell[1] + 1);
       if (ghost.parentNode !== box) box.append(ghost);
       ghost.hidden = false;
-      return cell;
+    }
+    // decided before a card's own handlers (capture), so a card's edge, a gap or an empty spot is a place to drop, not a group
+    const over = (e) => {
+      const at = V.drag && onGround(e.target) ? dropAt(e, V.drag) : null;
+      if (!at) { if (V.insert) hide(); return null; }
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const sig = at.cell ? `c${at.cell}` : `${at.key}${at.after ? '>' : '<'}`;
+      if (sig !== shown) {
+        if (!shown) $$('#cards .drop-on').forEach((c) => c.classList.remove('drop-on'));
+        if (at.cell) {
+          if (!mark.hidden) { mark.hidden = true; mark.remove(); unroom(); }
+          showGhost(at.cell);
+        } else {
+          if (!ghost.hidden) { ghost.hidden = true; ghost.remove(); }
+          showMark(D, at);
+        }
+        shown = sig;
+      }
+      V.insert = at;
+      return at;
     };
-    view.addEventListener('dragenter', free);
-    view.addEventListener('dragover', free);
-    view.addEventListener('dragleave', (e) => { if (!view.contains(e.relatedTarget)) { hideGhost(); hideMark(); } });
+    view.addEventListener('dragenter', over, true);
+    view.addEventListener('dragover', over, true);
     view.addEventListener('drop', (e) => {
-      const cell = free(e);
-      hideGhost();
-      if (cell) dropAt(V.drag, cell, e);
-    });
-    document.addEventListener('dragend', () => { hideGhost(); hideMark(); }, true);
-    // a wider or narrower cards area: Free lays the cards out again, and the window's sizes follow (the sidebar's width)
-    let soon = 0;
+      const at = over(e);
+      hide();
+      if (!at) return;
+      e.stopPropagation();
+      e.preventDefault();
+      drop(V.drag, at, e);
+    }, true);
+    view.addEventListener('dragleave', (e) => { if (!view.contains(e.relatedTarget)) hide(); });
+    document.addEventListener('dragend', () => { if (V.insert || !ghost.hidden || !mark.hidden) hide(); D = null; }, true);
+    // a scroll moves the cards on screen: measured again at the next dragover
+    document.addEventListener('scroll', () => { if (D) D.stale = true; }, true);
+    // a wider or narrower cards area: the cards are laid out again on the new number of columns
     if (window.ResizeObserver) {
       new ResizeObserver(() => {
-        if (V.layout && V.layout.by === 'free' && !V.drag && colsOf(box) !== V.layout.cols) render();
-        clearTimeout(soon);
-        soon = setTimeout(sendGrid, 150);
+        if (V.layout && !V.drag && colsOf(box) !== V.layout.cols) render();
       }).observe(box);
     }
   }
@@ -638,9 +687,10 @@
     card.addEventListener('dragstart', (e) => startDrag(e, { id: n.id, kind: 'note' }, card));
     card.addEventListener('dragend', endDrag);
     dropTarget(card,
-      // 1.4.82: locked notes too (the owner's wish); not while My order puts it next to a card (V.insert)
+      // 1.4.82: locked notes too (the owner's wish); not while a drop goes next to a card or on an empty spot (V.insert)
       () => !V.insert && (V.drag.many ? !V.drag.many.some((x) => x.id === n.id) : V.drag.kind === 'note' && V.drag.id !== n.id),
       async (d) => {
+        V.madeOn = n.id; // with sorting off, a new group takes this note's spot (madeOnSpot)
         if (!d.many) return S.groups.make(d.id, n.id);
         await S.groups.makeFrom([n.id, ...d.many.map((x) => x.id)], now().groupId || null);
         clearSel();
@@ -884,17 +934,16 @@
     V.layout = null;
     const done = () => {
       placeCards(box, els);
-      // 1.4.82: Free puts each card on its spot of the grid (rows keep their height when empty, and one more row stays below
-      // to drop into); everything else flows as before
-      const cells = V.layout && V.layout.cells;
+      // every card on its spot of the grid (V.layout.cells; with sorting on they follow each other, as they would flow).
+      // With sorting off the rows keep their height when empty, and one more row stays below to drop into
+      const cells = V.layout && box.clientWidth ? V.layout.cells : null; // (none while the cards can't be measured)
       box.classList.toggle('free', !!cells);
       box.style.minHeight = '';
-      if (cells) {
+      if (cells && !V.layout.sorted) {
         const { ch, rg } = gridOf(box);
         const rows = Math.max(0, ...[...cells.values()].map((c) => c[1] + 1)) + 1;
         box.style.minHeight = `${rows * ch + (rows - 1) * rg}px`;
       }
-      $('#viewNotes').classList.toggle('freegrid', sortPrefs().by === 'free');
       for (const el of els) {
         const c = cells && cells.get(el.dataset.key);
         el.style.gridColumn = c ? String(c[0] + 1) : '';
@@ -914,7 +963,6 @@
       markMore(fresh
         ? [...new Set([...[...fresh].map((el) => el.querySelector(':scope > .body')).filter(Boolean), ...box.querySelectorAll('.card > .body:not([data-m])'), ...document.querySelectorAll('.sheet > .body')])]
         : box.querySelectorAll('.card > .body, .sheet > .body'));
-      sendGrid(); // 1.4.82: Free: the window's sizes follow the card size
     };
     // 1.4.10: the words typed (q) and the tags: picked under the search box or typed as #tag (fd.on)
     const fd = finding();
@@ -1033,12 +1081,17 @@
       if (at === here) items.push({ kind: 'note', note: n });
     }
     let shown = sortItems(items);
-    const by = arrangedBy();
-    if (by) { // 1.4.82: Free / My order
-      const place = placeOf(here);
-      const a = arrange(shown, place, colsOf(box), by);
-      V.layout = { place, by, cols: colsOf(box), cells: a.cells, spots: a.spots };
+    const place = placeOf(here);
+    const cols = colsOf(box);
+    if (sortOn()) {
+      const cells = new Map(shown.map((it, i) => [cardKey(it), [i % cols, Math.floor(i / cols)]]));
+      V.layout = { place, sorted: true, cols, cells, spots: Object.fromEntries(cells) };
+    } else { // 1.5.12: sorting off: the cards stay where they were put (list/base.js arrange)
+      const a = arrange(shown, place, cols, madeOnSpot(place));
+      V.layout = { place, sorted: false, cols, cells: a.cells, spots: a.spots };
       shown = a.items;
+      // a card that got its spot now (a new note) keeps it; never while the cards can't be measured (another tab shown)
+      if (a.changed && box.clientWidth) keepSpots(place, a.spots);
     }
     shown.forEach((it, i) => els.push(it.kind === 'group' ? groupEl(it.group, it.notes, i, used) : noteEl(it.note, i, !!g, used)));
     done();

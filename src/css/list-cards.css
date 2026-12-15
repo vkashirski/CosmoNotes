@@ -6,15 +6,15 @@
   display: grid; grid-template-columns: repeat(auto-fill, min(var(--cw), 100%)); justify-content: start; align-items: start;
   gap: 14px; padding: 4px 2px;
 }
-/* 1.4.82: Free (list/cards.js): each card on its own spot of the grid (grid-column / grid-row set on it); an empty row keeps
-   a card's height. .spotghost = where a dragged card will land */
+/* 1.4.82: each card on its own spot of the grid (list/cards.js: grid-column / grid-row set on it); an empty row keeps a
+   card's height. .spotghost = the empty spot a dragged card will land on */
 .cards.free { grid-auto-rows: var(--ch); }
 .spotghost {
   height: var(--ch); box-sizing: border-box; pointer-events: none;
   border: 2px dashed rgba(142,123,239,.65); border-radius: 3px 3px 3px 14px; background: rgba(142,123,239,.08);
 }
 .spotghost[hidden] { display: none; }
-/* 1.4.82: My order (list/cards.js insertAt): the bar where a dragged card will go, and the two cards beside it make room */
+/* 1.4.82: the bar where a dragged card will go between two (list/cards.js dropAt), and the two cards beside it make room */
 .insmark {
   position: fixed; z-index: 60; width: 4px; border-radius: 4px; pointer-events: none;
   background: #8E7BEF; box-shadow: 0 0 0 3px rgba(142,123,239,.22), 0 0 12px rgba(142,123,239,.55);
@@ -22,8 +22,9 @@
 .insmark[hidden] { display: none; }
 .cards .card.room-l { translate: -9px 0; }
 .cards .card.room-r { translate: 9px 0; }
-/* Free: the scrollbar's room is always kept, so the window's whole-card sizes (main/list-window.js) stay whole */
-.view.freegrid { scrollbar-gutter: stable; }
+/* the notes view always keeps the scrollbar's room, sorted or not (1.5.18: kept only with sorting off, the whole view, its
+   bars too, jumped sideways when sorting turned on or off), so the number of columns doesn't change when it comes and goes */
+#viewNotes { scrollbar-gutter: stable; }
 .card {
   --d-paper: #FFF4A3; --d-bar: #FBE278; --d-accent: #7A5C00; --d-cink: #3B3220;
   position: relative;
@@ -34,7 +35,7 @@
   color: var(--cink);
   box-shadow: 0 1px 1px rgba(0,0,0,.08), 0 6px 14px -6px rgba(80,60,20,.35);
   transform: rotate(var(--r, 0deg));
-  transition: transform .15s, box-shadow .15s, translate .14s; /* translate: My order's room (.room-l / .room-r) */
+  transition: transform .15s, box-shadow .15s, translate .14s; /* translate: the room beside a drop (.room-l / .room-r) */
   cursor: pointer;
   overflow: hidden;
 }
@@ -45,6 +46,8 @@
 .card .ink { animation: ink .24s ease-out backwards; }
 @keyframes ink { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .card .ink { animation: none; } }
+/* 1.5.12: a dropped card while it lands (list/cards.js glide): lifted, with no shadow transition to paint */
+.card.landing { box-shadow: 0 2px 2px rgba(0,0,0,.08), 0 18px 26px -10px rgba(60,40,10,.4); transition: none; }
 .card:hover { transform: rotate(0deg) translateY(-3px); box-shadow: 0 2px 2px rgba(0,0,0,.08), 0 14px 22px -8px rgba(80,60,20,.4); }
 .card[data-color="pink"], .epaper[data-color="pink"]     { --d-paper:#FFD6E6; --d-bar:#FFB5D0; --d-accent:#9C2A5B; --d-cink:#3D2430; }
 .card[data-color="green"], .epaper[data-color="green"]    { --d-paper:#D8F5C4; --d-bar:#B9E79C; --d-accent:#3D7A1A; --d-cink:#25331C; }

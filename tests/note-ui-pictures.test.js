@@ -6,6 +6,8 @@
 // - Copy image on a GIF (1.4.54): its still PNG and the GIF go to main; a paste of that PNG asks main for the GIF
 //   (clip:gif) and the note gets the GIF; anything else main says no to pastes as it came.
 // (Copy image of other pictures: note-ui.test.js.)
+// - a picture with a link (content.js picLink): only the picture itself is the link; the empty line beside it and the
+//   space above and under it are the note's text (a click there opens nothing and puts the caret there).
 const assert = require('assert');
 
 // a 4×3 GIF with two frames: red, then blue
@@ -83,6 +85,23 @@ const PNG64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwH
     await pg.evaluate(() => { window.__m.keep = null; window.__m.saved = []; }); // something else copied since
     await paste(); await pg.waitForTimeout(120);
     assert.deepEqual(await pg.evaluate(() => window.__m.saved.map((x) => x[0])), ['png'], 'any other picture pastes as it came');
+    await pg.close();
+  }
+  // ---- a linked picture: the link is only as big as the picture (a photo and a drawing)
+  for (const cls of ['att-img', 'att-drawing']) {
+    const opened = `(() => { const base = window.sticky; window.__opened = [];
+      window.sticky = new Proxy(base, { get: (t, k) => k === 'openExternal' ? async (u) => { window.__opened.push(u); } : t[k] }); })()`;
+    const pg = await nu.open({ html: `<p>a</p><p><a href="https://example.test/"><img class="${cls}" width="100" height="60" src="data:image/png;base64,${PNG64}"></a></p><p>b</p>` }, 360, 320, opened);
+    const box = await pg.evaluate(() => { const r = document.querySelector('#editor img').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const at = (x, y) => pg.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e.tagName === 'IMG' ? 'IMG' : e.closest('a') ? 'link' : e.tagName; }, [x, y]);
+    assert.equal(await at(box.x + box.w / 2, box.y + box.h / 2), 'IMG', `${cls}: the picture is under the mouse`);
+    assert.notEqual(await at(box.x + box.w + 40, box.y + box.h / 2), 'link', `${cls}: beside the picture is not the link`);
+    assert.notEqual(await at(box.x + box.w / 2, box.y - 2), 'link', `${cls}: above the picture is not the link`);
+    assert.notEqual(await at(box.x + box.w / 2, box.y + box.h + 2), 'link', `${cls}: under the picture is not the link`);
+    await pg.mouse.click(box.x + box.w + 40, box.y + box.h / 2); await pg.waitForTimeout(60);
+    assert.deepEqual(await pg.evaluate(() => window.__opened), [], `${cls}: a click beside it opens nothing`);
+    await pg.mouse.click(box.x + box.w / 2, box.y + box.h / 2); await pg.waitForTimeout(60);
+    assert.deepEqual(await pg.evaluate(() => window.__opened), ['https://example.test/'], `${cls}: a click on it opens the link`);
     await pg.close();
   }
   await nu.done(); // (fails on any error in a page)

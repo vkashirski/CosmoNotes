@@ -247,6 +247,41 @@ const app = require('./helpers/app');
   cp = await H['groups:copy-many'](null, [box], sub);
   assert.deepEqual(cp, { copied: 0, kept: 1 }, 'never into itself');
   for (const n of (await get()).notes.filter((x) => x.text === k1src.text)) { await H['list:trash'](null, n.id); await H['list:destroy'](null, n.id); }
+  // 1.5.19: Undo / Redo put the cards back where they sat too (settings.listSpots; the list saves them, as it does here)
+  {
+    const at = async (place = 'top') => (await get()).settings.listSpots[place] || {};
+    const save = (top, byHand) => H['settings:set'](null, { listSpots: { top }, ...(byHand ? { spotsByHand: true } : {}) });
+    const [p, q, r] = [await app.newNote(), await app.newNote(), await app.newNote()];
+    const [P, Q, R] = [p, q, r].map((id) => `n:${id}`);
+    const start = { [P]: [0, 0], [Q]: [1, 0], [R]: [2, 0] };
+    await save(start, true);
+    const grp = `g:${await H['groups:make'](null, p, q)}`;
+    const grouped = { [P]: [0, 0], [grp]: [1, 0], [R]: [2, 0] }; // the new group takes q's spot (src/list/cards.js madeOnSpot)
+    await save(grouped);
+    await H['groups:undo']();
+    assert.deepEqual(await at(), start, 'Undo: every card where it sat');
+    await H['groups:redo']();
+    assert.deepEqual(await at(), grouped, 'Redo: the group on its spot again');
+    // a new note came first meanwhile (it pushed the others on): the old layout again, and the list puts the new note first
+    const s = await app.newNote();
+    await save({ [`n:${s}`]: [0, 0], [grp]: [1, 0], [R]: [2, 0], [P]: [3, 0] });
+    await H['groups:undo']();
+    assert.deepEqual(await at(), start, 'the new note has no spot now: the list puts it first');
+    await H['groups:redo']();
+    // a card put on p's old spot by hand meanwhile stays there, and p takes the next free one
+    await save({ [R]: [0, 0], [grp]: [1, 0] }, true);
+    await H['groups:undo']();
+    assert.deepEqual(await at(), { [R]: [0, 0], [Q]: [1, 0], [P]: [2, 0] }, 'what was placed by hand stays');
+    // copies pasted push the others on: Undo puts those back
+    await save(start, true);
+    const had = new Set((await get()).notes.map((n) => n.id));
+    await H['groups:copy-many'](null, [r], null);
+    const copy = (await get()).notes.find((n) => !had.has(n.id));
+    await save({ [`n:${copy.id}`]: [0, 0], [P]: [1, 0], [Q]: [2, 0], [R]: [3, 0] });
+    await H['groups:undo']();
+    assert.deepEqual(await at(), start, 'Undo of a paste: the cards it pushed are back');
+    for (const n of (await get()).notes.filter((x) => [p, q, r, s].includes(x.id) || x.deletedAt)) { await H['list:trash'](null, n.id); await H['list:destroy'](null, n.id); }
+  }
   // nothing left to undo: null (and the history is gone after a restart: memory only)
   while (await H['groups:undo']()) { /* empty it */ }
   assert.equal(await H['groups:undo'](), null);

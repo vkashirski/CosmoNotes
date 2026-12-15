@@ -4,7 +4,7 @@ The app shows no version history (since 1.1.41): it lives only here and in [`CHA
 Settings → About shows the version, the date of the last update and the feature list. After an update the app shows
 What's new (`src/news.js`, since 1.4.49): short lines for people who use the app, not this file.
 
-This file keeps only the **two newest versions**. Older ones (1.5.8 back to 1.0.0) are in the archive. When a new
+This file keeps only the **two newest versions**. Older ones (1.5.19 back to 1.0.0) are in the archive. When a new
 version is added at the top, move the oldest one here to the top of the archive.
 
 **Renumbered in 1.1.41.** Six big versions were split into smaller ones, so the numbers from 1.1.13 on moved up. Each
@@ -25,45 +25,38 @@ heading says what it was. Version numbers written before 1.1.41 (in code comment
 | 1.1.23 | 1.1.30, 1.1.31 and 1.1.32 |
 | 1.1.24 – 1.1.31 | 1.1.33 – 1.1.40 (old + 9) |
 
-## 1.5.10 – 14 December 2026
+## 1.5.21 – 15 December 2026
 
-The owner's report: the GitHub Actions run of `npm test` failed now and then in note-ui-tags ("every tag A to Z": the ⋯
-menu showed #home, #secret, #work but not #workshop). "Fix it forever."
+The owner's report: 1.5.20's extra tab colours looked horrible.
 
-- **The cause (in the app, not only the test):** the ⋯ menu's tags fit in two rows at most (1.5.5, tags.js picker `fit`),
-  measured by laying the chips out. showMenu measured them in the note, right before the menu moved into its own window,
-  whose styles and fonts load after it opens (ink-out.js `ready`). A measurement before they were in could leave out a
-  tag that fits; how often depended on the machine's speed, so a slower runner hit it now and then. In the app it could
-  hide a tag the first time a note's ⋯ menu opened.
-- **Now:** the measuring runs where the menu shows: showAt(place, before) runs `before` (showMenu's `fitAll`) in the
-  menu's window, once its styles and its fonts (`document.fonts.ready`, 1.5 s at most) are in, just before main shows
-  it. Inside the note (its window can't open) it runs at once, as before.
-- **The test** reads the menu's chips with the ones left out too where it checks their order and what is lit (no
-  machine's fonts change that); how many fit stays checked on its own (many tags), waiting for the menu to settle.
-- **Tests:** note-ui-tags (passed 9 runs in a row here), note-ui-bar and note-ui (the ⋯ menu).
+- **The colours** (src/tab-icons.js `MORE_COLORS`): 18 instead of 15, two rows of nine in the order of the first nine, so
+  each column is one family: the colour, a bright neighbour, a deep one. New: Poppy, Orchid, Pear, Grape, Slate. Gone: Denim
+  and Blush (a tab that had one gets Navy or Pink: `OLD_COLORS`); several others have a new shade.
+- **The grid** (list-base.css `.tcsw`): every row uses the same eleven columns (the extra rows had eight). The ring of the
+  colour picked stays in its own cell. No colour is an empty circle with a line through it, the plus has no circle, and
+  the system's orange focus ring is gone (a quiet one shows for the keyboard).
+- What's new for 1.5.20 no longer names the 15; this version's line says it.
+- Tests: list-ui-tabs (the columns line up; Denim becomes Navy), code-structure (9 + 18).
 
-## 1.5.9 – 14 December 2026
+## 1.5.20 – 15 December 2026
 
-The owner's report: a sub-menu (Add ▸, Add to ▸) sometimes closed right after it opened when the mouse moved quickly
-into it, "as if it thought the mouse was on the background". His wishes: sub-menus open sooner, Quick open's hover text
-shows sooner and says it plainly.
+The owner's three: the taskbar's New note was slow when CosmoNotes hadn't been used for a while; colours for All notes and
+Reminders; more tab colours.
 
-- **The cause:** resting on a line set a timer, and the timer acted without asking where the mouse was. A line crossed
-  on the way into the sub-menu (another line between Add to and its lines) started the close timer, and nothing stopped
-  it: in the list the sub-menu's lines didn't, and in a note the menu is its own window that main makes bigger a moment
-  after the sub-menu opens, so a fast mouse was outside it, with no events at all, when the time was up.
-- **Now** (src/note/menus-voice-ink.js `restOn`, list/settings-menus.js `fillMenu`): a rest acts only if the mouse is
-  still on its line when the time is up (`under`: the line under the mouse, from the menu's own mouse events; null
-  between lines and outside the window; not `:hover`, which a background window doesn't keep). Opening takes 110 ms
-  (was 220), closing 300 ms. In the list, the mouse in the sub-menu stops a pending close. In a note, leaving the menu
-  and coming back to the same line counts again (`rest.line` cleared), or its sub-menu never closed.
-- **Hints are the menu's own** (note `.mhint`, `hintOn`, `dropHint`, placed by `arrange` under the line's list; list
-  `#ctxHint`), after 350 ms, instead of the system's tooltip (about a second, and Windows decides). In the note it goes
-  below the list, or above when there is no room below, never where it would move the lists (the menu would jump under
-  the mouse); no room: no hint (`aria-description` still reads it out).
-- **Quick open's words** (`QUICK_HINT`, both windows): "Open this note from the app icon: right-click it on the taskbar,
-  or click it in the tray." (a Mac: the menu bar and the Dock; Linux: the tray). Full: "Quick open is full at 10 notes.
-  Take one out to add this one."
-- **Unconfirmed:** how it feels with a real mouse on a real PC (the menu's window growing is Windows').
-- **Tests:** note-ui-bar and list-ui-cards (the real mouse: crossing a line into the sub-menu, leaving the window, resting
-  on another line, opening soon; the hint under the sub-menu, soon, gone on another line), texts.
+- **A note window is kept ready** (new main/spare-note.js). The cause: every note that opened started a new process and
+  loaded the whole page into it, the slow part once Windows has moved an idle app out of memory. Now one window is made
+  ahead of time (2.5 s after the last note opened), hidden, with its page loaded, and the next note that opens takes it
+  (`takeSpare`; a new note, Quick open, a card). Its page's `note:get` waits until then (`claimed`), so it never holds
+  anything of a note before; the page says when it has drawn the note (`note:drawn`) and the window shows. None ready: a
+  new window, as before. It costs the memory of one more open note.
+- **A second start is lighter** (main.js, new main/start.js). The taskbar's lines start CosmoNotes a second time, and that
+  one loaded the whole main process (54 files) before it handed its arguments over. main.js now loads only electron and
+  main/os.js until it knows it stays; the rest of it moved to main/start.js.
+- **Colours for All notes and Reminders** (`settings.placeColors`, store.js `cleanPlaceColors`): Edit… on their sidebar
+  rows and on the Notes tab. Like Favourites, Locked and the Bin, only the colour and its strength change; the name and the
+  icon are greyed out (`TAB_ICONS.FIXED` has all five). Locked still hides as before.
+- **15 more tab colours** (src/tab-icons.js `MORE_COLORS`), behind a plus at the end of the colours (`#tePlus`, `#teMore`).
+  They stay open when the tab already has one of them.
+- The note's right-click menu window is made ahead once the page has its note (`warmMenu` from the end of `init`).
+- Tests: new spare-note; code-structure (what main.js loads before the lock, the colours), note-ui (a page that waits for
+  its note), list-ui-tabs (the places' colours in both layouts, the plus).

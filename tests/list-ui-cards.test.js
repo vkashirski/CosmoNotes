@@ -1,6 +1,6 @@
 'use strict';
 // The notes list in a real browser (tests/helpers/list-ui.js): the tabs and their counts, what a card shows (and what a locked
-// note's card never shows; a title in its own font, 1.3.3), a card's menu, search (title, text, picture descriptions), sorting and card sizes, opening a note, reminders on cards (1.4.1), "Over …" on a note pinned over some apps (1.4.5), a ticked line's strike (1.4.21), Free and My order (1.4.82).
+// note's card never shows; a title in its own font, 1.3.3), a card's menu, search (title, text, picture descriptions), sorting and card sizes, opening a note, reminders on cards (1.4.1), "Over …" on a note pinned over some apps (1.4.5), a ticked line's strike (1.4.21), moving cards yourself with sorting off (1.4.82, 1.5.12).
 const assert = require('assert');
 
 (async () => {
@@ -177,7 +177,7 @@ const assert = require('assert');
   await ui.click('#sortPop [data-key="dir"] button[data-v="asc"]');
   await ui.click('#sortPop [data-key="groups"] button[data-v="last"]');
   const data = await ui.get();
-  assert.deepEqual(data.settings.listSort, { by: 'created', dir: 'asc', groups: 'last' }, 'the sort is saved');
+  assert.deepEqual(data.settings.listSort, { on: true, by: 'created', dir: 'asc', groups: 'last' }, 'the sort is saved');
   const order = await shown();
   assert.equal(order[order.length - 1], G, 'groups last');
   const made = (id) => data.notes.find((n) => n.id === id).createdAt;
@@ -397,20 +397,24 @@ const assert = require('assert');
   assert.ok((await ui.get()).notes.find((x) => x.id === B).open, 'Ctrl+Shift+T: the closed note is open again');
   assert.ok(ui.E.__all.some((x) => x.noteId === B && !x.destroyed), 'in its own window');
 
-  // ---- 1.4.82: Free (cards stay on the spot they are dropped on, like a desktop; the window snaps to whole cards) and My
-  // order (packed; a drop at a card's edge or in a gap goes there, a drop on its middle still makes a group). Locked cards
-  // move like the others (the owner's wish)
+  // ---- moving cards yourself (1.4.82 Free and My order; one way since 1.5.12, the owner's wish). Sorted by default; a drop
+  // at a card's edge, in a gap or on an empty spot turns sorting off and the card stays there (gaps and all). A card put
+  // between two pushes the ones after it on, as far as the first gap; a new note goes first the same way. A drop on a
+  // card's middle still makes a group. The sort menu's switch turns sorting on and off. Locked cards move like the others
   {
-    const { S } = require('../main/state');
-    const sortBy = async (v) => { await ui.click('#btnSort'); await ui.click(`#sortPop [data-key="by"] button[data-v="${v}"]`); };
+    const sortPick = async (sel) => { await ui.click('#btnSort'); await ui.click(sel); await ui.down('body'); };
+    const sortNow = async () => (await ui.get()).settings.listSort;
     const spotOf = (key) => page.$eval(`#cards [data-key="${key}"]`, (c) => [c.style.gridColumn, c.style.gridRow].map(Number));
+    const saved = async () => (await ui.get()).settings.listSpots.top || {};
+    const cols = () => page.evaluate(() => window.COSMO_LIST_KIT.V.layout.cols);
+    const idx = (c, n) => c[1] * n + c[0];
     // a drag from card `key` to a point: { cell: [col, row] } of the grid, { card, rel } = at `rel` of a card's width, or
     // { corner: true } = the view's bottom-right corner. → what showed while over it
     const settled = () => page.evaluate(() => Promise.all(document.querySelector('#cards').getAnimations({ subtree: true })
       .filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
     // like a person, it aims at the cards where they rest: after a move they glide to their new places (glide, 0.3 s),
     // and on a busy PC the next drag came while they were still on the way (its "middle" was the card's edge) (1.5.2)
-    const dragTo = async (key, to, drop = true) => { await settled(); return page.evaluate(([k, to, drop]) => {
+    const dragTo = async (key, to, drop = true) => { await settled(); const seen = await page.evaluate(([k, to, drop]) => {
       const box = document.querySelector('#cards'); const view = document.querySelector('#viewNotes');
       const src = box.querySelector(`[data-key="${k}"]`);
       let x; let y; let el = box;
@@ -436,68 +440,43 @@ const assert = require('assert');
       if (drop) el.dispatchEvent(new DragEvent('drop', o));
       src.dispatchEvent(new DragEvent('dragend', o));
       return seen;
-    }, [key, to, drop]); };
+    }, [key, to, drop]); if (drop) await ui.settle(); return seen; };
     const lockedKeys = async () => (await ui.get()).notes.filter((n) => n.locked && !n.deletedAt).map((n) => `n:${n.id}`);
 
-    await sortBy('free');
-    assert.equal((await ui.get()).settings.listSort.by, 'free', 'Free is saved');
-    assert.equal(await ui.text('#sortTip'), 'Drag a card to any spot.', 'the sort menu says how');
+    // sorted: Last edited, newest first, groups mixed in
+    await sortPick('#sortPop [data-key="by"] button[data-v="updated"]');
+    await sortPick('#sortPop [data-key="dir"] button[data-v="desc"]');
+    await sortPick('#sortPop [data-key="groups"] button[data-v="mixed"]');
+    assert.deepEqual(await sortNow(), { on: true, by: 'updated', dir: 'desc', groups: 'mixed' });
+    await ui.click('#btnSort');
+    assert.ok(await page.$eval('#sortOn', (x) => x.checked), 'the menu: the switch is on');
+    const word = () => page.$eval('#sortPop .sortword', (b) => [b.textContent, +getComputedStyle(b).opacity]);
+    await page.waitForTimeout(200);
+    assert.deepEqual(await word(), ['Sorted', 1], 'its word: Sorted');
+    const switchAt = () => page.$eval('#sortPop .sorton i', (i) => i.getBoundingClientRect().left);
+    const onAt = await switchAt();
+    const textEnd = await page.$eval('#sortPop .sortword', (b) => b.getBoundingClientRect().right);
+    assert.ok(onAt - textEnd < 20, 'the switch sits right after its word');
+    await ui.click('#sortOn'); await page.waitForTimeout(200);
+    const off = await word();
+    assert.ok(off[0] === 'Sorted' && off[1] < 0.6, 'off: the same word, faded');
+    assert.equal(await switchAt(), onAt, 'the switch doesn’t move');
+    await ui.click('#sortOn'); await page.waitForTimeout(200);
+    assert.deepEqual(await word(), ['Sorted', 1]);
     await ui.down('body');
-    assert.ok(await page.$eval('#cards', (b) => b.classList.contains('free')), 'the cards sit on a grid');
-    // the window only takes whole-card sizes (main/list-window.js)
-    await ui.settle();
-    const fit = () => S.listWin.getBounds();
-    const b1 = fit();
-    {
-      const g = await page.evaluate(() => { const box = document.querySelector('#cards'); const cs = getComputedStyle(box); return { dw: parseFloat(cs.getPropertyValue('--cw')) + parseFloat(cs.columnGap), dh: parseFloat(cs.getPropertyValue('--ch')) + parseFloat(cs.rowGap) }; });
-      let stopped = false;
-      S.listWin.emit('will-resize', { preventDefault: () => { stopped = true; } }, { x: b1.x - 37, y: b1.y, width: b1.width + 37, height: b1.height + 11 }, { edge: 'left' });
-      const b2 = fit();
-      assert.ok(stopped, 'resizing with the mouse snaps');
-      const whole = (v, step) => { const m = Math.abs(v) % step; return m < 1 || m > step - 1; };
-      assert.ok(whole(b2.width - b1.width, g.dw), 'to whole cards wide');
-      assert.ok(whole(b2.height - b1.height, g.dh), 'and high');
-      assert.equal(b2.x + b2.width, b1.x + b1.width, 'the edge not dragged stays');
-      S.listWin.setBounds(b1);
-    }
-    const keys = await ui.keys();
-    const rows = Math.max(...await Promise.all(keys.map(async (k) => (await spotOf(k))[1])));
+    // (off and on again saved the sorted layout as it is: losing it loses nothing, so the next drop asks nothing)
+    assert.equal(await page.$('#sortPop p'), null, 'no text under the picks (1.5.19)');
+    assert.deepEqual(await page.$$eval('#sortPop [data-key="groups"] button', (b) => b.map((x) => x.textContent)), ['Groups first', 'Notes first', 'Mixed in']);
+    const btnLook = () => page.$eval('#btnSort', (b) => getComputedStyle(b, '::after').content);
+    assert.equal(await btnLook(), 'none');
+    const sorted = await ui.keys();
+    assert.ok(sorted.length >= 4, '(enough cards)');
     const [locked] = await lockedKeys();
-    assert.ok(locked && keys.includes(locked), '(a locked card is here)');
+    assert.ok(locked && sorted.includes(locked), '(a locked card is here)');
     const moved = locked;
-    assert.deepEqual((await dragTo(moved, { cell: [1, rows + 1] })).ghost, [2, rows + 2], 'over an empty spot: it shows where the card lands');
-    await ui.settle();
-    assert.deepEqual(await spotOf(moved), [2, rows + 2], 'dropped on an empty spot: the card is there, a gap above it (a locked one too)');
-    let spots = (await ui.get()).settings.listSpots.top;
-    assert.deepEqual(spots[moved], [1, rows + 1], 'its spot is saved');
-    assert.ok(keys.every((k) => spots[k]), 'every card shown keeps its spot');
-    const was = await spotOf(keys.find((k) => k !== moved));
-    assert.equal((await dragTo(moved, { cell: [was[0] - 1, was[1] - 1] })).ghost, null, 'a spot with a card on it takes no drop');
-    await ui.settle();
-    assert.deepEqual(await spotOf(moved), [2, rows + 2], 'so nothing moved');
-    assert.equal((await ui.keys()).length, keys.length, 'and no group was made');
-    const cols = await page.evaluate(() => window.COSMO_LIST_KIT.V.layout.cols);
-    const far = await dragTo(moved, { corner: true });
-    assert.ok(far.ghost && far.ghost[0] === cols, 'the far corner of a big view takes a drop too: the last column…');
-    await ui.settle();
-    assert.equal((await spotOf(moved))[0], cols, '…and the card goes there');
-    const bottom = await page.evaluate(() => { const v = document.querySelector('#viewNotes').getBoundingClientRect(); const b = document.querySelector('#cards'); const cs = getComputedStyle(b); return Math.floor((v.bottom - 6 - b.getBoundingClientRect().top - parseFloat(cs.paddingTop) + parseFloat(cs.rowGap) / 2) / (parseFloat(cs.getPropertyValue('--ch')) + parseFloat(cs.rowGap))); });
-    assert.equal((await spotOf(moved))[1], bottom + 1, 'in the row at the bottom of the view');
-
-    await sortBy('mine');
-    assert.equal(await ui.text('#sortTip'), 'Drop a card between two others to move it there.');
-    await ui.down('body');
-    assert.ok(!(await page.$eval('#cards', (b) => b.classList.contains('free'))), 'My order: no grid');
-    assert.equal(S.listWin.listeners('will-resize').length > 0, true);
-    let stopped = false;
-    S.listWin.emit('will-resize', { preventDefault: () => { stopped = true; } }, { ...fit(), width: fit().width + 37 }, { edge: 'right' });
-    assert.ok(!stopped, 'and the window takes any size again');
-    let order = await ui.keys();
-    assert.equal(order[order.length - 1], moved, 'packed, in the order of the spots: the moved card is last');
-    assert.deepEqual(await spotOf(moved), [0, 0], 'no spot styles left on the cards');
-    // the locked card, dropped on the right edge of the first card: it goes after it
-    const first = order[0]; const second = order[1];
-    // 1.4.85: one gap, one bar: the right edge of the first card and the left edge of the second draw it in the same place,
+    const others = sorted.filter((k) => k !== moved);
+    const [first, second] = others;
+    // one gap, one bar (1.4.85): the right edge of the first card and the left edge of the second draw it in the same place,
     // in the middle of the gap (not on each side of it)
     const atRight = await dragTo(moved, { card: first, rel: 0.92 }, false);
     const atLeft = await dragTo(moved, { card: second, rel: 0.08 }, false);
@@ -521,25 +500,168 @@ const assert = require('assert');
       return xs;
     }, [moved, first, second]);
     assert.ok(across.every((x) => x === across[0]), `moving across the gap keeps one bar in one place (${across.join(', ')})`);
+    const middle = await dragTo(first, { card: second, rel: 0.5 }, false);
+    assert.ok(middle.group && !middle.mark, 'over a card’s middle: Make a group, as always');
+    assert.equal((await sortNow()).on, true, 'nothing dropped: still sorted');
+    // the drop: the locked card goes between the first two, and sorting turns off
     const seen = await dragTo(moved, { card: first, rel: 0.92 });
     assert.ok(seen.mark && !seen.group, 'at a card’s edge: a bar shows where it goes, no group');
     assert.deepEqual([seen.roomL, seen.roomR], [[first], [second]], 'and the cards on both sides make room');
-    order = await ui.keys();
-    assert.deepEqual(order.slice(0, 3), [first, moved, second], 'dropped there: it moves between them');
-    spots = (await ui.get()).settings.listSpots.top;
-    assert.ok(order.every((k, i) => i === 0 || spots[order[i - 1]][1] * 99 + spots[order[i - 1]][0] < spots[k][1] * 99 + spots[k][0]), 'saved in that order');
+    let order = await ui.keys();
+    assert.deepEqual(order, [first, moved, ...others.slice(1)], 'dropped there: it moves between them, the rest as they were');
+    assert.ok(!(await ui.visible('#modal')), 'no order of your own saved yet: no question');
+    assert.deepEqual(await sortNow(), { on: false, by: 'updated', dir: 'desc', groups: 'mixed' }, 'sorting is off now (the sort is kept)');
+    assert.equal(await btnLook(), 'none', 'no dot on the sort button (1.5.19)');
+    let spots = await saved();
+    const n = await cols();
+    assert.ok(order.every((k, i) => idx(spots[k], n) === i), 'every card’s spot is saved, in that order');
     assert.ok(!(await page.$('.insmark:not([hidden])')), 'the bar goes away');
-    // a card's middle still makes a group (with two notes that aren't locked)
-    const plain = order.filter((k) => k.startsWith('n:') && !k.includes(moved.slice(2)));
+    // moved forward: the cards between slide back into its place, no gap is left and the cards after it stay (before,
+    // every card after the drop moved on and a hole stayed behind: the whole list glided on each drop)
+    {
+      const fwd = order[1]; const to = order[order.length - 3];
+      await dragTo(fwd, { card: to, rel: 0.92 });
+      const now = await ui.keys(); const sp = await saved();
+      assert.deepEqual(now, [order[0], ...order.slice(2, -2), fwd, ...order.slice(-2)], 'forward: it goes after that card');
+      assert.ok(now.every((k, i) => idx(sp[k], n) === i), 'no gap left behind');
+      assert.ok(order.slice(-2).every((k) => idx(sp[k], n) === idx(spots[k], n)), 'the cards after it did not move');
+      await dragTo(fwd, { card: order[2], rel: 0.08 }); // and back where it was
+      assert.deepEqual(await ui.keys(), order, 'back: the cards push on into its place');
+      spots = await saved();
+      assert.ok(order.every((k, i) => idx(spots[k], n) === i), 'no gap either way');
+    }
+    await ui.click('#btnSort');
+    assert.ok(!(await page.$eval('#sortOn', (x) => x.checked)), 'the menu: the switch is off');
+    // 1.5.19 (the owner's wish): only the switch turns sorting on; the picks change, faded, and the cards stay
+    {
+      const picked = () => page.$$eval('#sortPop .seg button.on', (b) => b.map((x) => x.dataset.v));
+      assert.deepEqual(await picked(), ['updated', 'desc', 'mixed'], 'the picks still show');
+      const there = await ui.keys();
+      for (const [key, v] of [['by', 'created'], ['dir', 'asc'], ['groups', 'last'], ['groups', 'last']]) await ui.click(`#sortPop [data-key="${key}"] button[data-v="${v}"]`);
+      assert.deepEqual(await sortNow(), { on: false, by: 'created', dir: 'asc', groups: 'last' }, 'picks with the switch off: saved, still off');
+      assert.deepEqual(await picked(), ['created', 'asc', 'last']);
+      assert.deepEqual(await ui.keys(), there, 'no card moves');
+      for (const [key, v] of [['by', 'updated'], ['dir', 'desc'], ['groups', 'mixed']]) await ui.click(`#sortPop [data-key="${key}"] button[data-v="${v}"]`);
+    }
+    await ui.down('body');
+
+    // an empty spot anywhere: the card goes there, a gap where it was
+    const rows = Math.max(...Object.values(spots).map((s) => s[1]));
+    const far = order[order.length - 1];
+    assert.deepEqual((await dragTo(far, { cell: [1, rows + 1] })).ghost, [2, rows + 2], 'over an empty spot: it shows where the card lands');
+    assert.deepEqual(await spotOf(far), [2, rows + 2], 'dropped there: a gap above it');
+    assert.deepEqual((await saved())[far], [1, rows + 1], 'its spot is saved');
+    const wasAt = await spotOf(first);
+    assert.equal((await dragTo(far, { cell: [wasAt[0] - 1, wasAt[1] - 1] })).ghost, null, 'a spot with a card on it shows no empty spot');
+    assert.deepEqual((await saved())[far], [1, rows + 1], 'so the card stays');
+    const corner = await dragTo(far, { corner: true });
+    assert.ok(corner.ghost && corner.ghost[0] === n, 'the far corner of a big view takes a drop too: the last column…');
+    assert.equal((await spotOf(far))[0], n, '…and the card goes there');
+    const bottom = await page.evaluate(() => { const v = document.querySelector('#viewNotes').getBoundingClientRect(); const b = document.querySelector('#cards'); const cs = getComputedStyle(b); return Math.floor((v.bottom - 6 - b.getBoundingClientRect().top - parseFloat(cs.paddingTop) + parseFloat(cs.rowGap) / 2) / (parseFloat(cs.getPropertyValue('--ch')) + parseFloat(cs.rowGap))); });
+    assert.equal((await spotOf(far))[1], bottom + 1, 'in the row at the bottom of the view');
+    assert.equal((await ui.keys()).length, sorted.length, 'no group was made');
+
+    // put in between: the cards after it move on, as far as the first gap (the far card's old spot); the ones after stay
+    spots = await saved();
+    order = await ui.keys();
+    const gapAt = idx(spots[order[order.length - 2]], n) + 1; // (right after the last card of the first rows)
+    const lastOfRows = order[order.length - 2];
+    const before = { ...spots };
+    const put = order[1];
+    await dragTo(put, { card: order[0], rel: 0.08 }); // before the first card
+    spots = await saved();
+    assert.deepEqual(spots[put], [0, 0], 'before the first card: it takes its spot');
+    assert.equal(idx(spots[order[0]], n), 1, 'the first card moves on by one');
+    assert.ok(order.slice(2, -1).every((k) => idx(spots[k], n) === idx(before[k], n)), 'the cards after the gap it left stay where they are');
+    assert.equal(idx(spots[lastOfRows], n), gapAt - 1, '(and the last of them too)');
+    assert.deepEqual(spots[far], before[far], 'the far card stays where it is');
+
+    // a new note goes first, the cards after it move on as far as the first gap
+    const was = await ui.keys();
+    const old = new Set((await ui.get()).notes.map((x) => x.id));
+    await ui.H['list:new']({}, null); await ui.settle(); await ui.settle();
+    const fresh = (await ui.get()).notes.find((x) => !old.has(x.id)).id;
+    order = await ui.keys();
+    assert.equal(order[0], `n:${fresh}`, 'a new note goes first');
+    assert.deepEqual(order.slice(1), was, 'the others keep their order');
+    spots = await saved();
+    assert.deepEqual(spots[`n:${fresh}`], [0, 0], 'its spot is kept at once');
+    assert.equal(idx(spots[was[0]], n), 1, 'the card that was first moved on by one');
+    assert.deepEqual(spots[far], before[far], 'a card after a gap stays');
+    await ui.H['note:update']({ sender: ui.E.__all.find((x) => x.noteId === fresh && !x.destroyed).webContents }, { html: '<div>edited</div>', text: 'edited' });
+    await ui.settle(); await ui.settle();
+    assert.deepEqual(await ui.keys(), order, 'an edit moves nothing');
+
+    // the switch: sorted again, and off again gives the same spots back
+    const mine = await ui.keys();
+    await ui.click('#btnSort'); await ui.click('#sortOn'); await ui.down('body');
+    assert.equal((await sortNow()).on, true, 'the switch turns sorting on');
+    assert.equal((await ui.keys())[0], `n:${fresh}`, 'Last edited first');
+    assert.notDeepEqual(await ui.keys(), mine, 'the cards are sorted');
+    assert.deepEqual((await saved())[far], before[far], 'the spots are kept meanwhile');
+    // sorted, with an order of your own saved: a drag asks first (1.5.16): Replace or Cancel, and a hint for the way back
+    {
+      const shownNow = await ui.keys();
+      const savedBefore = await saved();
+      await dragTo(shownNow[1], { card: shownNow[3], rel: 0.92 });
+      assert.ok(await ui.visible('#modal'), 'a drop asks before replacing your own order');
+      assert.equal(await ui.text('#mTitle'), 'Lose your unsorted layout?');
+      assert.deepEqual([await ui.text('#mOk'), await ui.text('#mCancel')], ['Move and replace', 'Cancel'], 'two answers');
+      assert.equal(await ui.text('#mTip'), 'To see it, cancel and turn off Sorted.', 'the hint says how to get it back');
+      assert.equal(await page.$$eval('#mbox .mbtns button', (b) => b.length), 2, 'no other button');
+      await ui.click('#mCancel'); await ui.settle();
+      assert.equal((await sortNow()).on, true, 'Cancel: still sorted…');
+      assert.deepEqual(await ui.keys(), shownNow, '…the cards as they were…');
+      assert.deepEqual(await saved(), savedBefore, '…and your order kept');
+    }
+    await sortPick('#sortPop [data-key="by"] button[data-v="updated"]');
+    assert.equal((await sortNow()).on, true, 'a click on the sort in use changes nothing (1.5.19)');
+    await sortPick('#sortPop [data-key="dir"] button[data-v="asc"]');
+    assert.deepEqual(await sortNow(), { on: true, by: 'updated', dir: 'asc', groups: 'mixed' }, 'another pick sorts that way');
+    await sortPick('#sortPop [data-key="dir"] button[data-v="desc"]');
+    await ui.click('#btnSort'); await ui.click('#sortOn'); await ui.down('body');
+    assert.equal((await sortNow()).on, false, 'the switch turns it off');
+    assert.deepEqual(await ui.keys(), mine);
+
+    // a group made on a note takes that note's spot
+    const plain = mine.filter((k) => k.startsWith('n:') && k !== moved);
     const unlockedNotes = [];
     for (const k of plain) if (!(await lockedKeys()).includes(k)) unlockedNotes.push(k);
-    const middle = await dragTo(unlockedNotes[0], { card: unlockedNotes[1], rel: 0.5 }, false);
-    assert.ok(middle.group && !middle.mark, 'over a card’s middle: Make a group, as always');
+    const [onto, dragged] = [unlockedNotes[1], unlockedNotes[2]];
+    const ontoSpot = (await saved())[onto];
+    const spotsWere = await saved();
+    await dragTo(dragged, { card: onto, rel: 0.5 });
+    await ui.settle(); await ui.settle();
+    const newGroup = (await ui.keys()).find((k) => k.startsWith('g:') && !mine.includes(k));
+    assert.ok(newGroup, '(a group was made)');
+    assert.deepEqual((await saved())[newGroup], ontoSpot, 'the new group sits where the note was');
+    assert.deepEqual(await spotOf(newGroup), [ontoSpot[0] + 1, ontoSpot[1] + 1]);
+    // 1.5.19: Undo puts both notes back where they were, and every other card; Redo makes the group there again
+    const withGroup = await ui.keys();
+    await ui.key('Control+z'); await ui.settle(); await ui.settle();
+    assert.deepEqual(await ui.keys(), mine, 'Undo: the cards are where they were');
+    assert.deepEqual(await saved(), spotsWere, 'on the same spots');
+    await ui.key('Control+y'); await ui.settle(); await ui.settle();
+    assert.deepEqual(await ui.keys(), withGroup, 'Redo: the group is back on its spot');
     // these drags start and end within one frame: the drag's look (from the next frame) never stays behind (1.5.2)
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     assert.ok(!(await page.$('#cards .card.dragging')), 'no card left faded');
     assert.ok(!(await page.evaluate(() => document.body.classList.contains('is-dragging'))), 'nor the back button glowing');
-    await sortBy('updated'); await ui.down('body');
+    await ui.click('#btnSort'); await ui.click('#sortOn'); await ui.down('body');
+    // Replace: the drop is made on what you see, and that is your order now
+    {
+      const shownNow = await ui.keys();
+      await dragTo(shownNow[0], { card: shownNow[2], rel: 0.92 });
+      assert.ok(await ui.visible('#modal'), '(asked)');
+      await ui.click('#mOk'); await ui.settle();
+      const want = [shownNow[1], shownNow[2], shownNow[0], ...shownNow.slice(3)];
+      assert.deepEqual(await ui.keys(), want, 'Replace: the drop is made on the sorted cards');
+      assert.equal((await sortNow()).on, false, 'and sorting is off');
+      const sp = await saved();
+      assert.ok(want.every((k, i) => idx(sp[k], n) === i), 'that is the order saved now');
+      assert.ok(!(await ui.visible('#modal')), '(the question is gone)');
+      await ui.click('#btnSort'); await ui.click('#sortOn'); await ui.down('body');
+    }
   }
   await ui.done();
   console.log('ok');

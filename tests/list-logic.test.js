@@ -35,7 +35,7 @@ const group = (id, o = {}) => ({ id, name: id, parentId: null, open: true, locke
   assert.equal(K.themeNow(), 'cream', 'unknown colour: Cream');
   K.set({ settings: { listSize: 'xl', listTheme: 'night' } });
   assert.equal(K.sizeNow(), 'xl'); assert.equal(K.themeNow(), 'night');
-  assert.deepEqual(K.sortPrefs(), { by: 'updated', dir: 'desc', groups: 'mixed' }, 'sorting: newest change first, groups mixed in');
+  assert.deepEqual(K.sortPrefs(), { on: true, by: 'updated', dir: 'desc', groups: 'first' }, 'sorting: on, newest change first, groups first');
 
   // ---- small words
   assert.equal(K.plural(1, 'note'), '1 note'); assert.equal(K.plural(0, 'note'), '0 notes'); assert.equal(K.plural(3, 'group'), '3 groups');
@@ -141,35 +141,47 @@ const group = (id, o = {}) => ({ id, name: id, parentId: null, open: true, locke
     { kind: 'group', group: group('h', { createdAt: 0 }), notes: [] },
   ];
   const ids = (list) => list.map((i) => (i.note || i.group).id);
-  const sortWith = (p) => { K.set({ settings: { listSort: p } }); return ids(K.sortItems(items())); };
+  const sortWith = (p) => { K.set({ settings: { listSort: { groups: 'mixed', ...p } } }); return ids(K.sortItems(items())); };
   assert.deepEqual(sortWith({}), ['g', 'a', 'b', 'h'], 'newest change first; a group counts its newest note');
   assert.deepEqual(sortWith({ by: 'updated', dir: 'asc' }), ['h', 'b', 'a', 'g'], 'oldest change first');
   assert.deepEqual(sortWith({ by: 'created', dir: 'desc' }), ['g', 'b', 'a', 'h'], 'newest made first');
   assert.deepEqual(sortWith({ by: 'created', dir: 'asc', groups: 'first' }), ['h', 'g', 'a', 'b'], 'groups first');
   assert.deepEqual(sortWith({ by: 'created', dir: 'asc', groups: 'last' }), ['a', 'b', 'h', 'g'], 'groups last');
-  assert.deepEqual(sortWith({ by: 'free' }), ['g', 'a', 'b', 'h'], 'Free: where it does not apply, Last edited');
-  assert.deepEqual(sortWith({ by: 'mine', dir: 'asc' }), ['h', 'b', 'a', 'g'], 'My order: the same, oldest first');
+  K.set({ settings: {} });
+  assert.deepEqual(ids(K.sortItems(items())), ['g', 'h', 'a', 'b'], 'nothing picked: groups first, newest change first (1.5.19)');
+  assert.deepEqual(sortWith({ on: false }), ['g', 'a', 'b', 'h'], 'sorting off: where it does not apply, Last edited');
 
-  // ---- 1.4.82: Free and My order (arrange): the cards stay on their spots (settings.listSpots)
-  const lay = (spots, cols, by) => {
-    K.set({ settings: { listSort: { by }, listSpots: { top: spots } } });
-    return K.arrange(K.sortItems(items()), 'top', cols, by);
+  // ---- sorting off (arrange; 1.4.82 Free and My order, one way since 1.5.12): the cards stay on their spots (settings.listSpots)
+  const lay = (spots, cols, take) => {
+    K.set({ settings: { listSort: { on: false }, listSpots: { top: spots } } });
+    return K.arrange(K.sortItems(items()), 'top', cols, take);
   };
-  let Ar = lay({ 'n:a': [2, 1], 'g:h': [0, 0] }, 3, 'free');
-  assert.deepEqual(Ar.cells.get('n:a'), [2, 1], 'Free: a card stays on its spot, gaps and all');
-  assert.deepEqual(Ar.cells.get('g:h'), [0, 0]);
-  assert.deepEqual([Ar.cells.get('g:g'), Ar.cells.get('n:b')], [[1, 0], [2, 0]], 'cards with no spot take the first free ones, Last edited first');
+  let Ar = lay({ 'n:a': [2, 1], 'g:h': [0, 0], 'g:g': [1, 0], 'n:b': [2, 0] }, 3);
+  assert.deepEqual(Ar.cells.get('n:a'), [2, 1], 'a card stays on its spot, gaps and all');
   assert.deepEqual(ids(Ar.items), ['h', 'g', 'b', 'a'], 'the cards come in reading order');
-  assert.deepEqual(Ar.spots, { 'n:a': [2, 1], 'g:h': [0, 0], 'g:g': [1, 0], 'n:b': [2, 0] }, 'every card shown gets a spot to save');
-  Ar = lay({ 'n:a': [2, 1], 'g:h': [0, 0] }, 2, 'free');
-  assert.deepEqual(Ar.cells.get('n:a'), [0, 1], 'a narrower window: a card right of it shows in a free spot…');
+  assert.equal(Ar.changed, false, 'nothing new to save');
+  Ar = lay({ 'n:a': [2, 1], 'g:h': [0, 0] }, 3);
+  assert.deepEqual([Ar.cells.get('g:g'), Ar.cells.get('n:b')], [[0, 0], [1, 0]], 'cards with no spot (new notes) go first, Last edited first');
+  assert.deepEqual([Ar.cells.get('g:h'), Ar.cells.get('n:a')], [[2, 0], [2, 1]], 'the cards after them move on, as far as the first gap');
+  assert.deepEqual(Ar.spots, { 'g:g': [0, 0], 'n:b': [1, 0], 'g:h': [2, 0], 'n:a': [2, 1] }, 'every card shown gets a spot to save');
+  assert.equal(Ar.changed, true, 'to save');
+  Ar = lay({ 'n:a': [2, 1], 'g:h': [0, 0], 'g:g': [1, 0] }, 2);
+  assert.deepEqual(Ar.cells.get('n:a'), [1, 1], 'a narrower window: a card right of it shows in a free spot…');
   assert.deepEqual(Ar.spots['n:a'], [2, 1], '…and keeps its own spot for a wider window');
-  Ar = lay({ 'n:a': [1, 0], 'n:b': [1, 0] }, 3, 'free');
+  Ar = lay({ 'n:a': [1, 0], 'n:b': [1, 0], 'g:g': [0, 0], 'g:h': [0, 1] }, 3);
   assert.deepEqual([Ar.cells.get('n:a'), Ar.cells.get('n:b')], [[1, 0], [2, 0]], 'two on one spot: the first keeps it, the other moves');
-  Ar = lay({ 'n:a': [2, 1], 'g:h': [0, 0], 'n:b': [1, 0] }, 3, 'mine');
-  assert.equal(Ar.cells, null, 'My order: no spots on the grid');
-  assert.deepEqual(ids(Ar.items), ['h', 'b', 'a', 'g'], 'packed in the order of their spots; one with none comes last');
-  assert.deepEqual(Ar.spots['g:g'], [0, 2], 'and gets the spot after the last one');
+  Ar = lay({ 'n:a': [3, 0], 'n:b': [0, 0], 'g:h': [1, 0] }, 4, (it) => (it.kind === 'group' && it.group.id === 'g' ? [2, 0] : null));
+  assert.deepEqual(Ar.cells.get('g:g'), [2, 0], 'a new group can take a given free spot (the note it was made on)');
+  assert.deepEqual(Ar.cells.get('n:b'), [0, 0], 'and pushes nothing');
+  // pushInto: in at a spot, the cards from there move on to the first gap
+  const C = (o) => new Map(Object.entries(o));
+  assert.deepEqual(Object.fromEntries(K.pushInto(C({ x: [0, 0], y: [1, 0], z: [3, 0] }), ['n'], 1, 4)), { x: [0, 0], y: [2, 0], z: [3, 0], n: [1, 0] }, 'one push, the gap fills');
+  assert.deepEqual(Object.fromEntries(K.pushInto(C({ x: [0, 0], y: [1, 0] }), ['n'], 1, 2)), { x: [0, 0], y: [0, 1], n: [1, 0] }, 'the end of a row: on to the next');
+  // moveOne: one card moved. Forward over cards with no gap: they slide back into its place (a list's reorder, no hole)
+  const rest5 = C({ a: [0, 0], c: [2, 0], d: [3, 0], e: [0, 1] }); // m left index 1
+  assert.deepEqual(Object.fromEntries(K.moveOne(rest5, 'm', 1, 4, 4)), { a: [0, 0], c: [1, 0], d: [2, 0], e: [0, 1], m: [3, 0] }, 'forward: the cards between slide back, nothing after moves');
+  assert.deepEqual(Object.fromEntries(K.moveOne(C({ a: [0, 0], b: [1, 0], c: [2, 0], e: [0, 1] }), 'm', 3, 1, 4)), { a: [0, 0], b: [2, 0], c: [3, 0], e: [0, 1], m: [1, 0] }, 'back: the cards push on into its place, nothing after moves');
+  assert.deepEqual(Object.fromEntries(K.moveOne(C({ a: [0, 0], d: [3, 0], e: [0, 1], f: [1, 1] }), 'm', 1, 5, 4)), { a: [0, 0], d: [3, 0], e: [0, 1], m: [1, 1], f: [2, 1] }, 'forward over a gap: it pushes on as far as the next gap, its place stays empty');
 
   // ---- password / PIN rules (the pop-up checks before asking main)
   assert.equal(K.checkNew('abc', 'abc', 'password'), 'Use at least 4 characters.');

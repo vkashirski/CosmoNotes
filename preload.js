@@ -6,6 +6,7 @@ const inv = (ch, ...args) => ipcRenderer.invoke(ch, ...args);
 contextBridge.exposeInMainWorld('sticky', {
   // note window
   getNote: () => inv('note:get'),
+  drawn: () => ipcRenderer.send('note:drawn'), // 1.5.20: the note is in the page: a window kept ready shows now (main/spare-note.js)
   getDates: () => inv('note:dates'),
   locale: () => inv('app:locale'), // 1.4.38: the PC's region format (both windows: a typed date in the reminders)
   os: process.platform, // 1.5.0: 'win32', 'darwin' or 'linux' (a value, not a call): what only Windows has hides elsewhere
@@ -105,7 +106,6 @@ contextBridge.exposeInMainWorld('sticky', {
     destroy: (id) => inv('list:destroy', id),
     emptyBin: () => inv('list:empty-bin'),
     bringToFront: () => inv('list:bring-front'),
-    grid: (g) => ipcRenderer.send('list:grid', g || null), // 1.4.82: Free: the window's sizes snap to whole cards
     onChanged: (cb) => ipcRenderer.on('notes:changed', () => cb()),
     onNav: (cb) => ipcRenderer.on('list:nav', (e, dir) => cb(dir)), // mouse back / forward buttons
     onNewReminder: (cb) => ipcRenderer.on('list:new-reminder', () => cb()), // 1.4.67: the tray's / taskbar's New reminder

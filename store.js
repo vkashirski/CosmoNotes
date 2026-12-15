@@ -74,9 +74,10 @@ const DEFAULT_SETTINGS = {
   listBounds: null,
   spellCheck: false, // spelling is ignored unless turned on
   spellCyrillic: false, // Cyrillic words are never underlined unless turned on
-  // by: updated | created | mine (My order) | free (Free, 1.4.82): with the last two the cards of a place stay where they
-  // were put (listSpots)
-  listSort: { by: 'updated', dir: 'desc', groups: 'mixed' },
+  // on: true = sorted by `by` (updated | created), `dir`, `groups`; false = the cards of a place stay where they were put
+  // (listSpots; 1.5.12: a drag turns it off). cleanListSort
+  listSort: { on: true, by: 'updated', dir: 'desc', groups: 'first' },
+  listSortV: 2, // 1.5.19: groups come first by default (before: 1 = mixed in; the constructor moves an untouched sort over)
   listSpots: {}, // 1.4.82: { [place: 'top' | group id]: { [card key 'n:<id>' | 'g:<id>']: [column, row] } } (cleanListSpots)
   listSize: 'm', // card size in the notes list: s | m | l | xl | xxl
   lock: null, // "salt:hash" of the one password/PIN for locked notes
@@ -151,6 +152,8 @@ const DEFAULT_SETTINGS = {
   // the notes list's tabs between Notes (always first) and Settings (always last), in order: { id: 'favs' | 'locks' | 'bin' }
   // or { group: <id> } (a group pinned as a tab); only Locked can be { hidden: true }. null = the first order (cleanListTabs)
   listTabs: null,
+  // 1.5.20: the colours of the places that are no entry of listTabs: { notes | rem: { tabColor, tabAlpha } } (cleanPlaceColors)
+  placeColors: {},
 };
 // 1.4.1: the reminders' sound in Settings (an id of src/reminders.js SOUNDS or 'none') and how loud (0 – 1, steps of 0.05)
 // the list's tabs (settings.listTabs), cleaned: each known tab once, groups that exist (hasGroup) once, the missing
@@ -178,6 +181,17 @@ function cleanListTabs(tabs, hasGroup = () => true) {
   for (const id of LIST_TABS) if (!seen.has(id)) out.push({ id });
   return out;
 }
+// 1.5.20: All notes' and Reminders' colour (settings.placeColors), cleaned: known places with a known colour
+const COLOR_PLACES = ['notes', 'rem'];
+function cleanPlaceColors(o) {
+  const out = {};
+  for (const id of COLOR_PLACES) {
+    const x = o && typeof o === 'object' ? o[id] : null;
+    const color = x && typeof x === 'object' ? TAB_ICONS.cleanColor(x.tabColor) : null;
+    if (color) out[id] = { tabColor: color, tabAlpha: TAB_ICONS.cleanAlpha(x.tabAlpha) };
+  }
+  return out;
+}
 // 1.4.45: the sidebar (settings.sideOrder / sideOpen / sideWidth), cleaned: known places, groups that exist (hasGroup), each once
 const SIDE_PLACES = ['notes', 'favs', 'rem', 'locks'];
 const SIDE_WIDTH = { min: 170, normal: 212, max: 254 };
@@ -201,8 +215,20 @@ const cleanQuickNotes = (a, hasNote = () => true) => uniqueStrings(a, hasNote, Q
 // 1.4.90: the tips that can be turned off for good (settings.tipsOff) = the keys of src/list/cards.js TIPS
 const TIP_IDS = ['groupUp', 'makeGroup'];
 const cleanTipsOff = (a) => uniqueStrings(a, (id) => TIP_IDS.includes(id), TIP_IDS.length);
-// 1.4.82: where each card sits in Free / My order (settings.listSpots): per place ('top' or a group id that exists: hasPlace),
+// 1.4.82: where each card sits with sorting off (settings.listSpots): per place ('top' or a group id that exists: hasPlace),
 // per card key ('n:<id>' / 'g:<id>' of a note or group that exists: hasKey), a whole [column, row]
+// 1.5.12: the list's sort (settings.listSort): { on, by, dir, groups }. Before 1.5.12 `by` could be 'mine' (My order) or
+// 'free' (Free): both are now sorting off (on: false), Last edited when it is turned on again. Only these parts are kept
+function cleanListSort(v, base = DEFAULT_SETTINGS.listSort) {
+  const x = v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  const out = { ...base };
+  if (typeof x.on === 'boolean') out.on = x.on;
+  if (['updated', 'created'].includes(x.by)) out.by = x.by;
+  else if (['mine', 'free'].includes(x.by)) { out.on = false; out.by = 'updated'; }
+  if (['desc', 'asc'].includes(x.dir)) out.dir = x.dir;
+  if (['mixed', 'first', 'last'].includes(x.groups)) out.groups = x.groups;
+  return out;
+}
 const SPOT_LIMITS = { places: 2000, cards: 5000, col: 199, row: 99999 };
 const spotOk = (v) => Array.isArray(v) && v.length === 2 && Number.isInteger(v[0]) && Number.isInteger(v[1])
   && v[0] >= 0 && v[0] <= SPOT_LIMITS.col && v[1] >= 0 && v[1] <= SPOT_LIMITS.row;
@@ -756,8 +782,14 @@ class Store {
     // what is written for one (main/crypt.js: a locked one sealed); solosSealed = the ids sealed in the file on disk
     this.soloSealer = null;
     this.solosSealed = new Set();
-    this.settings = { ...DEFAULT_SETTINGS, ...(readJson(this.settingsFile) || readJson(this.settingsFile + '.bak') || {}) };
-    this.settings.listSort = { ...DEFAULT_SETTINGS.listSort, ...(this.settings.listSort || {}) };
+    const saved = readJson(this.settingsFile) || readJson(this.settingsFile + '.bak') || {};
+    this.settings = { ...DEFAULT_SETTINGS, ...saved };
+    this.settings.listSort = cleanListSort(this.settings.listSort);
+    // 1.5.19 (the owner's wish): groups first is the default. A sort saved before that and still the old default (Last
+    // edited, newest first, mixed in) was never changed, so it moves over, once; any other one is somebody's pick
+    const sort = this.settings.listSort;
+    if (saved.listSort && !(Number(saved.listSortV) >= 2) && sort.by === 'updated' && sort.dir === 'desc' && sort.groups === 'mixed') sort.groups = 'first';
+    this.settings.listSortV = 2;
     // 1.1.15: one colour for new notes became a list to pick from. "random" meant the 7 original pastels.
     if (!Array.isArray(this.settings.defaultColors)) {
       this.settings.defaultColors = this.settings.defaultColor === 'random' ? [...OLD_RANDOM] : cleanColors([this.settings.defaultColor]);
@@ -789,6 +821,7 @@ class Store {
     // groups made before 1.1.6 count too
     if (this.groups.size) this.settings.madeGroup = true;
     this.settings.listTabs = cleanListTabs(this.settings.listTabs, (id) => this.groups.has(id)); // groups gone are dropped
+    this.settings.placeColors = cleanPlaceColors(this.settings.placeColors); // 1.5.20
     this.settings.sideOrder = cleanSideOrder(this.settings.sideOrder, (id) => this.groups.has(id)); // 1.4.45
     this.settings.sideOpen = cleanSideOpen(this.settings.sideOpen, (id) => this.groups.has(id));
     this.settings.sideWidth = cleanSideWidth(this.settings.sideWidth);
@@ -1408,4 +1441,4 @@ function backupDayName(name) {
   return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-module.exports = { cleanListTabs, cleanListSpots, SPOT_LIMITS, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, SIDE_NOTES_MAX, cleanQuickNotes, QUICK_MAX, TIP_IDS, cleanTipsOff, SIDE_PLACES, SIDE_WIDTH, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };
+module.exports = { cleanListTabs, cleanPlaceColors, cleanListSort, cleanListSpots, SPOT_LIMITS, cleanSideOrder, cleanSideOpen, cleanSideWidth, cleanSideNotes, SIDE_NOTES_MAX, cleanQuickNotes, QUICK_MAX, TIP_IDS, cleanTipsOff, SIDE_PLACES, SIDE_WIDTH, LIST_TABS, HIDEABLE_TABS, TAB_SHOWS, cleanPinApps, cleanRemindSound, cleanVolume, FONTS, CHECK_OPTS, OVERRIDE_KEYS, overrideCounts, resetPatch, cleanChecklist, checklistMarks, cardRuns, CARD_TAGS, CARD_RUN_KEYS, CARD_SIZE, FONT_PX, dropDeadSizes, pictureWords, picturePlace, lineCount, backupDayName, normalizeInk, Store, COLORS, DARK_COLORS, cleanColors, FX_EFFECTS, FX_FOLLOWERS, FX_AMOUNTS, cleanFx, cleanFxOpacity, GROUP_STYLES, GROUP_COLORS, normalize, localDate, ATT_PREFIX };

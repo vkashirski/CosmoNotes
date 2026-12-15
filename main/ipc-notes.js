@@ -8,6 +8,7 @@ const { applyClickThrough, applyState, clickThroughNow, setWinTitle } = require(
 const { createNote, duplicateNote, touchNote, unrollWin } = require('./note-window');
 const { applyPatch, senderNote } = require('./ipc-common');
 const { hiddenInList, unlockedForNow } = require('./list-visibility');
+const { claimed } = require('./spare-note');
 const { openApps } = require('./app-pin');
 const { runCtx } = require('./web');
 const ring = require('./ring-window');
@@ -15,7 +16,10 @@ const TAGS = require('../src/tags');
 const { S } = require('./state');
 
 function registerNoteIpc() {
-  ipcMain.handle('note:get', (e) => {
+  ipcMain.handle('note:get', async (e) => {
+    // 1.5.20: the window kept ready has no note yet: its page gets its answer once a note takes it (main/spare-note.js)
+    const taken = claimed(BrowserWindow.fromWebContents(e.sender));
+    if (taken) await taken;
     const { win, note } = senderNote(e);
     if (!note) return null;
     // 1.4.1: reminders that went off while this window was still loading play their sound now (main/reminders.js popUp)
@@ -23,6 +27,14 @@ function registerNoteIpc() {
     win.ringIds = null;
     win.ringLoaded = true;
     return { ...viewOf(note, win), focusEditor: !!win.focusOnLoad, settings: noteSettings(), ring };
+  });
+  // the window kept ready has drawn the note it got: it shows now (openNoteWindow)
+  ipcMain.on('note:drawn', (e) => {
+    const { win } = senderNote(e);
+    if (!win || !win.onDrawn) return;
+    const show = win.onDrawn;
+    win.onDrawn = null;
+    show();
   });
   ipcMain.handle('note:unlock', async (e, pw) => {
     const { win, note } = senderNote(e);
@@ -154,7 +166,7 @@ function registerNoteIpc() {
   // 1.4.11: right-click in the text → Add ▸: the note sends its Add panel's items once, kept on its window (main/web.js
   // shows them, only while the note's words show: noteWindow's addItems)
   ipcMain.on('note:add-items', (e, list) => {
-    const { win } = senderNote(e);
+    const win = BrowserWindow.fromWebContents(e.sender); // (as its page loads: the window kept ready has no note then)
     if (win && !win.isDestroyed()) win.addItems = menuItems(list, 'act');
   });
   // 1.4.18: a line picked in a note's own right-click menu (main/web.js sent it; only its ids count)

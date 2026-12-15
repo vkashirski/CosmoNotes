@@ -1126,6 +1126,28 @@ const look = (page) => page.evaluate(() => {
     assert.ok(!r.busy && r.ring === 'none', 'all shown: the ring goes');
     await pg.close();
   }
+  // ---- 1.5.20: a window kept ready (main/spare-note.js): its page waits for its note, in an empty window; once it has it,
+  // the note is in the page before the page says it is drawn (main shows the window then)
+  {
+    const page = await nu.open({ title: 'Late', html: '<p>late words</p>', text: 'late words', focusEditor: true }, 360, 320, () => {
+      const s = window.sticky;
+      const wait = new Promise((r) => { window.__give = r; });
+      window.__drawn = [];
+      window.sticky = new Proxy({}, { get: (t, k) => {
+        if (k === 'getNote') return () => wait.then(() => s.getNote());
+        if (k === 'drawn') return () => window.__drawn.push([document.getElementById('editor').textContent, document.activeElement.id]);
+        return s[k];
+      } });
+    });
+    await page.waitForTimeout(250);
+    assert.deepEqual(await page.evaluate(() => [window.__drawn.length, document.getElementById('editor').textContent]), [0, ''], 'it waits, empty');
+    await page.setViewportSize({ width: 420, height: 380 }); // (the note's own size)
+    await page.evaluate(() => window.__give());
+    await page.waitForFunction(() => window.__drawn.length);
+    await page.waitForTimeout(150);
+    assert.deepEqual(await page.evaluate(() => window.__drawn), [['late words', 'editor']], 'drawn, ready to type, said once');
+    assert.deepEqual(await page.evaluate(() => window.__updates), [], 'and nothing saved by it');
+  }
   await nu.done(); // (fails on any error in a page)
   console.log('ok');
   process.exit(0);

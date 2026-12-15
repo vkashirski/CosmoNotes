@@ -47,30 +47,45 @@
     moon: ['Moon', '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'],
   };
   const IDS = Object.keys(ICONS);
-  // the built-in tabs' icons, fixed
-  const FIXED = { favs: 'star', locks: 'lock', bin: 'trash' };
+  // the built-in places' icons, fixed (1.5.20: All notes and Reminders too: Edit changes only their colour)
+  const FIXED = { notes: 'note', favs: 'star', rem: 'clock', locks: 'lock', bin: 'trash' };
   const clean = (id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(ICONS, id) ? id : null);
   const svg = (id) => (clean(id) ? `<svg viewBox="0 0 24 24">${ICONS[id][1]}</svg>` : '');
   const name = (id) => (clean(id) ? ICONS[id][0] : '');
   // 1.4.73 (the owner's wish): a tab's colour, in both layouts (the tab bar and the sidebar): a group's own (its
-  // tabColor / tabAlpha) or a built-in tab's (settings.listTabs). How strong it shows: 10% to 65% (1.4.79, the owner's
+  // tabColor / tabAlpha), a built-in tab's (settings.listTabs), or All notes' and Reminders' (settings.placeColors). How strong it shows: 10% to 65% (1.4.79, the owner's
   // wish; 20–80% before), 40% at first. The one place for it: Edit's slider takes its ends from ALPHA.
   const COLORS = {
     sun: ['Sunshine', '#FFC83D'], peach: ['Peach', '#FF9A52'], coral: ['Coral', '#FF6B6B'], pink: ['Pink', '#F06AAE'],
     lilac: ['Lilac', '#9F7AEA'], sky: ['Sky', '#4C9EEB'], teal: ['Teal', '#22B8A6'], lime: ['Lime', '#7CC45A'],
     graphite: ['Graphite', '#7B7486'],
   };
+  // More, behind the plus at the end of Edit's colours (1.5.20, the owner's wish). 1.5.21: two rows under the first nine,
+  // in their order, so each column is one family: a bright neighbour of the colour above it, then a deep one. No paler
+  // ones: that is what the strength is for
+  const MORE_COLORS = {
+    lemon: ['Lemon', '#FFEC5C'], amber: ['Amber', '#F58A07'], poppy: ['Poppy', '#EE2F4F'], orchid: ['Orchid', '#D45CE0'], indigo: ['Indigo', '#6366F1'],
+    aqua: ['Aqua', '#2CC5EA'], mint: ['Mint', '#5FDDB0'], pear: ['Pear', '#B4D335'], cocoa: ['Cocoa', '#A67B5B'],
+    mustard: ['Mustard', '#BD8F14'], rust: ['Rust', '#B5532A'], cherry: ['Cherry', '#A8243C'], plum: ['Plum', '#962D7C'], grape: ['Grape', '#5B35A5'],
+    navy: ['Navy', '#2A4F9E'], forest: ['Forest', '#14746A'], olive: ['Olive', '#5F7F2B'], slate: ['Slate', '#475267'],
+  };
+  // gone in 1.5.21: a tab that had one gets its nearest
+  const OLD_COLORS = { denim: 'navy', blush: 'pink' };
+  const FIRST_IDS = Object.keys(COLORS);
+  const MORE_IDS = Object.keys(MORE_COLORS);
+  Object.assign(COLORS, MORE_COLORS);
   const COLOR_IDS = Object.keys(COLORS);
   const ALPHA = { min: 0.1, max: 0.65, normal: 0.4, step: 0.05 };
-  const cleanColor = (id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(COLORS, id) ? id : null);
+  const has = (o, id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(o, id);
+  const cleanColor = (id) => (has(COLORS, id) ? id : has(OLD_COLORS, id) ? OLD_COLORS[id] : null);
   function cleanAlpha(a) {
     const x = Number(a);
     if (a === null || a === '' || !Number.isFinite(x)) return ALPHA.normal;
     return Math.round(Math.min(ALPHA.max, Math.max(ALPHA.min, x)) * 20) / 20; // steps of 0.05
   }
-  const hex = (id) => (cleanColor(id) ? COLORS[id][1] : '');
-  const colorName = (id) => (cleanColor(id) ? COLORS[id][0] : '');
-  const api = { IDS, FIXED, clean, svg, name, COLORS, COLOR_IDS, ALPHA, cleanColor, cleanAlpha, hex, colorName };
+  const hex = (id) => (cleanColor(id) ? COLORS[cleanColor(id)][1] : '');
+  const colorName = (id) => (cleanColor(id) ? COLORS[cleanColor(id)][0] : '');
+  const api = { IDS, FIXED, clean, svg, name, COLORS, COLOR_IDS, FIRST_IDS, MORE_IDS, ALPHA, cleanColor, cleanAlpha, hex, colorName };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.COSMO_TAB_ICONS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

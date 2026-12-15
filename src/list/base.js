@@ -90,6 +90,7 @@
     side: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M5.5 8.5h1M5.5 12h1"/></svg>', // 1.4.80: Add to sidebar
     quick: '<svg viewBox="0 0 24 24"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg>', // 1.5.4: Quick open (src/note/menus-voice-ink.js has the same)
     addTo: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/><path d="M12 7v6M9 10h6"/></svg>', // 1.5.4: Add to ▸ (the same as a note's)
+    sort: '<svg viewBox="0 0 24 24"><path d="M3 6h13M3 12h9M3 18h5"/><path d="M18 8v12M15 17l3 3 3-3"/></svg>', // 1.5.16: the sort button's (the question before a drop replaces your order)
     warn: '<svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
   };
 
@@ -351,9 +352,11 @@
     return [...count.keys()].sort((a, b) => a.localeCompare(b)).map((tag) => ({ tag, count: count.get(tag) }));
   }
 
+  // 1.5.12: { on, by, dir, groups } (store.js cleanListSort). on: false = the cards stay where they were put (arrange)
   function sortPrefs() {
-    return { by: 'updated', dir: 'desc', groups: 'mixed', ...(V.state.settings.listSort || {}) };
+    return { on: true, by: 'updated', dir: 'desc', groups: 'first', ...(V.state.settings.listSort || {}) };
   }
+  const sortOn = () => sortPrefs().on !== false;
   function keyOf(item, by) {
     if (item.kind === 'group') {
       return by === 'created' ? item.group.createdAt : Math.max(item.group.createdAt, ...item.notes.map((n) => n.updatedAt));
@@ -377,8 +380,8 @@
   // the tab being looked at: 'notes' | 'favs' | 'locks' | 'bin' | 'settings' | 'g:<group id>'
   const tabKey = () => (V.tab === 'notes' && V.tabRoot ? `g:${V.tabRoot}` : V.tab);
 
-  // Free and My order (1.4.82) have no date to sort by: where they don't apply (Favourites, Locked, a search) and for cards
-  // with no spot yet, the cards go by Last edited
+  // With sorting off (1.5.12) the cards still come here first: Favourites, Locked and a search are always sorted, and
+  // cards with no spot yet go first in this order (arrange)
   function sortItems(items) {
     const p = sortPrefs();
     const sign = p.dir === 'asc' ? 1 : -1;
@@ -392,12 +395,11 @@
     return items;
   }
 
-  // ---------- 1.4.82: Free and My order (settings.listSort.by 'free' / 'mine', the owner's wish). The cards of a place (the
-  // top level: 'top', or a group: its id) stay where they were put: settings.listSpots[place]['n:<id>' | 'g:<id>'] =
-  // [column, row]. Free shows them on that grid, gaps and all (like icons on a desktop); My order packs them, in the order
-  // of their spots. Both read the same spots, so switching between them keeps the arrangement. Only the top level and the
-  // inside of a group use them; Favourites, Locked and a search go by Last edited (sortItems).
-  const arrangedBy = () => (['free', 'mine'].includes(sortPrefs().by) ? sortPrefs().by : null);
+  // ---------- sorting off (1.4.82 Free and My order, one way since 1.5.12, the owner's wish). The cards of a place (the top
+  // level: 'top', or a group: its id) stay where they were put: settings.listSpots[place]['n:<id>' | 'g:<id>'] =
+  // [column, row], gaps and all (like icons on a desktop). A card dropped between two others pushes the cards after it one
+  // spot on, as far as the first gap (pushInto); a card with no spot yet (a new note) goes first the same way. Only the
+  // top level and the inside of a group; Favourites, Locked and a search stay sorted (sortItems).
   const placeOf = (gid) => gid || 'top';
   const cardKey = (it) => (it.kind === 'group' ? `g:${it.group.id}` : `n:${it.note.id}`);
   function spotsAt(place) {
@@ -406,59 +408,84 @@
     return o && typeof o === 'object' ? o : {};
   }
   const spotOk = (v) => Array.isArray(v) && Number.isInteger(v[0]) && Number.isInteger(v[1]) && v[0] >= 0 && v[1] >= 0;
-  // Where the cards of `place` go with `cols` columns. `items` come in sortItems' order (a card with no spot, or whose spot
-  // another card already took, gets one in that order). → { items (in reading order), cells: Map key → [col, row] (Free),
-  // spots: { key: [col, row] } = what to save for every card shown (a spot right of the window's columns is kept, only
-  // shown elsewhere meanwhile, so a wider window puts the card back) }
-  function arrange(items, place, cols, by) {
+  const cellAt = (i, cols) => [i % cols, Math.floor(i / cols)];
+  // `keys` go in, in order, from reading-order spot `start` (column + row * cols): each takes the next spot, and a card
+  // already there moves on to the one after, until a free spot takes the last one. → a new Map key → [col, row]
+  function pushInto(cells, keys, start, cols) {
+    const out = new Map(cells);
+    const who = new Map([...out].map(([k, c]) => [`${c[0]},${c[1]}`, k]));
+    const carry = [...keys];
+    for (let i = Math.max(0, start); carry.length; i++) {
+      const c = cellAt(i, cols); const at = `${c[0]},${c[1]}`;
+      const there = who.get(at);
+      const k = carry.shift();
+      out.set(k, c); who.set(at, k);
+      if (there && there !== k) carry.push(there);
+    }
+    return out;
+  }
+  // 1.5.12: one card moved from reading-order spot `from` to go in at `start` (`rest` = the cells without it). Moved
+  // forward over cards with no gap between, those cards slide back one spot into the place it left, as in a list;
+  // otherwise it pushes the cards from `start` on, as far as the first gap (pushInto; a card moved back fills its own
+  // place that way). Pushing forward from past its own place left that place empty and moved every card after it
+  // (1.5.12's first try: a drop made the whole list glide)
+  function moveOne(rest, key, from, start, cols) {
+    if (from < start) {
+      const who = new Map([...rest].map(([k, c]) => [c[1] * cols + c[0], k]));
+      let full = true;
+      for (let i = from + 1; i < start; i++) if (!who.has(i)) { full = false; break; }
+      if (full) {
+        const out = new Map(rest);
+        for (let i = from + 1; i < start; i++) out.set(who.get(i), cellAt(i - 1, cols));
+        out.set(key, cellAt(start - 1, cols));
+        return out;
+      }
+    }
+    return pushInto(rest, [key], start, cols);
+  }
+  // Where the cards of `place` go with `cols` columns. `items` come in sortItems' order. A card with no spot goes first
+  // (`take(it)` may give it one instead: a new group takes the spot of the note it was made on); one whose spot another
+  // card already took gets the first free spot. → { items (in reading order), cells: Map key → [col, row], spots: { key:
+  // [col, row] } = what to save for every card shown (a spot right of the window's columns is kept, only shown elsewhere
+  // meanwhile, so a wider window puts the card back), changed: the spots to save differ from the saved ones }
+  function arrange(items, place, cols, take = null) {
     cols = Math.max(1, cols | 0);
     const saved = spotsAt(place);
-    const at = (c, r) => `${c},${r}`;
-    const spots = {};
-    if (by === 'mine') {
-      const has = items.filter((it) => spotOk(saved[cardKey(it)]));
-      const none = items.filter((it) => !spotOk(saved[cardKey(it)]));
-      const pos = (it) => saved[cardKey(it)];
-      has.sort((a, b) => pos(a)[1] - pos(b)[1] || pos(a)[0] - pos(b)[0]); // (stable: the same spot twice keeps sortItems' order)
-      let next = 0; const taken = new Set();
-      for (const it of has) {
-        const [c, r] = pos(it);
-        if (taken.has(at(c, r))) { none.unshift(it); continue; }
-        taken.add(at(c, r)); spots[cardKey(it)] = [c, r];
-        next = Math.max(next, r * cols + Math.min(c, cols - 1) + 1);
-      }
-      const ordered = has.filter((it) => spots[cardKey(it)]);
-      for (const it of none) { // after the last card, in reading order
-        while (taken.has(at(next % cols, Math.floor(next / cols)))) next++;
-        spots[cardKey(it)] = [next % cols, Math.floor(next / cols)]; taken.add(at(next % cols, Math.floor(next / cols))); next++;
-        ordered.push(it);
-      }
-      return { items: ordered, cells: null, spots };
-    }
-    const cells = new Map(); const taken = new Set(); const later = [];
+    const at = (c) => `${c[0]},${c[1]}`;
+    let cells = new Map(); const taken = new Set(); const spots = {};
+    const fresh = []; const later = [];
     for (const it of items) {
       const k = cardKey(it); const s = saved[k];
-      if (spotOk(s) && s[0] < cols && !taken.has(at(s[0], s[1]))) { cells.set(k, [s[0], s[1]]); taken.add(at(s[0], s[1])); spots[k] = [s[0], s[1]]; } else later.push(it);
+      if (!spotOk(s)) fresh.push(it);
+      else if (s[0] < cols && !taken.has(at(s))) { cells.set(k, [s[0], s[1]]); taken.add(at(s)); } else later.push(it);
     }
     const wide = new Set(); // spots right of the columns shown: each kept, unless another card's spot is the same
     for (const it of later) {
       const k = cardKey(it); const s = saved[k];
-      if (spotOk(s) && s[0] >= cols && !wide.has(at(s[0], s[1]))) { wide.add(at(s[0], s[1])); spots[k] = [s[0], s[1]]; }
+      if (s[0] >= cols && !wide.has(at(s))) { wide.add(at(s)); spots[k] = [s[0], s[1]]; }
     }
+    const first = [];
+    for (const it of fresh) {
+      const c = take && take(it);
+      if (spotOk(c) && c[0] < cols && !taken.has(at(c))) { cells.set(cardKey(it), [c[0], c[1]]); taken.add(at(c)); } else first.push(cardKey(it));
+    }
+    if (first.length) cells = pushInto(cells, first, 0, cols);
+    const used = new Set([...cells.values()].map(at));
     let i = 0; // the others take the first free spots, left to right, top to bottom
     for (const it of later) {
-      while (taken.has(at(i % cols, Math.floor(i / cols)))) i++;
-      const cell = [i % cols, Math.floor(i / cols)];
-      taken.add(at(cell[0], cell[1])); cells.set(cardKey(it), cell);
-      if (!spots[cardKey(it)]) spots[cardKey(it)] = cell;
+      while (used.has(at(cellAt(i, cols)))) i++;
+      const c = cellAt(i, cols);
+      used.add(at(c)); cells.set(cardKey(it), c);
     }
+    for (const [k, c] of cells) if (!spots[k]) spots[k] = c;
+    const changed = Object.keys(spots).some((k) => !saved[k] || saved[k][0] !== spots[k][0] || saved[k][1] !== spots[k][1]);
     const ordered = [...items].sort((a, b) => { const x = cells.get(cardKey(a)); const y = cells.get(cardKey(b)); return x[1] - y[1] || x[0] - y[0]; });
-    return { items: ordered, cells, spots };
+    return { items: ordered, cells, spots, changed };
   }
 
   Object.assign(K, { S, OS, $, $$, COLORS, DARK_COLORS, COLOR_NAMES, SWATCH, GCOLORS, GNAMES, THEMES, SIZES, SIZE_NAMES,
     sizeNow, themeNow, ICON, cardsTabNow, navBack, sel, h, when, full, plural, tilt, swatchStrip, load, live, noteById,
     groupById, childGroups, chainOf, subtreeIds, notesInTree, groupHere, isInside, noteIsLocked, groupIsLocked, LOCKED_NO_DELETE,
     isShut, noteShown, groupShown, lockedOnes, favourites, tagsOfNote, tagsOfGroup, finding, noteFits, groupFits, knownTags,
-    sortPrefs, sortItems, tabsNow, pinnedTab, shortcutsNow, isShortcut, tabKey, arrangedBy, placeOf, cardKey, spotsAt, arrange });
+    sortPrefs, sortOn, sortItems, tabsNow, pinnedTab, shortcutsNow, isShortcut, tabKey, placeOf, cardKey, spotsAt, pushInto, moveOne, arrange });
 })();

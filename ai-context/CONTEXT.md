@@ -1,6 +1,6 @@
 # CosmoNotes – context for AI assistants and developers
 
-**Last updated: 14 December 2026 · App version 1.5.10**
+**Last updated: 15 December 2026 · App version 1.5.21**
 
 `CLAUDE.md` comes first (rules, commands, the areas' rules, which topic file to open, the release checklist). This file
 is the map: what the app is and where each piece of code lives. Keep the "Last updated" line above current on every
@@ -31,8 +31,9 @@ The project is a git repo (public on GitHub: `vkashirski/CosmoNotes`); on the ow
 ## Project layout
 
 ```
-main.js            Electron main process, entry only: start-up, single instance, app lifecycle. The rest is in main/.
+main.js            Electron main process, entry only: what must run before the app is ready, single instance. The rest is in main/.
 main/              (grep a function name here; files only require() files below them)
+  start            1.5.20: start-up, a second start's arguments (startedAgain), quitting; loaded only by the CosmoNotes that stays
   state            S.store, S.listWin, S.quitting, S.listUnlockedAll + wins
   os               1.5.0: which system runs (isWin / isMac / isLinux; the tests play the others: setOs)
   constants        paper colours, sizes, paths, SECRET
@@ -45,6 +46,7 @@ main/              (grep a function name here; files only require() files below 
   list-notify      notifyList
   note-state       applyState, onTop, setRolled, titles
   list-visibility  hidden-in-list rules, unlockedForNow, pushLook
+  spare-note       1.5.20: a note's BrowserWindow (makeWindow), and the one kept ready for the next note (takeSpare, claimed)
   note-window      openNoteWindow, createNote, duplicateNote, bringToFront, enforcePinned, touchNote
   list-window      showList, themes
   tray             buildTray, start with Windows, pause effects, the taskbar button's New note / New reminder (setJumpList, 1.4.54/1.4.67);
@@ -166,7 +168,7 @@ medieval.
 ## Ideas the owner mentioned (not built)
 
 - Per-note passwords (the owner said "one password for all notes **for now**").
-- Maybe: drag to reorder notes by hand (currently only sorting), and custom group icons / stickers.
+- Maybe: custom group icons / stickers.
 - A global "new note" shortcut, and export / import to a single file (offered in 1.0.0, not chosen yet).
 - Reminders, next (the owner's picks): a reminder on one checklist line ("buy milk · 18:00"; `target` is ready for it),
   and maybe an email for a missed reminder. Real nature recordings could replace the made sounds (src/remind-ui.js

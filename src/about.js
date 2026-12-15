@@ -9,7 +9,7 @@
  * Keep each item short: one or two plain sentences.
  */
 window.COSMO_ABOUT = {
-  LAST_UPDATED: '2026-12-14',
+  LAST_UPDATED: '2026-12-15',
 
   // 1.5.0: items only Windows has: Settings → About leaves them out on a Mac and on Linux (list/settings-menus.js)
   WINDOWS_ONLY: [
@@ -201,18 +201,19 @@ window.COSMO_ABOUT = {
         'The pencil by the tabs edits them. Drag a tab to move it, add groups, hide Locked.',
         'Right-click the empty space by the tabs or in the sidebar to show or hide Locked.',
         'Right-click a tab or group → Edit. Pick its name, icon and colour, and how strong the colour shows.',
+        'All notes, Favourites, Reminders, Locked and the Bin can have a colour too. Their names and icons stay.',
+        'Pick a tab’s colour from 27. The plus shows 18 of them.',
         'Groups have 40 icons. A tab can show its icon, its name, or both.',
         'Ctrl+click picks several cards. A bar then opens, stars, groups, locks or bins them at once.',
         'Group look in that bar changes the picked groups themselves: look, colour and name font.',
         'Move picked cards out of a group, or cut or copy them and paste in another group.',
-        'Ctrl+Z undoes a move or paste in the list. Ctrl+Y does it again.',
+        'Ctrl+Z undoes a move or paste in the list, and every card goes back to its spot. Ctrl+Y does it again.',
         'Note design, in that bar or on a right-click, changes the colour, see-through, fonts and effects of them all.',
         'Moving to the Bin asks first. Shift+click skips the question.',
         'Closed a note by mistake? Ctrl+Shift+T here, or the tray’s “Reopen closed note”, opens it again.',
-        'Sort by last edited or date made, newest or oldest first.',
-        'Sort by Free to place cards on any spot, like a desktop. Each group keeps its own layout.',
-        'With Free, the window snaps to whole cards.',
-        'Sort by My order to keep cards packed in your order. Drop a card between two others to move it there.',
+        'Sort by last edited or date made, newest or oldest first, with groups first, last or mixed in.',
+        'Drag a card anywhere to place it yourself, gaps and all. Sorting turns off until you switch it on again.',
+        'With sorting off, each group keeps its own layout and new notes go first.',
         'Locked notes and groups can be dragged to a new place or into a group.',
         'A setting a note changed for itself shows in Settings. “Use on all notes” puts the Settings one back.',
       ],

@@ -1,12 +1,11 @@
 'use strict';
-const { BrowserWindow, screen } = require('electron');
-const path = require('path');
-const { BIG, DEFAULT_H, MIN_H, MIN_W, PRELOAD, ROLLED_H, WIN_ICON } = require('./constants');
+const { screen } = require('electron');
+const { DEFAULT_H, MIN_H } = require('./constants');
 const { paperOf } = require('./evening');
 const { isLocked, viewOf } = require('./locks');
 const { fitBounds, visibleOnSomeDisplay } = require('./display');
-const { hardenContents } = require('./web');
-const { familyFocused, liftBar, liftBars, watchInkBar } = require('./ink-window');
+const { familyFocused, liftBar, liftBars } = require('./ink-window');
+const { makeWindow, takeSpare } = require('./spare-note');
 const { notifyList } = require('./list-notify');
 const { applyState, raised, setRolled, setWinTitle, titleOf } = require('./note-state');
 const { groupOpenInList, openForNow } = require('./list-visibility');
@@ -27,33 +26,9 @@ function openNoteWindow(n, { focus = false } = {}) {
   n.bounds = b;
   S.store.save(n.id);
 
-  const win = new BrowserWindow({
-    x: b.x,
-    y: b.y,
-    width: b.width,
-    height: n.rolled ? ROLLED_H : b.height,
-    minWidth: MIN_W,
-    minHeight: n.rolled ? ROLLED_H : MIN_H,
-    frame: false,
-    show: false,
-    title: titleOf(n),
-    icon: WIN_ICON,
-    backgroundColor: paperOf(n), // 1.3.27: its evening colour in the evening
-    minimizable: false, // only the note's own minimise button minimises it (see 'note:minimize')
-    maximizable: true, // 1.1.13: maximise button, and double-clicking the top bar
-    fullscreenable: false,
-    skipTaskbar: false,
-    webPreferences: {
-      preload: PRELOAD,
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      spellcheck: true,
-    },
-  });
-  // the window title is the note's title (setWinTitle); the page's own <title> must not replace it
-  win.on('page-title-updated', (e) => e.preventDefault());
-  if (n.rolled) win.setMaximumSize(BIG, ROLLED_H);
+  // 1.5.20: the window kept ready (main/spare-note.js), or a new one
+  const spare = takeSpare({ b, rolled: n.rolled });
+  const win = spare || makeWindow({ b, rolled: n.rolled, title: titleOf(n), paper: paperOf(n) }); // 1.3.27: its evening colour in the evening
   win.noteId = n.id;
   win.focusOnLoad = focus;
   // true while the window may show the note's contents (unlocked note, or password typed in it)
@@ -62,9 +37,6 @@ function openNoteWindow(n, { focus = false } = {}) {
   wins.set(n.id, win);
   closedChanged(); // 1.3.30: opened again some other way: the tray may have nothing left to reopen
   appPin.changed(); // 1.4.5: pinned over apps: the watch starts
-  // 1.4.11: right-click → Add ▸, only while the note's words show (not on a hidden locked note's lock screen)
-  hardenContents(win.webContents, { inkBarFor: win, addItems: () => { const m = S.store.get(win.noteId); return m && !(isLocked(m) && !win.revealed) ? win.addItems : null; } });
-  watchInkBar(win);
 
   // 1.4.6: settles once the window has shown (or closed first): the + that made it spins until then (createNote)
   let settle;
@@ -81,7 +53,8 @@ function openNoteWindow(n, { focus = false } = {}) {
     if (focus) { win.show(); win.focus(); } else win.showInactive();
     appPin.shown(win); // its app open behind another: just above that app
   };
-  win.once('ready-to-show', showIt);
+  // a new window has its first picture ready; the one kept ready had that long ago: its page says when the note is drawn
+  if (spare) { win.setBackgroundColor(paperOf(n)); win.onDrawn = showIt; } else win.once('ready-to-show', showIt);
   setTimeout(showIt, 4000);
 
   let bt = null;
@@ -158,7 +131,6 @@ function openNoteWindow(n, { focus = false } = {}) {
     notifyList();
   });
 
-  win.loadFile(path.join(__dirname, '..', 'src', 'note.html'));
   return win;
 }
 

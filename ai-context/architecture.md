@@ -19,6 +19,14 @@ no loose `store` / `listWin` / `quitting` / `listUnlockedAll` is left.
   window's `win.ready` when it shows (or closes first). `note:new` / `list:new` return it, so the + button spins a ring
   (`.busy`) until every note it asked for has shown (seconds on a slow PC). Every click makes a note (the owner's wish:
   spamming + is allowed); don't add a guard that drops clicks.
+- **A note window is kept ready** (1.5.20, main/spare-note.js): hidden, its page loaded, in no note's name (not in `wins`,
+  no `noteId`, `BrowserWindow.getAllWindows()` has it). `openNoteWindow` takes it (`takeSpare`) or makes a new one
+  (`makeWindow`); the next is made 2.5 s after the last note opened. Rules: what a page does before its `note:get` answers
+  runs in the spare too, maybe for hours, so nothing there may need a note, read a setting or open a window; anything a
+  window needs from its note is set in `openNoteWindow` after the take, not in `makeWindow`. It shows on the page's
+  `note:drawn` (4 s at most), not `ready-to-show`. Tests have none unless `app.start({ spare: true })`.
+- **A second start loads almost nothing** (1.5.20): the taskbar's lines start CosmoNotes again, so main.js `require()`s only
+  electron and main/os.js before `requestSingleInstanceLock`; the running app's code is main/start.js (`code-structure.test.js`).
 - **List window**: a single window (`listWin`) with a hidden title bar plus overlay window buttons.
 - **Tray icon**: New note, All notes, Bring notes to front (also unrolls rolled-up notes), Start with Windows,
   Quit; also "Panic: hide all notes" while the panic button is on, "Reopen notes" while the panic closed some,

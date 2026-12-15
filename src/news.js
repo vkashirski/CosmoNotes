@@ -17,6 +17,87 @@
 (() => {
   const NEWS = [
     {
+      v: '1.5.21',
+      items: [],
+      other: [
+        'The tab colours stand in neat columns, one colour family each. The plus shows 18 more.',
+      ],
+    },
+    {
+      v: '1.5.20',
+      items: [],
+      other: [
+        'All notes and Reminders can have a colour, as strong as you like. Right-click one and pick Edit.',
+      ],
+      fixes: [
+        'New note on the taskbar opens a note quickly, even after a long break.',
+      ],
+    },
+    {
+      v: '1.5.19',
+      items: [],
+      other: [
+        'Groups come first in the list, unless you picked your own sorting.',
+        'Only the switch in the sort menu turns sorting on. The choices under it just set how the cards get sorted.',
+      ],
+      fixes: [
+        'Undo after making a group by accident puts every card back where it was.',
+      ],
+    },
+    {
+      v: '1.5.18',
+      items: [],
+      fixes: [
+        'The notes list stays in place when sorting turns on or off.',
+      ],
+    },
+    {
+      v: '1.5.17',
+      items: [],
+    },
+    {
+      v: '1.5.16',
+      items: [],
+      other: [
+        'While the list is sorted, moving a card asks before it replaces the layout you made yourself.',
+      ],
+    },
+    {
+      v: '1.5.15',
+      items: [],
+      fixes: [
+        'Dragging a card over the list follows the mouse without lag.',
+      ],
+    },
+    {
+      v: '1.5.14',
+      items: [],
+      fixes: [
+        'Moving a card in the list is smooth again, and it no longer leaves an empty spot behind.',
+      ],
+    },
+    {
+      v: '1.5.13',
+      items: [],
+      fixes: [
+        'A note tab in the tabs layout shows only its title, without "null" after it.',
+      ],
+    },
+    {
+      v: '1.5.12',
+      items: [],
+      other: [
+        'Drag a card anywhere to place it yourself, with new notes first. The switch in the sort menu sorts the cards again.',
+      ],
+    },
+    {
+      v: '1.5.11',
+      items: [],
+      fixes: [
+        'A link on a picture opens only from the picture, not from the empty space beside it.',
+      ],
+    },
+    {
       v: '1.5.10',
       items: [],
       fixes: [
